@@ -61,7 +61,7 @@ def _as_float(value: Any, default: float = np.nan) -> float:
     return value if np.isfinite(value) else default
 
 
-def _calibrated_offset_um(attrs: Any, axis: str, calibration_um_per_v: float) -> float:
+def _calibrated_offset_um(attrs: Any, axis: str, calibration_um_per_v: Any) -> Any:
     offset_um = _as_float(_get_attr(attrs, f"offset_{axis}_um", np.nan))
     if np.isfinite(offset_um):
         return offset_um
@@ -378,19 +378,19 @@ def _warn_dfd_metadata_fallback(filename: str, default_cycle_mhz: float) -> None
     )
 
 
-def metadata_load(fname: str | PathLike[str]) -> MCSMetadata:
+def metadata_load(fname: str | PathLike[Any]) -> MCSMetadata:
     """Load metadata from a BrightEyes MCS HDF5 file."""
     with h5py.File(fname, "r") as h5_file:
         return MCSMetadata(h5_file)
 
 
-def metadata_print(fname: str | PathLike[str]) -> None:
+def metadata_print(fname: str | PathLike[Any]) -> None:
     """Print metadata from a BrightEyes MCS HDF5 file."""
     metadata_load(fname).Print()
 
 
 def load(
-    fname: str | PathLike[str], key: str = "data", data_format: str = "numpy"
+    fname: str | PathLike[Any], key: str = "data", data_format: str = "numpy"
 ) -> tuple[np.ndarray | h5py.Dataset, MCSMetadata]:
     """Load a dataset and metadata from a BrightEyes MCS HDF5 file."""
     if data_format == "numpy":

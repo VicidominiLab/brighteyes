@@ -6,7 +6,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, SupportsIndex, cast
 
 import h5py
 import numpy as np
@@ -237,7 +237,7 @@ def load_default_output_spad(source: Source, selection: Any = None) -> np.ndarra
 
 
 def load_virtual_channel(
-    source: Source, kind: str, channel_index: int, selection: Any = None
+    source: Source, kind: str, channel_index: SupportsIndex, selection: Any = None
 ) -> np.ndarray:
     """
     Load ``/output/virtual_channels/<kind>/channel_<channel_index>``.
