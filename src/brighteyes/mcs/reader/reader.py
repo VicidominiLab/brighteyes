@@ -6,13 +6,17 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, SupportsIndex, cast
 
 import h5py
 import numpy as np
 
 if TYPE_CHECKING:
+    from collections.abc import Generator, Mapping
     from os import PathLike
+    from typing import TypeAlias
+
+    Source: TypeAlias = str | bytes | Path | h5py.File
 
 ChannelSelection = int | Literal["sum"] | None
 
@@ -187,7 +191,7 @@ def read_signal(
         return _read_image(handle, data, time, depth, channel)
 
 
-def load_raw(source, kind="spad", selection=None):
+def load_raw(source: Source, kind: str = "spad", selection: Any = None) -> np.ndarray:
     """
     Load ``/raw/<kind>`` from a current-schema file.
 
@@ -200,7 +204,7 @@ def load_raw(source, kind="spad", selection=None):
         return _read_loader_dataset(dataset, selection)
 
 
-def load_default_output_spad(source, selection=None):
+def load_default_output_spad(source: Source, selection: Any = None) -> np.ndarray:
     """
     Load the dataset selected by ``/output.attrs['default']``.
 
@@ -232,7 +236,9 @@ def load_default_output_spad(source, selection=None):
         return _read_loader_dataset(dataset, selection)
 
 
-def load_virtual_channel(source, kind, channel_index, selection=None):
+def load_virtual_channel(
+    source: Source, kind: str, channel_index: SupportsIndex, selection: Any = None
+) -> np.ndarray:
     """
     Load ``/output/virtual_channels/<kind>/channel_<channel_index>``.
 
@@ -264,12 +270,12 @@ def load_virtual_channel(source, kind, channel_index, selection=None):
         return _read_loader_dataset(dataset, selection)
 
 
-def load_default_irf(source, selection=None):
+def load_default_irf(source: Source, selection: Any = None) -> np.ndarray:
     """Load the default summed IRF trace selected by ``/output`` attrs."""
     return _load_default_trace(source, SUM_IRF_TRACE_OUTPUT_KIND, selection=selection)
 
 
-def load_default_ref(source, selection=None):
+def load_default_ref(source: Source, selection: Any = None) -> np.ndarray:
     """Load the default summed reference trace selected by ``/output`` attrs."""
     return _load_default_trace(
         source,
@@ -313,7 +319,8 @@ def _resolve_dataset(
         path = _normalize_path(dataset)
         kind = "data"
 
-    node = _dataset_at(handle, path)
+    # required=True raises instead of returning None
+    node = _dataset_at(handle, cast("str", path))
     return node, kind
 
 
@@ -398,7 +405,7 @@ def _dataset_at(handle: h5py.File, path: str) -> h5py.Dataset:
 
 
 @contextmanager
-def _open_loader_source(source):
+def _open_loader_source(source: Source) -> Generator[h5py.File, None, None]:
     if isinstance(source, h5py.File):
         yield source
         return
@@ -409,7 +416,7 @@ def _open_loader_source(source):
     raise TypeError("source must be a file path or an open h5py.File")
 
 
-def _loader_attr_to_string(value):
+def _loader_attr_to_string(value: object) -> str:
     if isinstance(value, bytes):
         return value.decode("utf-8")
     if isinstance(value, np.bytes_):
@@ -419,7 +426,7 @@ def _loader_attr_to_string(value):
     return str(value)
 
 
-def _loader_required_attr(attrs, name, owner_path):
+def _loader_required_attr(attrs: Mapping[str, Any], name: str, owner_path: str) -> str:
     if name not in attrs:
         raise KeyError(
             f"{owner_path}.attrs[{name!r}] is required by the current scheme"
@@ -430,14 +437,14 @@ def _loader_required_attr(attrs, name, owner_path):
     return value
 
 
-def _normalize_loader_path(path):
+def _normalize_loader_path(path: object) -> str:
     path = _loader_attr_to_string(path).strip()
     if not path:
         raise KeyError("HDF5 path is empty")
     return "/" + path.strip("/")
 
 
-def _loader_output_group(handle):
+def _loader_output_group(handle: h5py.File) -> h5py.Group:
     key = BRIGHTEYES_H5_OUTPUT_PATH.strip("/")
     if key not in handle or not isinstance(handle[key], h5py.Group):
         raise KeyError(
@@ -446,7 +453,7 @@ def _loader_output_group(handle):
     return handle[key]
 
 
-def _loader_node_at(handle, path):
+def _loader_node_at(handle: h5py.File, path: object) -> h5py.Group | h5py.Dataset:
     path = _normalize_loader_path(path)
     key = path.strip("/")
     if key not in handle:
@@ -454,7 +461,7 @@ def _loader_node_at(handle, path):
     return handle[key]
 
 
-def _loader_dataset_at(handle, path):
+def _loader_dataset_at(handle: h5py.File, path: object) -> h5py.Dataset:
     path = _normalize_loader_path(path)
     node = _loader_node_at(handle, path)
     if not isinstance(node, h5py.Dataset):
@@ -462,13 +469,13 @@ def _loader_dataset_at(handle, path):
     return node
 
 
-def _read_loader_dataset(dataset, selection):
+def _read_loader_dataset(dataset: h5py.Dataset, selection: Any) -> np.ndarray:
     if selection is None:
         return np.asarray(dataset[...])
     return np.asarray(dataset[selection])
 
 
-def _validate_loader_kind(kind, label):
+def _validate_loader_kind(kind: object, label: str) -> str:
     kind = _loader_attr_to_string(kind).strip()
     if kind not in VALID_RAW_KINDS:
         allowed = ", ".join(sorted(VALID_RAW_KINDS))
@@ -477,12 +484,12 @@ def _validate_loader_kind(kind, label):
 
 
 def _loader_output_product_dataset_from_default(
-    handle,
-    output_group,
-    default,
-    default_run,
-    product_name,
-):
+    handle: h5py.File,
+    output_group: h5py.Group,
+    default: object,
+    default_run: object,
+    product_name: str,
+) -> h5py.Dataset:
     default = _loader_attr_to_string(default).strip()
     default_run = _loader_attr_to_string(default_run).strip()
     if default:
@@ -498,7 +505,9 @@ def _loader_output_product_dataset_from_default(
     return dataset
 
 
-def _loader_output_run_group_for_product(handle, output_group, dataset):
+def _loader_output_run_group_for_product(
+    handle: h5py.File, output_group: h5py.Group, dataset: h5py.Dataset
+) -> h5py.Group:
     output_key = output_group.name.strip("/")
     parts = dataset.name.strip("/").split("/")
     if len(parts) < 4 or parts[0] != output_key or parts[2] != "products":
@@ -512,7 +521,9 @@ def _loader_output_run_group_for_product(handle, output_group, dataset):
     return node
 
 
-def _load_default_trace(source, trace_kind, selection=None):
+def _load_default_trace(
+    source: Source, trace_kind: str, selection: Any = None
+) -> np.ndarray:
     id_attrs = {
         SUM_IRF_TRACE_OUTPUT_KIND: "default_irf_trace_id",
         SUM_REFERENCE_TRACE_OUTPUT_KIND: "default_ref_trace_id",
@@ -650,7 +661,7 @@ def _read_trace(
             raise IndexError("channel is out of bounds for unchannelled trace data")
         channel_selection: int | str | None = None
         data = np.asarray(dataset[:]).reshape(1, 1, shape[0])
-        axes = ("time_bin",)
+        axes: tuple[str, ...] = ("time_bin",)
     elif channel == "sum":
         channel_selection = "sum"
         data = np.asarray(dataset[:, :]).sum(axis=1).reshape(1, 1, shape[0])
@@ -915,15 +926,15 @@ def _axis_order(dataset: h5py.Dataset) -> tuple[str, ...]:
         if len(axes) == dataset.ndim and all(axes):
             return axes
 
-    axes = []
+    named: list[str] = []
     for index in range(dataset.ndim):
         axis = attrs.get(f"axis_{index}")
         if not isinstance(axis, str) or not axis:
-            axes = []
+            named = []
             break
-        axes.append(axis)
-    if len(axes) == dataset.ndim:
-        return tuple(axes)
+        named.append(axis)
+    if len(named) == dataset.ndim:
+        return tuple(named)
 
     fallback = _AXIS_FALLBACKS.get(dataset.ndim)
     if fallback is not None:
@@ -951,6 +962,7 @@ def _histogram_coordinates(
     handle: h5py.File, dataset: h5py.Dataset, size: int
 ) -> np.ndarray:
     attrs = _read_attrs(dataset)
+    coord: np.ndarray | None
     for name in ("H", "h", "T", "t", "time", "times", "histogram_bins"):
         if name in attrs:
             coord = np.asarray(attrs[name])
