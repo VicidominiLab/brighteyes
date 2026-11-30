@@ -32,6 +32,7 @@ from ._fitting import (
 from ._lifetime import (
     centered_periodic_exponential,
     correct_phasor,
+    decay_end_index,
     estimate_lifetime_from_centroid,
     estimate_lifetime_from_circular_mean,
     estimate_lifetime_from_decay_window,
@@ -70,6 +71,7 @@ __all__ = [
     "crop_border",
     "crop_edges",
     "curve_fit_circular",
+    "decay_end_index",
     "downsample",
     "estimate_lifetime_from_centroid",
     "estimate_lifetime_from_circular_mean",

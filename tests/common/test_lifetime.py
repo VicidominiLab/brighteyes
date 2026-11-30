@@ -1,7 +1,9 @@
 import numpy as np
 import pytest
+import torch
 
 from brighteyes.common import (
+    decay_end_index,
     estimate_lifetime_from_circular_mean,
     estimate_lifetime_from_decay_window,
     estimate_lifetime_from_log_fit,
@@ -38,3 +40,90 @@ def test_flism_and_calibration_share_one_lifetime_estimator(mode: str) -> None:
         t, data, PERIOD_NS, ref=reference, tau_ref=mode
     )
     assert result["tau_ref"] == expected
+
+
+def _birfi_end(
+    data: torch.Tensor,
+    channel: int,
+    dy: torch.Tensor,
+    t0: int,
+    persistence: int,
+    threshold: float,
+) -> int:
+    # the end search of Birfi.find_t0_t1 before it was shared
+    y_range = data.max(dim=0).values - data.min(dim=0).values
+    t1 = len(dy) - 1
+    for i in range(t0 + 1, len(dy) - persistence):
+        avg_diff = dy[i : i + persistence].mean()
+        amplitude = torch.clamp(
+            data[i + persistence, channel] - data[..., channel].min(), 0
+        ).item()
+        if avg_diff > 0 and amplitude > threshold * y_range[channel].item():
+            t1 = i
+            break
+    return t1
+
+
+def _calibration_end(
+    y_2d: np.ndarray,
+    channel: int,
+    dy: np.ndarray,
+    t0: int,
+    persistence: int,
+    threshold: float,
+) -> int:
+    # the end search of estimate_lifetime_from_birfi before it was shared
+    y_min = np.min(y_2d, axis=0)
+    y_range = np.max(y_2d, axis=0) - y_min
+    n_time = int(y_2d.shape[0])
+    t1 = n_time - 1
+    for idx in range(t0 + 1, n_time - persistence):
+        avg_diff = np.mean(dy[idx : idx + persistence, channel])
+        amplitude = max(y_2d[idx + persistence, channel] - y_min[channel], 0.0)
+        if avg_diff > 0.0 and amplitude > threshold * y_range[channel]:
+            t1 = idx
+            break
+    return t1
+
+
+def _decays() -> tuple[np.ndarray, np.ndarray]:
+    # the second channel's slopes average exactly zero over the first windows
+    # after its minimum, and its values reach exactly the threshold before
+    # they pass it
+    y = np.zeros((20, 3))
+    y[:, 0] = periodic_decay(tau_ns=2.0, delay_ns=3.0, bins=20, counts=4000.0)[1]
+    y[:, 1] = [100, 60, 30, 10, 0, 0, 0, 5, 5, 5, 5, 5, 9, 20, 40, 60, 80, 90, 95, 99]
+    y[:, 2] = np.linspace(100.0, 0.0, 20)
+    dy = np.asarray(np.gradient(y, axis=0))
+    dy[4:9, 1] = [-1.0, 1.0, -1.0, 1.0, 0.0]
+    return y, dy
+
+
+def test_decay_end_index_matches_both_loops() -> None:
+    """Find the end of each decay window where the BIRFI and calibration loops did."""
+    y, dy = _decays()
+    data = torch.as_tensor(y, dtype=torch.float32)
+    slopes = torch.as_tensor(dy, dtype=torch.float32)
+    y_range = np.max(y, axis=0) - np.min(y, axis=0)
+    data_range = data.max(dim=0).values - data.min(dim=0).values
+    for channel in range(y.shape[1]):
+        t0 = int(np.argmin(dy[:, channel]))
+        for persistence, threshold in ((3, 0.05), (5, 0.05), (2, 0.0)):
+            assert decay_end_index(
+                y[:, channel],
+                dy[:, channel],
+                t0,
+                persistence,
+                threshold,
+                y_range[channel],
+            ) == _calibration_end(y, channel, dy, t0, persistence, threshold)
+            assert decay_end_index(
+                data[:, channel],
+                slopes[:, channel],
+                t0,
+                persistence,
+                threshold,
+                data_range[channel].item(),
+            ) == _birfi_end(
+                data, channel, slopes[:, channel], t0, persistence, threshold
+            )
