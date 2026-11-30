@@ -6,6 +6,7 @@ import random
 import sys
 from importlib import import_module
 from pathlib import Path
+from typing import Any, cast
 
 import numpy as np
 import torch
@@ -43,7 +44,7 @@ def numerical_arrays(value: object, prefix: str = "result") -> dict[str, np.ndar
 def execute(
     example: str,
     inputs: dict[str, np.ndarray],
-    parameters: dict,
+    parameters: dict[str, Any],
     original: bool = False,
 ) -> dict[str, np.ndarray]:
     """Compute a registered example stage using its recorded parameters."""
@@ -88,15 +89,16 @@ def main() -> None:
     """Save results only after verifying the reference source location."""
     example, input_file, output_file, parameters = sys.argv[1:]
     expected = Path(os.environ["BRIGHTEYES_REFERENCE_ROOT"]).resolve()
-    actual = Path(import_module("brighteyes").__file__).resolve()
+    # a regular package always has a __file__
+    actual = Path(cast("str", import_module("brighteyes").__file__)).resolve()
     if not actual.is_relative_to(expected):
         raise RuntimeError("reference source was not imported")
     torch.set_num_threads(1)
     with np.load(input_file, allow_pickle=False) as archive:
         inputs = {key: archive[key] for key in archive.files}
-    np.savez_compressed(
-        output_file, **execute(example, inputs, json.loads(parameters), original=True)
-    )
+    results = execute(example, inputs, json.loads(parameters), original=True)
+    # the numpy stub reads **kwargs as the allow_pickle flag
+    np.savez_compressed(output_file, **cast("dict[str, Any]", results))
 
 
 if __name__ == "__main__":

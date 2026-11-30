@@ -1,5 +1,7 @@
 # Origin: VicidominiLab/BrightEyes-MCS-DataPrep, tests/test_period_ns_prevents_dfd_fallback.py at 821248e.
 import json
+from pathlib import Path
+from typing import cast
 
 import h5py
 import numpy as np
@@ -22,26 +24,30 @@ class BadMetadata:
     """Metadata whose DFD fields fail the test when read."""
 
     @property
-    def dfd_freq(self):
+    def dfd_freq(self) -> float:
         """Fail the test if the DFD frequency is read."""
         raise AssertionError(
             "dfd_freq should not be accessed when period_ns is explicit"
         )
 
     @property
-    def dfd_nbins(self):
+    def dfd_nbins(self) -> int:
         """Fail the test if the DFD bin count is read."""
         raise AssertionError(
             "dfd_nbins should not be accessed when period_ns is explicit"
         )
 
 
-def test_build_metadata_attrs_uses_explicit_period_ns_without_dfd_fallback(monkeypatch):
+def test_build_metadata_attrs_uses_explicit_period_ns_without_dfd_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Take the laser timing from `period_ns` without reading the DFD metadata."""
     calibrator = H5OutputBuilder.__new__(H5OutputBuilder)
-    calibrator.period_ns = 25.0
+    # H5OutputBuilder reads period_ns only through getattr and declares no such attribute
+    calibrator.period_ns = 25.0  # type: ignore[attr-defined]
     calibrator.sum_channels_run_id = "sum"
-    calibrator._time_axis_path = lambda run_id: "/axes/time_ns"
+    # the test replaces the method on the instance with a fixed path
+    calibrator._time_axis_path = lambda run_id: "/axes/time_ns"  # type: ignore[method-assign]
 
     monkeypatch.setattr(
         H5OutputBuilder,
@@ -72,7 +78,7 @@ def test_build_metadata_attrs_uses_explicit_period_ns_without_dfd_fallback(monke
     assert np.isclose(attrs["laser_frequency_mhz"], 1000.0 / 25.0)
 
 
-def test_payload_copy_adds_symmetric_source_shape_dtype_attrs(tmp_path):
+def test_payload_copy_adds_symmetric_source_shape_dtype_attrs(tmp_path: Path) -> None:
     """Record the source path, shape and dtype on a copied payload dataset."""
     path = tmp_path / "copy_payload.h5"
     data = np.arange(6, dtype=np.uint8).reshape(1, 1, 1, 1, 3, 2)
@@ -80,13 +86,17 @@ def test_payload_copy_adds_symmetric_source_shape_dtype_attrs(tmp_path):
     with h5py.File(path, "w") as h5:
         source = h5.create_dataset("data_channels_extra", data=data)
         raw = h5.create_group("raw")
-        copied = H5DataCalibrator._copy_payload_dataset(
-            h5,
-            raw,
-            "data_channels_extra",
-            "aux",
-            {"source_input_path": "/data_channels_extra"},
-            required=True,
+        # required=True makes the copy return a dataset, never None
+        copied = cast(
+            "h5py.Dataset",
+            H5DataCalibrator._copy_payload_dataset(
+                h5,
+                raw,
+                "data_channels_extra",
+                "aux",
+                {"source_input_path": "/data_channels_extra"},
+                required=True,
+            ),
         )
 
         assert copied.name == "/raw/aux"
@@ -95,7 +105,7 @@ def test_payload_copy_adds_symmetric_source_shape_dtype_attrs(tmp_path):
         assert copied.attrs["dtype_preserved_from_source"] == np.bool_(True)
 
 
-def test_analog_adc_calibration_attrs_default_to_nan_per_channel():
+def test_analog_adc_calibration_attrs_default_to_nan_per_channel() -> None:
     """Default the analog ADC calibration to NaN for every channel."""
     attrs = H5DataCalibrator._analog_adc_calibration_attrs(2)
 
@@ -113,7 +123,7 @@ def test_analog_adc_calibration_attrs_default_to_nan_per_channel():
     assert all(np.isnan(value) for value in channel_slopes)
 
 
-def test_timing_attr_source_falls_back_to_calibration_result(tmp_path):
+def test_timing_attr_source_falls_back_to_calibration_result(tmp_path: Path) -> None:
     """Read timing attributes from the calibration result when the data lacks them."""
     path = tmp_path / "timing_fallback.h5"
     builder = H5OutputBuilder.__new__(H5OutputBuilder)
@@ -130,7 +140,7 @@ def test_timing_attr_source_falls_back_to_calibration_result(tmp_path):
         assert attrs["time_bin_ns"] == 1.25
 
 
-def test_create_common_shifted_calibration_trace(tmp_path):
+def test_create_common_shifted_calibration_trace(tmp_path: Path) -> None:
     """Write the channel-summed IRF trace and make it the default IRF trace."""
     output_path = tmp_path / "trace_output.h5"
     calibrator = H5OutputBuilder.__new__(H5OutputBuilder)
@@ -183,19 +193,23 @@ def test_create_common_shifted_calibration_trace(tmp_path):
             ),
         )
 
-        dataset = calibrator._create_common_shifted_calibration_trace(
-            output_group,
-            h5,
-            DEFAULT_SUM_IRF_TRACE_ID,
-            SUM_IRF_TRACE_OUTPUT_KIND,
-            "/calibration/results/spad",
-            "irf_trace",
-            [0, 1],
-            np.asarray([0.0, 0.0]),
-            "/calibration/results/spad/timing/channel_skew_bins",
-            metadata_attrs,
-            "summed IRF trace",
-            "test trace",
+        # the trace is written here, so the call returns a dataset, never None
+        dataset = cast(
+            "h5py.Dataset",
+            calibrator._create_common_shifted_calibration_trace(
+                output_group,
+                h5,
+                DEFAULT_SUM_IRF_TRACE_ID,
+                SUM_IRF_TRACE_OUTPUT_KIND,
+                "/calibration/results/spad",
+                "irf_trace",
+                [0, 1],
+                np.asarray([0.0, 0.0]),
+                "/calibration/results/spad/timing/channel_skew_bins",
+                metadata_attrs,
+                "summed IRF trace",
+                "test trace",
+            ),
         )
 
         assert dataset.name == f"/output/{DEFAULT_SUM_IRF_TRACE_ID}/products/trace"
@@ -217,7 +231,7 @@ def test_create_common_shifted_calibration_trace(tmp_path):
         )
 
 
-def test_output_builder_deprecated_aliases_map_to_canonical_names():
+def test_output_builder_deprecated_aliases_map_to_canonical_names() -> None:
     """Map each deprecated builder option to its new name with a warning."""
     with pytest.warns(DeprecationWarning) as warnings:
         builder = H5OutputBuilder(
@@ -246,7 +260,9 @@ def test_output_builder_deprecated_aliases_map_to_canonical_names():
     assert "sum_using_shift_run_id" not in builder.__dict__
 
 
-def test_output_builder_writes_grouped_virtual_channels_for_all_payloads(tmp_path):
+def test_output_builder_writes_grouped_virtual_channels_for_all_payloads(
+    tmp_path: Path,
+) -> None:
     """Write virtual channels grouped by kind for the SPAD, aux and analog data."""
     input_path = tmp_path / "virtual_input.h5"
     spad = np.arange(12, dtype=np.uint16).reshape(1, 1, 1, 2, 3, 2)
@@ -312,7 +328,9 @@ def test_output_builder_writes_grouped_virtual_channels_for_all_payloads(tmp_pat
         )
 
 
-def test_sum_channels_writes_spad_and_aux_products_with_aux_attrs(tmp_path):
+def test_sum_channels_writes_spad_and_aux_products_with_aux_attrs(
+    tmp_path: Path,
+) -> None:
     """Write channel-summed SPAD and aux products with the aux source attributes."""
     input_path = tmp_path / "aux_sum_input.h5"
     spad = np.arange(12, dtype=np.uint16).reshape(1, 1, 1, 2, 3, 2)
@@ -356,7 +374,9 @@ def test_sum_channels_writes_spad_and_aux_products_with_aux_attrs(tmp_path):
         )
 
 
-def test_build_output_defaults_and_summed_irf_reference_products(tmp_path):
+def test_build_output_defaults_and_summed_irf_reference_products(
+    tmp_path: Path,
+) -> None:
     """Set the output defaults and write summed images, IRF and reference traces."""
     input_path = tmp_path / "input.h5"
     data = np.arange(8, dtype=np.uint16).reshape(1, 1, 1, 1, 4, 2)
@@ -471,7 +491,7 @@ def test_build_output_defaults_and_summed_irf_reference_products(tmp_path):
         )
 
 
-def test_circular_output_writes_matching_circular_axes(tmp_path):
+def test_circular_output_writes_matching_circular_axes(tmp_path: Path) -> None:
     """Write the circular index axes and layout attributes for 8-D circular data."""
     input_path = tmp_path / "circular_input.h5"
     data = np.arange(48, dtype=np.uint16).reshape(1, 1, 1, 1, 2, 3, 4, 2)

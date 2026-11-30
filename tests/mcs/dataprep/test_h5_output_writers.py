@@ -1,5 +1,6 @@
 # Origin: VicidominiLab/BrightEyes-MCS-DataPrep, tests/test_h5_output_writers.py at 821248e.
 import json
+from pathlib import Path
 
 import h5py
 import numpy as np
@@ -8,7 +9,7 @@ from brighteyes.mcs.dataprep import H5OutputProduct, write_h5_output_run
 from brighteyes.mcs.dataprep.h5_file_hash import channel_fingerprint_file_hash
 
 
-def _source_file(path):
+def _source_file(path: Path) -> Path:
     with h5py.File(path, "w") as handle:
         handle.attrs["data_format_version"] = "0.0.6"
         raw = handle.create_group("raw")
@@ -18,7 +19,7 @@ def _source_file(path):
     return path
 
 
-def test_write_h5_output_run_appends_and_versions_existing_run(tmp_path):
+def test_write_h5_output_run_appends_and_versions_existing_run(tmp_path: Path) -> None:
     """Append runs to the source file and version a repeated run ID."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
@@ -64,7 +65,7 @@ def test_write_h5_output_run_appends_and_versions_existing_run(tmp_path):
         )
 
 
-def test_write_h5_output_run_overwrites_only_requested_run(tmp_path):
+def test_write_h5_output_run_overwrites_only_requested_run(tmp_path: Path) -> None:
     """Replace only the named run when `output_key_overwrite` is set."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
@@ -95,7 +96,9 @@ def test_write_h5_output_run_overwrites_only_requested_run(tmp_path):
         )
 
 
-def test_write_h5_output_run_default_points_to_product_dataset_path(tmp_path):
+def test_write_h5_output_run_default_points_to_product_dataset_path(
+    tmp_path: Path,
+) -> None:
     """Point the output default at the run's product when `set_default` is set."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
@@ -111,7 +114,9 @@ def test_write_h5_output_run_default_points_to_product_dataset_path(tmp_path):
         assert handle["output"].attrs["default_run"] == "/output/apr_001"
 
 
-def test_write_h5_output_run_default_product_selects_non_first_product(tmp_path):
+def test_write_h5_output_run_default_product_selects_non_first_product(
+    tmp_path: Path,
+) -> None:
     """Use `default_product` to make a later product the output default."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
@@ -134,7 +139,9 @@ def test_write_h5_output_run_default_product_selects_non_first_product(tmp_path)
         )
 
 
-def test_write_h5_output_run_default_product_accepts_product_path(tmp_path):
+def test_write_h5_output_run_default_product_accepts_product_path(
+    tmp_path: Path,
+) -> None:
     """Accept a full dataset path as `default_product`."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
@@ -156,7 +163,7 @@ def test_write_h5_output_run_default_product_accepts_product_path(tmp_path):
         )
 
 
-def test_write_h5_output_run_copy_and_outputs_only_modes(tmp_path):
+def test_write_h5_output_run_copy_and_outputs_only_modes(tmp_path: Path) -> None:
     """Write a full copy or an outputs-only file in the copy and outputs_only modes."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
@@ -193,7 +200,7 @@ def test_write_h5_output_run_copy_and_outputs_only_modes(tmp_path):
         assert "output/apr_001/products/spad" in handle
 
 
-def test_channel_fingerprint_file_hash_includes_aux_channels(tmp_path):
+def test_channel_fingerprint_file_hash_includes_aux_channels(tmp_path: Path) -> None:
     """Change the channel fingerprint hash when only an aux channel differs."""
     path_a = _source_file(tmp_path / "sample_a.h5")
     path_b = _source_file(tmp_path / "sample_b.h5")
@@ -210,7 +217,7 @@ def test_channel_fingerprint_file_hash_includes_aux_channels(tmp_path):
     assert hash_a["hash"] != hash_b["hash"]
 
 
-def test_write_h5_output_run_apr_shift_vector_metadata(tmp_path):
+def test_write_h5_output_run_apr_shift_vector_metadata(tmp_path: Path) -> None:
     """Record the APR shift vectors and the run's tool and data paths."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
     shift_vectors = np.asarray([[0.0, 0.5], [1.0, -0.25]], dtype=float)
