@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -40,7 +40,7 @@ def pad_tensor(
     mode: PaddingMode = "reflect",
 ) -> torch.Tensor:
     """Pad a tensor along one dimension."""
-    return cast("torch.Tensor", Alignment.pad_tensor(x, pad_left, pad_right, dim, mode))
+    return Alignment.pad_tensor(x, pad_left, pad_right, dim, mode)
 
 
 def median_filter(
@@ -50,7 +50,7 @@ def median_filter(
     mode: PaddingMode = "reflect",
 ) -> torch.Tensor:
     """Apply a median filter along selected dimensions."""
-    return cast("torch.Tensor", Alignment.median_filter(x, window_size, dims, mode))
+    return Alignment.median_filter(x, window_size, dims, mode)
 
 
 def generate_truncated_exponential(
