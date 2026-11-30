@@ -1,3 +1,5 @@
 """Building blocks shared by every part of BrightEyes."""
 
-__all__: list[str] = []
+from ._device import select_device
+
+__all__ = ["select_device"]

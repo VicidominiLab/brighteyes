@@ -13,6 +13,7 @@ import torch
 import torch.nn.functional as torchpad
 from torch.fft import rfftn
 
+from .....common import select_device
 from ....convolution import partial_convolution_rfft
 from ....psf.finder import psf_estimator as svr
 
@@ -135,9 +136,16 @@ def batch_reconstruction(
     threshold: float = 1e-3,
     rep_to_save: str | Sequence[int] | Array = "last",
     initialization: str = "flat",
-    process: str = "gpu",
+    device: str | torch.device = "auto",
 ) -> Array:
-    """Reconstruct an image in overlapping spatial batches."""
+    """Reconstruct an image in overlapping spatial batches.
+
+    Parameters
+    ----------
+    device
+        Where each batch is reconstructed, as
+        [`select_device`][brighteyes.common.select_device] reads it.
+    """
     wx, wy = batch_size
     reconstruction = np.zeros((psf.shape[0],) + dset.shape[:-1])
 
@@ -177,7 +185,7 @@ def batch_reconstruction(
                 threshold=threshold,
                 rep_to_save=rep_to_save,
                 initialization=initialization,
-                process=process,
+                device=device,
             )
 
             indx = np.s_[
@@ -201,9 +209,17 @@ def max_likelihood_reconstruction(
     threshold: float = 1e-3,
     rep_to_save: str | Sequence[int] | Array = "last",
     initialization: str = "flat",
-    process: str = "gpu",
+    device: str | torch.device = "auto",
 ) -> tuple[Array, Array, Array, int]:
-    """Reconstruct an object with maximum-likelihood iterations."""
+    """Reconstruct an object with maximum-likelihood iterations.
+
+    Parameters
+    ----------
+    device
+        Where the iterations run, as
+        [`select_device`][brighteyes.common.select_device] reads it. A CUDA
+        device that runs out of memory falls back to the CPU.
+    """
     # Variables initialization taking into account if the data is spread along the axial dimension or not
     cpu_device = torch.device("cpu")
     data = torch.from_numpy(dset * 1.0).type(torch.float32).to(cpu_device)
@@ -292,13 +308,13 @@ def max_likelihood_reconstruction(
     del ht
 
     # Try to run on gpu
-    if process == "gpu" and torch.cuda.is_available():
+    target = select_device(device)
+    if target.type == "cuda":
         try:
-            gpu_device = torch.device("cuda:0")
-            h_fft = h_fft.to(gpu_device)
-            ht_fft = ht_fft.to(gpu_device)
-            data_check = data_check.to(gpu_device)
-            O = O.to(gpu_device)
+            h_fft = h_fft.to(target)
+            ht_fft = ht_fft.to(target)
+            data_check = data_check.to(target)
+            O = O.to(target)
             _ = amd_update_fft(data_check, O, h_fft, ht_fft, b)
             print("The algorithm will run on the GPU.")
         except RuntimeError as e:

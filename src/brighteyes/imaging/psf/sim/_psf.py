@@ -11,6 +11,7 @@ import numpy as np
 import torch
 from numpy.typing import NDArray
 
+from ....common import select_device
 from ...convolution import partial_convolution
 from ._detector import custom_detector
 from ._propagator import VectorialCartesianPropagator
@@ -337,13 +338,18 @@ def SPAD_PSF_3D(
     n_photon_excitation: int = 1,
     stack: str | Sequence[float] = "symmetrical",
     normalize: bool = True,
-    process: str = "gpu",
+    device: str | torch.device = "auto",
     output: str = "numpy",
 ) -> tuple[Array | torch.Tensor, Array | torch.Tensor, Array | torch.Tensor]:
-    """Simulate excitation and detection point-spread functions over a z-stack."""
-    device = torch.device(
-        "cuda:0" if torch.cuda.is_available() and process == "gpu" else "cpu"
-    )
+    """Simulate excitation and detection point-spread functions over a z-stack.
+
+    Parameters
+    ----------
+    device
+        Where the simulation runs, as
+        [`select_device`][brighteyes.common.select_device] reads it.
+    """
+    device = select_device(device)
 
     zeta: Sequence[float] | Array
     if stack == "symmetrical":
@@ -424,10 +430,17 @@ def SPAD_PSF_2D(
     z_shift: float = 0,
     spad: torch.Tensor | Array | None = None,
     normalize: bool = True,
-    process: str = "gpu",
+    device: str | torch.device = "auto",
     output: str = "numpy",
 ) -> tuple[Array | torch.Tensor, Array | torch.Tensor, Array | torch.Tensor]:
-    """Simulate excitation and detection point-spread functions in one plane."""
+    """Simulate excitation and detection point-spread functions in one plane.
+
+    Parameters
+    ----------
+    device
+        Where the simulation runs, as
+        [`select_device`][brighteyes.common.select_device] reads it.
+    """
     # simulate detector array
 
     grid = gridPar.copy()
@@ -443,7 +456,7 @@ def SPAD_PSF_2D(
         n_photon_excitation,
         stack,
         False,
-        process,
+        device,
         output=output,
     )
 

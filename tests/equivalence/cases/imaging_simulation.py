@@ -90,18 +90,21 @@ def _gaussian_psf(module: ModuleType) -> Any:
 
 
 def _psf_3d(
-    module: ModuleType, settings: Any = None, emission: Any = None, **options: Any
+    function: Callable[..., Any],
+    settings: Any = None,
+    emission: Any = None,
+    **options: Any,
 ) -> Any:
+    module = _module(function)
     grid = options.pop("grid", None) or _grid(module)
     settings = settings or _settings(module)
-    return module.SPAD_PSF_3D(
-        grid, settings, emission or settings, process="cpu", **options
-    )
+    return function(grid, settings, emission or settings, process="cpu", **options)
 
 
-def _psf_2d(module: ModuleType, emission: Any = None, **options: Any) -> Any:
+def _psf_2d(function: Callable[..., Any], emission: Any = None, **options: Any) -> Any:
+    module = _module(function)
     settings = _settings(module)
-    return module.SPAD_PSF_2D(
+    return function(
         _grid(module), settings, emission or settings, process="cpu", **options
     )
 
@@ -212,67 +215,67 @@ CASES: list[Case] = [
         "vortex mask and aberration",
     ),
     Case(f"{PSF}:singlePSF", lambda f: _gaussian_psf(_module(f)), "Gaussian field"),
-    Case(f"{PSF}:SPAD_PSF_3D", lambda f: _psf_3d(_module(f)), "symmetrical"),
+    Case(f"{PSF}:SPAD_PSF_3D", lambda f: _psf_3d(f), "symmetrical"),
     Case(
         f"{PSF}:SPAD_PSF_3D",
-        lambda f: _psf_3d(_module(f), stack="positive"),
+        lambda f: _psf_3d(f, stack="positive"),
         "positive",
     ),
     Case(
         f"{PSF}:SPAD_PSF_3D",
-        lambda f: _psf_3d(_module(f), stack="negative"),
+        lambda f: _psf_3d(f, stack="negative"),
         "negative",
     ),
     Case(
         f"{PSF}:SPAD_PSF_3D",
-        lambda f: _psf_3d(_module(f), stack=[-50.0, 0.0, 50.0], normalize=False),
+        lambda f: _psf_3d(f, stack=[-50.0, 0.0, 50.0], normalize=False),
         "explicit planes",
     ),
     Case(
         f"{PSF}:SPAD_PSF_3D",
-        lambda f: _psf_3d(_module(f), normalize=False),
+        lambda f: _psf_3d(f, normalize=False),
         "not normalized",
     ),
     Case(
         f"{PSF}:SPAD_PSF_3D",
-        lambda f: _psf_3d(_module(f), n_photon_excitation=2),
+        lambda f: _psf_3d(f, n_photon_excitation=2),
         "two-photon",
     ),
     Case(
         f"{PSF}:SPAD_PSF_3D",
-        lambda f: _psf_3d(_module(f), output="tensor"),
+        lambda f: _psf_3d(f, output="tensor"),
         "tensor output",
     ),
     Case(
         f"{PSF}:SPAD_PSF_3D",
-        lambda f: _psf_3d(_module(f), spad=_precomputed_spad(_module(f))),
+        lambda f: _psf_3d(f, spad=_precomputed_spad(_module(f))),
         "precomputed detector",
     ),
     Case(
         f"{PSF}:SPAD_PSF_3D",
-        lambda f: _psf_3d(_module(f), emission=_settings(_module(f), wl=600.0)),
+        lambda f: _psf_3d(f, emission=_settings(_module(f), wl=600.0)),
         "distinct emission",
     ),
-    Case(f"{PSF}:SPAD_PSF_2D", lambda f: _psf_2d(_module(f)), "default"),
+    Case(f"{PSF}:SPAD_PSF_2D", lambda f: _psf_2d(f), "default"),
     Case(
         f"{PSF}:SPAD_PSF_2D",
-        lambda f: _psf_2d(_module(f), emission=_settings(_module(f), wl=600.0)),
+        lambda f: _psf_2d(f, emission=_settings(_module(f), wl=600.0)),
         "distinct emission",
     ),
-    Case(f"{PSF}:SPAD_PSF_2D", lambda f: _psf_2d(_module(f), z_shift=50), "z shift"),
+    Case(f"{PSF}:SPAD_PSF_2D", lambda f: _psf_2d(f, z_shift=50), "z shift"),
     Case(
         f"{PSF}:SPAD_PSF_2D",
-        lambda f: _psf_2d(_module(f), normalize=False),
+        lambda f: _psf_2d(f, normalize=False),
         "not normalized",
     ),
     Case(
         f"{PSF}:SPAD_PSF_2D",
-        lambda f: _psf_2d(_module(f), n_photon_excitation=2),
+        lambda f: _psf_2d(f, n_photon_excitation=2),
         "two-photon",
     ),
     Case(
         f"{PSF}:SPAD_PSF_2D",
-        lambda f: _psf_2d(_module(f), output="tensor"),
+        lambda f: _psf_2d(f, output="tensor"),
         "tensor output",
     ),
     Case(f"{TUBULIN}:tubSettings", lambda f: _tubulin_settings(_module(f))),

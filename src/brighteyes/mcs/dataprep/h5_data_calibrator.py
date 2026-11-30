@@ -4319,7 +4319,7 @@ class H5OutputBuilder:
                     shifts,
                     axis=(),
                     reverse_shifts=self.shifted_sum_reverse_shifts,
-                    backend=self.shifted_sum_backend,
+                    device=self.shifted_sum_backend,
                     chunk_size=self.shifted_sum_chunk_size,
                     show_progress=self.shifted_sum_show_progress,
                 )
@@ -4463,7 +4463,7 @@ class H5OutputBuilder:
             shifts,
             axis=(),
             reverse_shifts=self.shifted_sum_reverse_shifts,
-            backend=self.shifted_sum_backend,
+            device=self.shifted_sum_backend,
             chunk_size=self.shifted_sum_chunk_size,
             show_progress=self.shifted_sum_show_progress,
         )
