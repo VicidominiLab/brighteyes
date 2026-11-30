@@ -71,6 +71,5 @@ def retrieve(entry: dict[str, str], processor: pooch.Unzip | None = None) -> Any
         known_hash=entry["checksum"],
         fname=entry["filename"],
         path=pooch.os_cache("brighteyes"),
-        progressbar=True,
         processor=processor,
     )
