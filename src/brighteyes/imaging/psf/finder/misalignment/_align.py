@@ -3,16 +3,18 @@
 
 from __future__ import annotations
 
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy.optimize import least_squares
 
-from brighteyes.imaging._types import Array
 from brighteyes.imaging.extraction.apr import ShiftVectors
 
 from ..shift_vectors_minimizer import find_parameters, rotation_matrix
+
+if TYPE_CHECKING:
+    from brighteyes.imaging._types import Array
 
 FloatArray = NDArray[np.float64]
 IntArray = NDArray[np.int64]
@@ -24,7 +26,7 @@ def gaussian_2d(
     """Evaluate a two-dimensional Gaussian."""
     a, x0, y0, sigma, b = params
     return cast(
-        np.ndarray,
+        "np.ndarray",
         a * np.exp(-((x - x0) ** 2 + (y - y0) ** 2) / (2 * sigma**2)) + b,
     )
 

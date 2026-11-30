@@ -6,8 +6,8 @@ from scipy.signal import savgol_filter
 
 __all__ = [
     "estimate_lifetime_from_birfi",
-    "estimate_lifetime_from_log",
     "estimate_lifetime_from_circmean",
+    "estimate_lifetime_from_log",
 ]
 
 

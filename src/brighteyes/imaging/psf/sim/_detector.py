@@ -66,7 +66,7 @@ def hexagon(n: int, radius: float) -> FloatArray:
 
     hex_pinhole = np.zeros((n, n))
 
-    idx = cast(Any, polygon)(x, y, shape=(n, n))
+    idx = cast("Any", polygon)(x, y, shape=(n, n))
     hex_pinhole[idx] = 1
 
     return hex_pinhole.T
@@ -165,9 +165,9 @@ def transform_detector(
 
     if gridPar.mirroring == -1:
         if np.ndim(gridPar.N) == 0:
-            nx = ny = cast(int, gridPar.N)
+            nx = ny = cast("int", gridPar.N)
         else:
-            nx, ny = cast(tuple[int, int], gridPar.N)
+            nx, ny = cast("tuple[int, int]", gridPar.N)
 
         spad_rot = spad_rot.reshape(gridPar.Nx, gridPar.Nx, nx, ny)
         spad_rot = torch.flip(spad_rot, dims=[-1])
@@ -176,7 +176,7 @@ def transform_detector(
     if gridPar.rotation != 0:
         theta = np.rad2deg(gridPar.rotation)
         spad_rot = torch.movedim(spad_rot, -1, 0)
-        spad_rot = cast(Any, rotate)(spad_rot, theta)
+        spad_rot = cast("Any", rotate)(spad_rot, theta)
         spad_rot = torch.movedim(spad_rot, 0, -1)
 
     spad_rot[spad_rot < 1e-2] = 0
@@ -192,14 +192,14 @@ def custom_detector(
         s = det_coords(7, "hex")
         s = hex_to_airy(s)
     else:
-        s = det_coords(cast(int, grid.N), grid.geometry)
+        s = det_coords(cast("int", grid.N), grid.geometry)
 
     s *= grid.pxpitch
 
     s = np.round(s / grid.M / grid.pxsizex).astype("int")
 
     detector = pinhole_array(
-        cast(Array, s),
+        cast("Array", s),
         grid.Nx,
         grid.M,
         grid.pxsizex,

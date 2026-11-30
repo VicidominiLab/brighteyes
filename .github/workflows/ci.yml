@@ -20,13 +20,10 @@ jobs:
         uses: astral-sh/setup-uv@v10.3.0
 
       - name: Install the linter
-        run: uv sync --locked --only-group dev
+        run: uv sync --locked --only-group lint
 
-      - name: Check the code
-        run: uv run --no-sync ruff check
-
-      - name: Check the formatting
-        run: uv run --no-sync ruff format --check
+      - name: Run the commit hooks
+        run: uv run --no-sync prek run --all-files --show-diff-on-failure
 
   imports:
     name: Imports (Python ${{ matrix.python-version }})

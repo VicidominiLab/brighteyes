@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 # Origin: VicidominiLab/s2ISM, src/s2ism/mag_finder.py at 10bb5fc.
-from collections.abc import Mapping
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy.optimize import minimize
 from scipy.signal import convolve
 from scipy.special import jv
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 FloatArray = NDArray[np.floating[Any]]
 
@@ -40,7 +42,7 @@ def scalar_psf_det(
     pinhole = rect(r - pxpitch / m, pxdim / m)
     psf_det = convolve(psf, pinhole, mode="same")
 
-    return cast(FloatArray, psf_det)
+    return cast("FloatArray", psf_det)
 
 
 def rect(r: FloatArray, d: float | FloatArray) -> FloatArray:
@@ -67,7 +69,7 @@ def shift_value(
     psf_ex = scalar_psf(ref, wl_ex, na)
     psf_conf = psf_det * psf_ex
 
-    shift = cast(np.float64, ref[np.argmax(psf_conf)])
+    shift = cast("np.float64", ref[np.argmax(psf_conf)])
 
     return shift
 
@@ -84,7 +86,7 @@ def loss_shift(
     """Return squared error between theoretical and measured channel shifts."""
     shift_t = shift_value(x, wl_ex, wl_em, pxpitch, pxdim, na)
     loss_func = np.linalg.norm(shift_t - shift_exp) ** 2
-    return cast(np.float64, loss_func)
+    return cast("np.float64", loss_func)
 
 
 def loss_minimizer(
@@ -112,7 +114,7 @@ def loss_minimizer(
         print("Minimization did not succeed.")
         print(result.message)
 
-    return cast(np.float64, result.x[0])
+    return cast("np.float64", result.x[0])
 
 
 def find_mag(

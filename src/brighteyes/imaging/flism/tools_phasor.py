@@ -109,7 +109,7 @@ def correct_phasor(
 
     if laser_correction:
         return cast(
-            ComplexArray | complex,
+            "ComplexArray | complex",
             phasor_data * coeff * np.exp(1j * (-np.angle(laser_phasor))),
         )
     else:
@@ -153,7 +153,7 @@ def periodic_single_exponential_model(
     t = np.asarray(t, dtype=float)
     offset = (t.max() - t.min()) / 2
     return cast(
-        FloatArray,
+        "FloatArray",
         C
         * (np.heaviside(t - offset, 1) + 1 / (np.exp(period / tau) - 1))
         * np.exp((-t + offset) / tau),
@@ -397,7 +397,7 @@ def calculate_phasor(
             return np.nan + 1j * np.nan
         with np.errstate(divide="ignore", invalid="ignore"):
             f = np.fft.fft(data / flux)
-        return cast(complex, f[harmonic].conj())
+        return cast("complex", f[harmonic].conj())
     elif len(data.shape) == 2:
         flux = np.sum(data, axis=0, dtype=float)
         normalized = np.divide(
@@ -409,7 +409,7 @@ def calculate_phasor(
         f = np.fft.fft(normalized, axis=0)
         out = f[harmonic]
         out[flux < threshold] = np.nan + 1j * np.nan
-        return cast(ComplexArray, out.conj())
+        return cast("ComplexArray", out.conj())
     elif len(data.shape) == 3:
         flux = data.sum(-1)
         transform = np.fft.fft(data, axis=-1)[..., harmonic].conj()
@@ -420,7 +420,7 @@ def calculate_phasor(
             where=flux > 0,
         )
         out[flux < threshold] = np.nan + 1j * np.nan
-        return cast(ComplexArray, out)
+        return cast("ComplexArray", out)
     else:
         raise ValueError("Wrong input dimension")
 
@@ -880,7 +880,7 @@ def _normalize_intensity(
     clipped = np.clip(image, low, high)
     normalized = (clipped - low) / max(high - low, np.finfo(float).eps)
     normalized[~np.isfinite(image)] = 0.0
-    return cast(FloatArray, normalized)
+    return cast("FloatArray", normalized)
 
 
 def _flim_rgb_from_equalized_axis(
@@ -901,7 +901,7 @@ def _flim_rgb_from_equalized_axis(
     )
     rgb = cmap_array[idx] * intensity[..., None]
     rgb[invalid] = 0.0
-    return cast(FloatArray, rgb)
+    return cast("FloatArray", rgb)
 
 
 def show_flim_equalized(
@@ -995,7 +995,7 @@ def fourier_shift(data: Array, shift_angle: float = 0.0) -> FloatArray:
         w = np.asarray([np.arange(data.shape[0])] * data.shape[1]).T
         fft_hists = np.fft.fft(data)
     return cast(
-        FloatArray,
+        "FloatArray",
         np.abs(np.fft.ifft(fft_hists * np.exp(1j * 2 * np.pi * shift_angle * w))),
     )
 
@@ -1035,7 +1035,7 @@ def linear_shift(data: Array, shift_value: float, cyclic: bool = True) -> FloatA
     x = np.arange(0, data.shape[0]) - shift_value
     if cyclic:
         x = np.mod(x, data.shape[0])
-    return cast(FloatArray, np.interp(x, xp, fp))
+    return cast("FloatArray", np.interp(x, xp, fp))
 
 
 def correction_phasor(laser: Array, laser_irf: Array) -> Any:
@@ -1054,7 +1054,7 @@ def threshold_intensity(intensity_map: Array, threshold: float = 0.15) -> Array:
     max_counts = intensity_map.max()
     idx = intensity_map > threshold * max_counts
     thresholded_intensity = intensity_map[idx]
-    return cast(Array, thresholded_intensity)
+    return cast("Array", thresholded_intensity)
 
 
 def threshold_phasor(
@@ -1065,14 +1065,14 @@ def threshold_phasor(
     idx = intensity_map > threshold * max_counts
     thresholded_phasor = phasor_map[idx].ravel()
 
-    return cast(Array, thresholded_phasor)
+    return cast("Array", thresholded_phasor)
 
 
 def median_phasors(phasor_map: Array, window: int = 3) -> Array:
     """Apply a median filter to a phasor map."""
     filtered_phasors = median_filter(phasor_map, size=window)
 
-    return cast(Array, filtered_phasors)
+    return cast("Array", filtered_phasors)
 
 
 def calculate_irf_correction(hist_irf: Array, n_bins: int) -> Any:
@@ -1097,7 +1097,7 @@ def find_shifts_irf_data(data_reference: Array, data: Array) -> FloatArray:
 
     shift_vec = np.empty(nch)
     for i in range(nch):
-        shift_vec[i], *_ = cast(Any, phase_cross_correlation)(
+        shift_vec[i], *_ = cast("Any", phase_cross_correlation)(
             data_hist_irf[:, i],
             data_hist_input[:, i],
             upsample_factor=100,
@@ -1115,7 +1115,7 @@ def find_temporal_shifts(data_4D: Array) -> FloatArray:
     shift_vec = np.empty(nch)
 
     for i in range(nch):
-        shift_vec[i], *_ = cast(Any, phase_cross_correlation)(
+        shift_vec[i], *_ = cast("Any", phase_cross_correlation)(
             data_hist[:, 12], data_hist[:, i], upsample_factor=100, normalization=None
         )
 
@@ -1132,7 +1132,7 @@ def align_decays(data_4D: Array, shift_vec: Array) -> FloatArray:
             data_hist[:, i], shift_vec[i], order=1, mode="grid-wrap"
         )
 
-    return cast(FloatArray, data_hist_shift)
+    return cast("FloatArray", data_hist_shift)
 
 
 def align_image(data_4D: Array, shift_vector: Array) -> Array:
@@ -1212,7 +1212,7 @@ def calibrate_phasor(
         data_aligned_final = align_image(data_aligned, shift_vec_interchannel)
 
         data_hist_irf_shift_sum = data_aligned_reference.sum((0, 1, -1))
-        phasor_calibration_sum = cast(complex, phasor(data_hist_irf_shift_sum))
+        phasor_calibration_sum = cast("complex", phasor(data_hist_irf_shift_sum))
         m_phi_calibration_sum = g0s0_to_m_phi(
             np.real(phasor_calibration_sum), np.imag(phasor_calibration_sum)
         )

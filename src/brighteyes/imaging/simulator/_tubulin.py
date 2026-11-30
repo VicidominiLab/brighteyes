@@ -74,7 +74,7 @@ def getElipsoid(
     elipsoidVol = (rIn - xC) ** 2 / xR**2 + (cIn - yC) ** 2 / yR**2 + (
         dIn - zC
     ) ** 2 / zR**2 <= 1
-    return cast(NDArray[np.bool_], elipsoidVol)
+    return cast("NDArray[np.bool_]", elipsoidVol)
 
 
 def functionPhTub(tub: tubSettings) -> FloatArray:

@@ -72,11 +72,14 @@ birfi = { git = "https://github.com/VicidominiLab/birfi", rev = "4ea6c4d" }
 dev = [
     "mypy>=2.4.1",
     "pytest>=9.2.0",
-    "ruff>=0.17.3",
 ]
 examples = [
     "jupyterlab>=4.6.5",
     "nbformat==5.8.0",
+]
+lint = [
+    "prek>=0.5.12",
+    "ruff>=0.17.6",
 ]
 reference = [
     "birfi",
@@ -119,26 +122,22 @@ module = [
 follow_imports = "skip"
 
 [tool.uv]
+default-groups = ["dev", "lint"]
 required-environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
 override-dependencies = ["tdqm; python_version < '0'"]
 
 [tool.ruff]
 line-length = 88
-extend-exclude = [
-    "src/brighteyes/imaging",
-    "src/brighteyes/mcs",
-    "tests/mcs",
-    "examples",
-]
 
 [tool.ruff.lint]
-extend-select = ["D", "E402", "PLC0415"]
+extend-select = ["D", "I", "TC", "E402", "PLC0415"]
+ignore = ["D100", "D104"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D"]
+"examples/**/*.ipynb" = ["D", "E402"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

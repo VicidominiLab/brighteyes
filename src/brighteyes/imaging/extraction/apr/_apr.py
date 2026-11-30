@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
@@ -14,6 +13,8 @@ from skimage.registration import phase_cross_correlation
 from ..._windows import hann_window_2d
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from numpy.typing import NDArray
 
     from ..._types import Array
@@ -36,7 +37,7 @@ def APR(
     """Reassign detector images using phase-correlation shifts."""
     # Calculate shifts
 
-    shift_vec, _ = cast(Callable[..., tuple[np.ndarray, np.ndarray]], ShiftVectors)(
+    shift_vec, _ = cast("Callable[..., tuple[np.ndarray, np.ndarray]]", ShiftVectors)(
         dset, usf, ref, apodize=apodize, filter_sigma=filter_sigma
     )
 
@@ -69,7 +70,7 @@ def ShiftVectors(
     # Low-pass filter dataset
 
     if filter_sigma > 0:
-        dsetW = cast(Callable[..., np.ndarray], gaussian)(
+        dsetW = cast("Callable[..., np.ndarray]", gaussian)(
             dsetW, sigma=filter_sigma, channel_axis=-1
         )
 
@@ -80,7 +81,7 @@ def ShiftVectors(
 
     for i in range(sz[-1]):
         shift_vec[i, :], error[i, :], _ = cast(
-            Callable[..., tuple[np.ndarray, np.ndarray, float]],
+            "Callable[..., tuple[np.ndarray, np.ndarray, float]]",
             phase_cross_correlation,
         )(dsetW[:, :, ref], dsetW[:, :, i], upsample_factor=usf, normalization=None)
 

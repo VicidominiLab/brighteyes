@@ -18,7 +18,7 @@ while IFS= read -r pattern || [ -n "$pattern" ]; do
     for notebook in "${notebooks[@]}"; do
         # Skip directories, just in case
         [[ -f "$notebook" ]] || continue
-        
+
         echo "================================"
         echo "Running notebook: $notebook"
         echo "================================"
@@ -33,7 +33,7 @@ while IFS= read -r pattern || [ -n "$pattern" ]; do
         echo "================================"
         echo ""
         echo ""
-        
+
     done
 done <<'EOF'
 # List of notebooks to run, one per line. You can use glob patterns to match multiple notebooks.

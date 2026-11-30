@@ -9,7 +9,6 @@ import json
 import h5py
 import numpy as np
 
-
 CHANNEL_DATASET_CANDIDATES = (
     ("spad", ("/raw/spad", "/spad", "/data")),
     ("aux", ("/raw/aux", "/aux", "/data_channels_extra")),
@@ -42,7 +41,6 @@ def _first_existing_channel_datasets(handle):
 
 def channel_fingerprint(dataset):
     """Return the microscopy fingerprint: sum over all axes except channels."""
-
     channel_count = int(dataset.shape[-1])
     fingerprint = np.zeros(channel_count, dtype=np.float64)
     prefix_ndim = min(2, max(dataset.ndim - 1, 0))
@@ -50,7 +48,9 @@ def channel_fingerprint(dataset):
     prefix_slice = (slice(None),) * max(dataset.ndim - prefix_ndim - 1, 0)
 
     for prefix in np.ndindex(prefix_shape or ()):
-        block = np.asarray(dataset[prefix + prefix_slice + (slice(None),)], dtype=np.float64)
+        block = np.asarray(
+            dataset[prefix + prefix_slice + (slice(None),)], dtype=np.float64
+        )
         if block.ndim == 1:
             fingerprint += block
         else:
@@ -68,7 +68,6 @@ def channel_fingerprint_file_hash(handle, algorithm="sha256"):
     the digest so files with identical count vectors but different channel
     layouts remain distinct.
     """
-
     hasher = hashlib.new(algorithm)
     source_paths = []
     channel_counts = []
@@ -84,7 +83,9 @@ def channel_fingerprint_file_hash(handle, algorithm="sha256"):
             "dtype": str(dataset.dtype),
             "channel_count": int(dataset.shape[-1]),
         }
-        hasher.update(json.dumps(header, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+        hasher.update(
+            json.dumps(header, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        )
         hasher.update(b"\0")
         hasher.update(fingerprint.tobytes(order="C"))
         hasher.update(b"\0")
@@ -99,7 +100,6 @@ def channel_fingerprint_file_hash(handle, algorithm="sha256"):
 
 def channel_fingerprint_file_hash_attrs(handle, prefix="file"):
     """Return HDF5-ready attrs for :func:`channel_fingerprint_file_hash`."""
-
     payload = channel_fingerprint_file_hash(handle)
     return {
         f"{prefix}_{payload['algorithm']}": payload["hash"],

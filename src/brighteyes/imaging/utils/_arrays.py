@@ -10,7 +10,6 @@ from numpy.linalg import inv
 from scipy.special import kl_div as kullback_leibler
 from scipy.special import rel_entr
 
-
 if TYPE_CHECKING:
     from numpy.typing import NDArray
 
@@ -159,7 +158,7 @@ def fingerprint(dset: Array, volumetric: bool = False) -> Array:
         axis = tuple(range(dset.ndim - 1))
         f = np.sum(dset, axis=axis)
         f = f.reshape(N, N)
-    return cast(np.ndarray, f)
+    return cast("np.ndarray", f)
 
 
 def kl_divergence(
@@ -210,4 +209,4 @@ def GaussMultVar(X: FloatArray, Y: FloatArray, M1: FloatArray, M2: FloatArray) -
 
     g = np.exp(-0.5 * C)
 
-    return cast(np.ndarray, g)
+    return cast("np.ndarray", g)

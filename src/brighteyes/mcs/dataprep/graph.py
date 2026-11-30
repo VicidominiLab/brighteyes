@@ -1,8 +1,8 @@
 # Origin: VicidominiLab/BrightEyes-MCS-DataPrep, src/brighteyes_mcs_dataprep/graph.py at 821248e.
 """Calibration plotting helpers for BrightEyes MCS files."""
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 from matplotlib.ticker import ScalarFormatter
 
 __all__ = [
@@ -161,10 +161,19 @@ def plot_lifetime_histogram(
         weights = weights[mask]
     values = values[mask]
 
-    hist, edges = np.histogram(values, bins=bins, range=lifetime_bounds, weights=weights)
+    hist, edges = np.histogram(
+        values, bins=bins, range=lifetime_bounds, weights=weights
+    )
     centers = 0.5 * (edges[:-1] + edges[1:])
     if lifetime_axis == "x":
-        ax.plot(centers, hist, drawstyle="steps-mid", color=edgecolor, linewidth=1.5, label=label)
+        ax.plot(
+            centers,
+            hist,
+            drawstyle="steps-mid",
+            color=edgecolor,
+            linewidth=1.5,
+            label=label,
+        )
         ax.fill_between(centers, hist, step="mid", facecolor=color, alpha=0.6)
     else:
         ax.plot(
@@ -207,7 +216,9 @@ def plot_lifetime_histogram(
     return ax
 
 
-def plot_calibration_lifetime_summary(summary_table, fig=None, histogram_lifetime_axis="y"):
+def plot_calibration_lifetime_summary(
+    summary_table, fig=None, histogram_lifetime_axis="y"
+):
     """Plot fitted calibration lifetime and reference lifetime by channel."""
     channels = _column(summary_table, "channel")
     tau = _column(summary_table, "tau_ns").astype(float)
@@ -217,7 +228,9 @@ def plot_calibration_lifetime_summary(summary_table, fig=None, histogram_lifetim
 
     if fig is None:
         fig = plt.figure(figsize=(12, 6), constrained_layout=True)
-    gs = fig.add_gridspec(2, 2, width_ratios=[4, 1.2], height_ratios=[1, 0.55], wspace=0.16)
+    gs = fig.add_gridspec(
+        2, 2, width_ratios=[4, 1.2], height_ratios=[1, 0.55], wspace=0.16
+    )
     ax_tau = fig.add_subplot(gs[0, 0])
     share_lifetime_axis = ax_tau if histogram_lifetime_axis == "y" else None
     ax_hist = fig.add_subplot(gs[0, 1], sharey=share_lifetime_axis)
@@ -236,13 +249,17 @@ def plot_calibration_lifetime_summary(summary_table, fig=None, histogram_lifetim
         label="Fitted lifetime",
     )
     if np.any(np.isfinite(tau_ref)):
-        ax_tau.plot(channels, tau_ref, "o-", color="tab:orange", label="Reference lifetime")
+        ax_tau.plot(
+            channels, tau_ref, "o-", color="tab:orange", label="Reference lifetime"
+        )
     mean_tau = np.nanmean(tau)
     std_tau = np.nanstd(tau)
     if np.isfinite(mean_tau):
         ax_tau.axhline(mean_tau, color="tab:blue", alpha=0.7)
         if np.isfinite(std_tau) and std_tau > 0:
-            ax_tau.axhspan(mean_tau - std_tau, mean_tau + std_tau, color="tab:blue", alpha=0.08)
+            ax_tau.axhspan(
+                mean_tau - std_tau, mean_tau + std_tau, color="tab:blue", alpha=0.08
+            )
     ax_tau.set_ylabel("Lifetime (ns)")
     ax_tau.set_title("Calibration lifetime by channel")
     ax_tau.grid(True, alpha=0.3)
@@ -262,7 +279,9 @@ def plot_calibration_lifetime_summary(summary_table, fig=None, histogram_lifetim
         ax_hist.tick_params(axis="y", labelleft=False, labelright=False)
         ax_hist.set_ylabel("")
 
-    ax_error.plot(channels, residual_error, "o-", color="tab:red", linewidth=1.8, markersize=5)
+    ax_error.plot(
+        channels, residual_error, "o-", color="tab:red", linewidth=1.8, markersize=5
+    )
     ax_error.set_xlabel("Channel")
     ax_error.set_ylabel("Fit RMSE")
     ax_error.grid(True, alpha=0.3)
@@ -283,7 +302,9 @@ def plot_calibration_lifetime_summary(summary_table, fig=None, histogram_lifetim
     return fig, (ax_tau, ax_hist, ax_error)
 
 
-def plot_calibration_shift_summary(summary_tables, labels=None, reference_channel=None, fig=None):
+def plot_calibration_shift_summary(
+    summary_tables, labels=None, reference_channel=None, fig=None
+):
     """Plot stored channel skew and common delay for one or more calibration groups."""
     if not isinstance(summary_tables, (list, tuple)):
         summary_tables = [summary_tables]

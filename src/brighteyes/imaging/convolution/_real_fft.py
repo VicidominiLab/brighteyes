@@ -3,11 +3,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 import torch
 from torch import einsum, real
 from torch.fft import ifftshift, irfftn, rfftn
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 def partial_convolution_rfft(

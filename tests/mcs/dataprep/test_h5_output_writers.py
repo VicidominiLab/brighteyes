@@ -19,6 +19,7 @@ def _source_file(path):
 
 
 def test_write_h5_output_run_appends_and_versions_existing_run(tmp_path):
+    """Append runs to the source file and version a repeated run ID."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
     written_path, run_id = write_h5_output_run(
@@ -64,6 +65,7 @@ def test_write_h5_output_run_appends_and_versions_existing_run(tmp_path):
 
 
 def test_write_h5_output_run_overwrites_only_requested_run(tmp_path):
+    """Replace only the named run when `output_key_overwrite` is set."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
     write_h5_output_run(
@@ -94,6 +96,7 @@ def test_write_h5_output_run_overwrites_only_requested_run(tmp_path):
 
 
 def test_write_h5_output_run_default_points_to_product_dataset_path(tmp_path):
+    """Point the output default at the run's product when `set_default` is set."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
     write_h5_output_run(
@@ -109,6 +112,7 @@ def test_write_h5_output_run_default_points_to_product_dataset_path(tmp_path):
 
 
 def test_write_h5_output_run_default_product_selects_non_first_product(tmp_path):
+    """Use `default_product` to make a later product the output default."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
     write_h5_output_run(
@@ -131,6 +135,7 @@ def test_write_h5_output_run_default_product_selects_non_first_product(tmp_path)
 
 
 def test_write_h5_output_run_default_product_accepts_product_path(tmp_path):
+    """Accept a full dataset path as `default_product`."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
     write_h5_output_run(
@@ -145,15 +150,14 @@ def test_write_h5_output_run_default_product_accepts_product_path(tmp_path):
     )
 
     with h5py.File(source_path, "r") as handle:
-        assert handle["output"].attrs["default"] == (
-            "/output/s2ism_001/products/s2ism"
-        )
+        assert handle["output"].attrs["default"] == ("/output/s2ism_001/products/s2ism")
         assert handle["output/s2ism_001"].attrs["output_data_path"] == (
             "/output/s2ism_001/products/s2ism"
         )
 
 
 def test_write_h5_output_run_copy_and_outputs_only_modes(tmp_path):
+    """Write a full copy or an outputs-only file in the copy and outputs_only modes."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
     copy_path, copy_run_id = write_h5_output_run(
@@ -183,11 +187,14 @@ def test_write_h5_output_run_copy_and_outputs_only_modes(tmp_path):
         assert handle.attrs["contains_output"]
         assert handle.attrs["source_file"] == str(source_path)
         assert "output/apr_001/provenance" in handle
-        assert len(handle["output/apr_001/provenance"].attrs["source_file_sha256"]) == 64
+        assert (
+            len(handle["output/apr_001/provenance"].attrs["source_file_sha256"]) == 64
+        )
         assert "output/apr_001/products/spad" in handle
 
 
 def test_channel_fingerprint_file_hash_includes_aux_channels(tmp_path):
+    """Change the channel fingerprint hash when only an aux channel differs."""
     path_a = _source_file(tmp_path / "sample_a.h5")
     path_b = _source_file(tmp_path / "sample_b.h5")
 
@@ -204,6 +211,7 @@ def test_channel_fingerprint_file_hash_includes_aux_channels(tmp_path):
 
 
 def test_write_h5_output_run_apr_shift_vector_metadata(tmp_path):
+    """Record the APR shift vectors and the run's tool and data paths."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
     shift_vectors = np.asarray([[0.0, 0.5], [1.0, -0.25]], dtype=float)
 

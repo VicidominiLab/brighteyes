@@ -4,9 +4,8 @@
 from __future__ import annotations
 
 import copy as cp
-from collections.abc import Sequence
 from numbers import Number
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import torch
@@ -17,6 +16,9 @@ from zernikepy.zernike_polynomials import lookup_table
 
 from ...convolution import partial_convolution
 from ._detector import custom_detector
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 Array = NDArray[np.float64]
 
@@ -82,18 +84,18 @@ class GridParameters:
         """Return the number of detector channels."""
         Ntot: int | float
         if np.ndim(self.N) == 0:
-            n_sides = cast(int, self.N)
+            n_sides = cast("int", self.N)
             if self.geometry == "rect":
                 Ntot = n_sides**2
             elif self.geometry == "hex":
                 Ntot = cast(
-                    float,
+                    "float",
                     n_sides**2 - n_sides // 2 - (1 + (-1) ** ((n_sides + 1) / 2)) * 0.5,
                 )
             else:
                 raise ValueError("Detector geometry not valid. Select 'rect' or 'hex'.")
         elif np.ndim(self.N) == 1:
-            sizes = cast(tuple[int, int], self.N)
+            sizes = cast("tuple[int, int]", self.N)
             Ntot = sizes[1] * sizes[0]
         else:
             raise ValueError("N has to a be a single or a couple of positive integers.")
@@ -103,7 +105,7 @@ class GridParameters:
         self, mode: str = "magnified", simPar: simSettings | None = None
     ) -> float | None:
         """Return the detector size in the selected coordinate space."""
-        size = self.pxpitch * (cast(int, self.N) - 1) + self.pxdim
+        size = self.pxpitch * (cast("int", self.N) - 1) + self.pxdim
         if simPar is not None:
             return size / self.M / simPar.airy_unit
         elif mode == "magnified":
@@ -203,7 +205,7 @@ class simSettings:
     @property
     def alpha(self) -> float:  # semiangular aperture of the objective [rad]
         """Return the objective semi-angle."""
-        return cast(float, np.arcsin(self.na / self.n))
+        return cast("float", np.arcsin(self.na / self.n))
 
     @property
     def airy_unit(self) -> float:
@@ -225,9 +227,9 @@ class simSettings:
 
         zernike_index: Sequence[int]
         if np.isscalar(self.abe_index):
-            zernike_index = [cast(int, self.abe_index)]
+            zernike_index = [cast("int", self.abe_index)]
         else:
-            zernike_index = cast(Sequence[int], self.abe_index)
+            zernike_index = cast("Sequence[int]", self.abe_index)
 
         names = []
         for name, index in lookup_table.items():
@@ -346,15 +348,15 @@ def SPAD_PSF_3D(
     zeta: Sequence[float] | Array
     if stack == "symmetrical":
         zeta = cast(
-            Array,
+            "Array",
             (np.arange(gridPar.Nz) - gridPar.Nz // 2) * gridPar.pxsizez,
         )
     elif stack == "positive":
-        zeta = cast(Array, np.arange(gridPar.Nz) * gridPar.pxsizez)
+        zeta = cast("Array", np.arange(gridPar.Nz) * gridPar.pxsizez)
     elif stack == "negative":
-        zeta = cast(Array, -np.arange(gridPar.Nz) * gridPar.pxsizez)
+        zeta = cast("Array", -np.arange(gridPar.Nz) * gridPar.pxsizez)
     else:
-        zeta = cast(Sequence[float] | Array, stack)
+        zeta = cast("Sequence[float] | Array", stack)
 
     # simulate detector array
 
@@ -362,7 +364,7 @@ def SPAD_PSF_3D(
     if spad is None:
         pinholes = custom_detector(gridPar, device)
     else:
-        pinholes = cast(torch.Tensor, spad)
+        pinholes = cast("torch.Tensor", spad)
 
     # Simulate ism psfs
 

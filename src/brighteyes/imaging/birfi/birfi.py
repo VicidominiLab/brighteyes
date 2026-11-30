@@ -151,7 +151,7 @@ class Birfi:
             raise RuntimeError("Run fit_exponential first.")
 
         exp_curves = torch.zeros_like(self.data, device=self.device)
-        t0 = cast(torch.Tensor, self.t0)
+        t0 = cast("torch.Tensor", self.t0)
 
         for c in range(self.num_channels):
             params: dict[str, float | torch.Tensor] = {
@@ -207,7 +207,7 @@ class Birfi:
         # Subtract offset
         y = self.data.detach().clone().to(
             dtype=torch.float32, device=self.device
-        ) - cast(_FitParameters, self.params)["C"].unsqueeze(0).to(self.device)
+        ) - cast("_FitParameters", self.params)["C"].unsqueeze(0).to(self.device)
         y = torch.clamp(y, min=0)
 
         # RL deconvolution
@@ -270,8 +270,8 @@ class Birfi:
         time = self.time.cpu().numpy()
         raw = self.data.cpu().numpy()
         fit = self.data_fit.cpu().numpy()
-        t0 = cast(torch.Tensor, self.t0)
-        t1 = cast(torch.Tensor, self.t1)
+        t0 = cast("torch.Tensor", self.t0)
+        t1 = cast("torch.Tensor", self.t1)
 
         # First, plot raw data as scatter (points)
         fig, ax = plot_dataset(time, raw, color="k", linestyle="none", marker=".")
@@ -302,14 +302,14 @@ class Birfi:
 
         forward = partial_convolution(
             self.irf,
-            cast(torch.Tensor, self.kernel),
+            cast("torch.Tensor", self.kernel),
             dim1="xc",
             dim2="x",
             axis="x",
             fourier=(False, False),
         )
         forward += (
-            cast(_FitParameters, self.params)["C"].unsqueeze(0).to(forward.device)
+            cast("_FitParameters", self.params)["C"].unsqueeze(0).to(forward.device)
         )  # Add offset on same device
         forward_array = forward.cpu().numpy()  # Move to CPU only for plotting
 

@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import inspect
 import warnings
+from os import cpu_count
 
 import numpy as np
+from joblib import Parallel, delayed
 from tqdm.auto import tqdm
+
 try:
     from scipy import optimize as scipy_optimize
 except ImportError:  # pragma: no cover - optional dependency
@@ -43,6 +46,7 @@ class Alignment:
 
     @staticmethod
     def to_numpy_1d(x, dtype=None):
+        """Return `x` as a NumPy array, moving a tensor to the CPU first."""
         if torch is not None and torch.is_tensor(x):
             x = x.detach().cpu().numpy()
         x = np.asarray(x)
@@ -52,6 +56,7 @@ class Alignment:
 
     @staticmethod
     def to_torch_1d(x, dtype=None, device=None):
+        """Return `x` as a torch tensor, cloning an existing tensor."""
         Alignment._require_torch()
         if torch.is_tensor(x):
             tensor = x.detach().clone()
@@ -127,7 +132,9 @@ class Alignment:
                     trace = trace / trace_max
                 else:
                     trace = np.zeros_like(trace, dtype=float)
-            cleaned[:, idx] = Alignment.clean_irf(trace, threshold=threshold, window=window)
+            cleaned[:, idx] = Alignment.clean_irf(
+                trace, threshold=threshold, window=window
+            )
 
         cleaned = cleaned.reshape(moved.shape)
         return np.moveaxis(cleaned, 0, time_axis)
@@ -136,7 +143,11 @@ class Alignment:
     def _wrap_to_period(x, period, center=0.0):
         period = float(period)
         center = float(center)
-        return center + np.mod(np.asarray(x) - center + 0.5 * period, period) - 0.5 * period
+        return (
+            center
+            + np.mod(np.asarray(x) - center + 0.5 * period, period)
+            - 0.5 * period
+        )
 
     @staticmethod
     def _normalize_circular_params(circular_params, n_params, lb, ub, p0):
@@ -169,7 +180,9 @@ class Alignment:
                     )
 
             if float(period) <= 0:
-                raise ValueError(f"circular period must be positive for parameter {idx}")
+                raise ValueError(
+                    f"circular period must be positive for parameter {idx}"
+                )
 
             if np.isfinite(lb[idx]) and np.isfinite(ub[idx]):
                 center = 0.5 * (lb[idx] + ub[idx])
@@ -237,7 +250,9 @@ class Alignment:
         lb = np.broadcast_to(np.asarray(lb, dtype=float), (n_params,)).copy()
         ub = np.broadcast_to(np.asarray(ub, dtype=float), (n_params,)).copy()
 
-        circular_params = Alignment._normalize_circular_params(circular_params, n_params, lb, ub, p0)
+        circular_params = Alignment._normalize_circular_params(
+            circular_params, n_params, lb, ub, p0
+        )
 
         if sigma is None:
             sigma_array = None
@@ -298,10 +313,16 @@ class Alignment:
         popt = wrap_params(result.x)
 
         _, s, vt = np.linalg.svd(result.jac, full_matrices=False)
-        threshold = np.finfo(float).eps * max(result.jac.shape) * s[0] if s.size else 0.0
+        threshold = (
+            np.finfo(float).eps * max(result.jac.shape) * s[0] if s.size else 0.0
+        )
         s = s[s > threshold]
         vt = vt[: s.size]
-        pcov = np.dot(vt.T / (s ** 2), vt) if s.size else np.full((n_params, n_params), np.inf)
+        pcov = (
+            np.dot(vt.T / (s**2), vt)
+            if s.size
+            else np.full((n_params, n_params), np.inf)
+        )
 
         if not absolute_sigma and sigma_array is not None:
             dof = max(0, len(ydata) - n_params)
@@ -317,7 +338,7 @@ class Alignment:
         C: float,
         tau: float,
         period: float,
-        shift_bins: float = 0.,
+        shift_bins: float = 0.0,
         mode: str = "binned",
     ) -> np.ndarray:
         """
@@ -349,7 +370,6 @@ class Alignment:
                 raise ValueError("mode='binned' requires uniformly spaced t values")
 
             t_start_ns = t_local_ns - 0.5 * dt_ns
-            t_end_ns = t_start_ns + dt_ns
             u0_ns = np.mod(t_start_ns, period_ns)
             u1_ns = u0_ns + dt_ns
             denom = 1 - np.exp(-period_ns / tau_ns)
@@ -376,21 +396,16 @@ class Alignment:
                     )
                     / denom
                 )
-                second_leg = (
-                    tau_ns
-                    * (
-                        1.0 - np.exp(-wrapped_u1_ns / tau_ns)
-                    )
-                    / denom
-                )
+                second_leg = tau_ns * (1.0 - np.exp(-wrapped_u1_ns / tau_ns)) / denom
                 model_hist[~same_period] = first_leg + second_leg
         elif mode == "sampled":
-            model_hist = (
-                np.exp(-(np.mod(t_local_ns, period_ns)) / tau_ns)
-                / (1 - np.exp(-period_ns / tau_ns))
+            model_hist = np.exp(-(np.mod(t_local_ns, period_ns)) / tau_ns) / (
+                1 - np.exp(-period_ns / tau_ns)
             )
         else:
-            raise ValueError(f"Unsupported model_data mode: {mode}. Supported sampled, binned")
+            raise ValueError(
+                f"Unsupported model_data mode: {mode}. Supported sampled, binned"
+            )
 
         model_hist = C_norm * model_hist / model_hist.sum()
 
@@ -398,13 +413,19 @@ class Alignment:
 
     @staticmethod
     def rectangular_IRF(t, dt):
+        """Return a rectangular IRF of half-width `dt` around `(max(t) - min(t)) / 2`."""
         t_ns = Alignment.to_numpy_1d(t, dtype=float)
         dt_ns = float(dt)
         offset_ns = (t_ns.max() - t_ns.min()) / 2
-        return np.where((t_ns >= offset_ns - dt_ns) & (t_ns <= offset_ns + dt_ns), 1.0, 0.0)
+        return np.where(
+            (t_ns >= offset_ns - dt_ns) & (t_ns <= offset_ns + dt_ns), 1.0, 0.0
+        )
 
     @staticmethod
-    def pad_tensor(x: torch.Tensor, pad_left: int, pad_right: int, dim: int, mode: str = "reflect"):
+    def pad_tensor(
+        x: torch.Tensor, pad_left: int, pad_right: int, dim: int, mode: str = "reflect"
+    ):
+        """Pad `x` along `dim` with the given padding mode."""
         Alignment._require_torch()
         if pad_left == 0 and pad_right == 0:
             return x
@@ -413,10 +434,14 @@ class Alignment:
 
         if mode == "reflect":
             left_idx = torch.arange(pad_left, 0, -1, device=x.device)
-            right_idx = torch.arange(length - 2, length - pad_right - 2, -1, device=x.device)
+            right_idx = torch.arange(
+                length - 2, length - pad_right - 2, -1, device=x.device
+            )
         elif mode == "replicate":
             left_idx = torch.zeros(pad_left, dtype=torch.long, device=x.device)
-            right_idx = torch.full((pad_right,), length - 1, dtype=torch.long, device=x.device)
+            right_idx = torch.full(
+                (pad_right,), length - 1, dtype=torch.long, device=x.device
+            )
         elif mode == "constant":
             pad_shape = list(x.shape)
             pad_shape[dim] = pad_left + pad_right
@@ -438,6 +463,7 @@ class Alignment:
 
     @staticmethod
     def median_filter(x: torch.Tensor, window_size=3, dims=None, mode="reflect"):
+        """Apply a moving median filter to `x` along `dims`."""
         Alignment._require_torch()
         if dims is None:
             dims = list(range(x.ndim))
@@ -461,11 +487,18 @@ class Alignment:
         return out
 
     @staticmethod
-    def partial_convolution_fft(volume: torch.Tensor, kernel: torch.Tensor, dim1: str = 'ijk', dim2: str = 'jkl',
-                                axis: str = 'jk', fourier: tuple = (False, False)):
+    def partial_convolution_fft(
+        volume: torch.Tensor,
+        kernel: torch.Tensor,
+        dim1: str = "ijk",
+        dim2: str = "jkl",
+        axis: str = "jk",
+        fourier: tuple = (False, False),
+    ):
+        """Convolve `volume` with `kernel` over the `axis` dimensions by FFT."""
         Alignment._require_torch()
         dim3 = dim1 + dim2
-        dim3 = ''.join(sorted(set(dim3), key=dim3.index))
+        dim3 = "".join(sorted(set(dim3), key=dim3.index))
 
         dims = [dim1, dim2, dim3]
         axis_list = [[d.find(c) for c in axis] for d in dims]
@@ -473,13 +506,15 @@ class Alignment:
         volume_fft = fftn(volume, dim=axis_list[0]) if not fourier[0] else volume
         kernel_fft = fftn(kernel, dim=axis_list[1]) if not fourier[1] else kernel
 
-        conv = torch.einsum(f'{dim1},{dim2}->{dim3}', volume_fft, kernel_fft)
+        conv = torch.einsum(f"{dim1},{dim2}->{dim3}", volume_fft, kernel_fft)
         conv = ifftn(conv, dim=axis_list[2])
         conv = ifftshift(conv, dim=axis_list[2])
         return torch.real(conv)
 
     @staticmethod
-    def IRF_from_data_deconvolution(ref_data, t, C_R, tau_R, period, iterations=30, eps=1e-8, regularization=3):
+    def IRF_from_data_deconvolution(
+        ref_data, t, C_R, tau_R, period, iterations=30, eps=1e-8, regularization=3
+    ):
         """
         Estimate the IRF from a reference histogram.
 
@@ -498,7 +533,11 @@ class Alignment:
 
         irf_est = torch.ones_like(ref_hist)
 
-        kernel = Alignment.to_torch_1d(Alignment.model_data(t=t_ns, C=C_ref, tau=tau_reference_ns, period=period_ns))
+        kernel = Alignment.to_torch_1d(
+            Alignment.model_data(
+                t=t_ns, C=C_ref, tau=tau_reference_ns, period=period_ns
+            )
+        )
 
         kernel_t = kernel.clone().flip(0)
 
@@ -508,21 +547,26 @@ class Alignment:
         y = torch.clamp(ref_hist, min=0)
 
         for _ in range(iterations):
-            conv = Alignment.partial_convolution_fft(irf_est, kernel, dim1="t", dim2="t", axis="t", fourier=(False, True))
+            conv = Alignment.partial_convolution_fft(
+                irf_est, kernel, dim1="t", dim2="t", axis="t", fourier=(False, True)
+            )
             conv = torch.clamp(conv, min=eps)
             relative_blur = y / conv
             correction = Alignment.partial_convolution_fft(
-                relative_blur, kernel_t, dim1='t', dim2='t', axis='t', fourier=(0, 1)
+                relative_blur, kernel_t, dim1="t", dim2="t", axis="t", fourier=(0, 1)
             )
             irf_est = irf_est * correction
             irf_est = torch.clamp(irf_est, min=0)
             if regularization > 1:
-                irf_est = Alignment.median_filter(irf_est, window_size=regularization, dims=[0], mode='replicate')
+                irf_est = Alignment.median_filter(
+                    irf_est, window_size=regularization, dims=[0], mode="replicate"
+                )
 
         return irf_est
 
     @staticmethod
     def linear_shift(data, shift_value, cyclic=True):
+        """Shift a histogram by a fractional number of bins."""
         hist = Alignment.to_numpy_1d(data, dtype=float)
         x = np.arange(hist.shape[0], dtype=float) - float(shift_value)
         if not cyclic:
@@ -531,10 +575,9 @@ class Alignment:
         j0 = np.floor(x).astype(np.intp)
         alpha = x - j0
         j1 = j0 + 1
-        return (
-            (1.0 - alpha) * hist[j0 % hist.shape[0]]
-            + alpha * hist[j1 % hist.shape[0]]
-        )
+        return (1.0 - alpha) * hist[j0 % hist.shape[0]] + alpha * hist[
+            j1 % hist.shape[0]
+        ]
 
     @staticmethod
     def _model_data_binned_fast(
@@ -572,17 +615,10 @@ class Alignment:
             wrapped_u1_ns = u1_ns[~same_period] - period_ns
             first_leg = (
                 tau_ns
-                * (
-                    np.exp(-u0_ns[~same_period] / tau_ns)
-                    - np.exp(-period_ns / tau_ns)
-                )
+                * (np.exp(-u0_ns[~same_period] / tau_ns) - np.exp(-period_ns / tau_ns))
                 / denom
             )
-            second_leg = (
-                tau_ns
-                * (1.0 - np.exp(-wrapped_u1_ns / tau_ns))
-                / denom
-            )
+            second_leg = tau_ns * (1.0 - np.exp(-wrapped_u1_ns / tau_ns)) / denom
             model_hist[~same_period] = first_leg + second_leg
 
         return C_norm * model_hist / model_hist.sum()
@@ -690,7 +726,9 @@ class Alignment:
             unit sum. This function does not return unnormalized ``data``,
             ``ref``, or ``irf`` histograms.
         """
-        parameter_names = Alignment._resolve_parameter_names_alias(parameter_names, param_names)
+        parameter_names = Alignment._resolve_parameter_names_alias(
+            parameter_names, param_names
+        )
         t_ns = Alignment.to_numpy_1d(t, dtype=float)
         data_hist = Alignment.to_numpy_1d(data, dtype=float)
 
@@ -856,7 +894,9 @@ class Alignment:
             "param_names": list(fit_result.get("parameter_names", [])),
             "param_values": np.asarray(fit_result.get("param_values", []), dtype=float),
             "param_errors": np.asarray(fit_result.get("param_errors", []), dtype=float),
-            "model_name": fit_result.get("model_name", Alignment._callable_name(model_fn)),
+            "model_name": fit_result.get(
+                "model_name", Alignment._callable_name(model_fn)
+            ),
         }
 
         if shift_output == "ref":
@@ -1003,7 +1043,9 @@ class Alignment:
             "param_errors": errors,
             "fit": None,
         }
-        return result, np.full((len(parameter_names), len(parameter_names)), np.nan, dtype=float)
+        return result, np.full(
+            (len(parameter_names), len(parameter_names)), np.nan, dtype=float
+        )
 
     @staticmethod
     def _skip_fit_with_warning(histogram_name, parameter_names=None, dt_ns=np.nan):
@@ -1085,7 +1127,10 @@ class Alignment:
             param
             for param in signature.parameters.values()
             if param.kind
-            in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+            in (
+                inspect.Parameter.POSITIONAL_ONLY,
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            )
         ]
         inferred = [param.name for param in positional[3:]]
         if len(inferred) == int(n_params):
@@ -1099,7 +1144,9 @@ class Alignment:
             if model_fn is None and n_params == 3:
                 parameter_names = ["C", "dT", "tau"]
             else:
-                parameter_names = Alignment._infer_model_parameter_names(model_fn, n_params)
+                parameter_names = Alignment._infer_model_parameter_names(
+                    model_fn, n_params
+                )
                 if parameter_names is None:
                     parameter_names = [f"p{idx}" for idx in range(n_params)]
 
@@ -1162,7 +1209,9 @@ class Alignment:
             ub = np.broadcast_to(np.asarray(ub, dtype=float), (n_params,)).copy()
 
         if np.any(lb > ub):
-            raise ValueError("each lower bound must be <= the corresponding upper bound")
+            raise ValueError(
+                "each lower bound must be <= the corresponding upper bound"
+            )
 
         for idx, name in enumerate(parameter_names):
             if name == amplitude_param and not np.isfinite(lb[idx]):
@@ -1181,7 +1230,9 @@ class Alignment:
         return lb, ub
 
     @staticmethod
-    def _fit_active_state(p0, bounds, parameter_names, force_C_normalized, amplitude_param):
+    def _fit_active_state(
+        p0, bounds, parameter_names, force_C_normalized, amplitude_param
+    ):
         p0 = np.asarray(p0, dtype=float).copy()
         lb, ub = bounds
         lb = np.asarray(lb, dtype=float).copy()
@@ -1207,7 +1258,9 @@ class Alignment:
     @staticmethod
     def _expand_active_params(active_params, p0_full, active_mask):
         params = np.asarray(p0_full, dtype=float).copy()
-        params[np.asarray(active_mask, dtype=bool)] = np.asarray(active_params, dtype=float)
+        params[np.asarray(active_mask, dtype=bool)] = np.asarray(
+            active_params, dtype=float
+        )
         return params
 
     @staticmethod
@@ -1232,10 +1285,13 @@ class Alignment:
         return errors
 
     @staticmethod
-    def _evaluate_fit_model(model_function, t_ns, params, expected_len, invalid_fill=None):
+    def _evaluate_fit_model(
+        model_function, t_ns, params, expected_len, invalid_fill=None
+    ):
         try:
             model = Alignment.to_numpy_1d(model_function(t_ns, *params), dtype=float)
-        except Exception:
+        # a user-supplied model may raise anything; treat it as an invalid fit
+        except Exception:  # noqa: BLE001
             if invalid_fill is None:
                 return None
             return np.full(int(expected_len), float(invalid_fill), dtype=float)
@@ -1314,14 +1370,14 @@ class Alignment:
 
     @staticmethod
     def _prepare_fit_irf(data_hist_norm, irf_hist_norm, initial_dT):
-        """
-        Optionally pre-shift the IRF so the optimizer fits a small residual dT.
-        """
+        """Optionally pre-shift the IRF so the optimizer fits a small residual dT."""
         if initial_dT is not None:
             return irf_hist_norm, initial_dT, None
 
         dT_seed_bins = Alignment.estimate_peak_dT_bins(data_hist_norm, irf_hist_norm)
-        fit_irf_hist_norm = Alignment.linear_shift(irf_hist_norm, dT_seed_bins, cyclic=True)
+        fit_irf_hist_norm = Alignment.linear_shift(
+            irf_hist_norm, dT_seed_bins, cyclic=True
+        )
         fit_irf_hist_norm = fit_irf_hist_norm / fit_irf_hist_norm.sum()
         return fit_irf_hist_norm, 0.0, dT_seed_bins
 
@@ -1353,26 +1409,24 @@ class Alignment:
 
         deviance = model_counts.copy()
         positive_counts = observed_counts > 0
-        deviance[positive_counts] = (
-            observed_counts[positive_counts]
-            * np.log(observed_counts[positive_counts] / model_counts[positive_counts])
-            - (observed_counts[positive_counts] - model_counts[positive_counts])
-        )
+        deviance[positive_counts] = observed_counts[positive_counts] * np.log(
+            observed_counts[positive_counts] / model_counts[positive_counts]
+        ) - (observed_counts[positive_counts] - model_counts[positive_counts])
         deviance = np.maximum(deviance, 0.0)
         return np.sign(observed_counts - model_counts) * np.sqrt(2.0 * deviance)
 
     @staticmethod
-    def _covariance_from_least_squares(result, n_observations, n_params, scale_by_cost=False):
+    def _covariance_from_least_squares(
+        result, n_observations, n_params, scale_by_cost=False
+    ):
         _, s, vt = np.linalg.svd(result.jac, full_matrices=False)
         threshold = (
-            np.finfo(float).eps * max(result.jac.shape) * s[0]
-            if s.size
-            else 0.0
+            np.finfo(float).eps * max(result.jac.shape) * s[0] if s.size else 0.0
         )
         s = s[s > threshold]
         vt = vt[: s.size]
         pcov = (
-            np.dot(vt.T / (s ** 2), vt)
+            np.dot(vt.T / (s**2), vt)
             if s.size
             else np.full((n_params, n_params), np.inf)
         )
@@ -1398,7 +1452,9 @@ class Alignment:
         ub_active = np.asarray(ub, dtype=float)[active_mask]
 
         def residual(active_params):
-            params = Alignment._expand_active_params(active_params, p0_full, active_mask)
+            params = Alignment._expand_active_params(
+                active_params, p0_full, active_mask
+            )
             model = Alignment._evaluate_fit_model(
                 fit_model_numpy,
                 t_ns,
@@ -1501,7 +1557,9 @@ class Alignment:
         }
 
         def fit_model_active(t_ns_fit, *active_params):
-            params = Alignment._expand_active_params(active_params, p0_full, active_mask)
+            params = Alignment._expand_active_params(
+                active_params, p0_full, active_mask
+            )
             return Alignment._evaluate_fit_model(
                 fit_model_numpy,
                 t_ns_fit,
@@ -1591,7 +1649,9 @@ class Alignment:
           return a 1D fitted histogram in the same normalized units as
           ``data / data.sum()``. ``p0`` is required for custom models.
         """
-        parameter_names = Alignment._resolve_parameter_names_alias(parameter_names, param_names)
+        parameter_names = Alignment._resolve_parameter_names_alias(
+            parameter_names, param_names
+        )
         t_ns = Alignment.to_numpy_1d(t, dtype=float)
         data_hist = Alignment.to_numpy_1d(data, dtype=float)
         irf_hist = Alignment.to_numpy_1d(irf, dtype=float)
@@ -1654,10 +1714,12 @@ class Alignment:
                 p0_array = Alignment.to_numpy_1d(p0, dtype=float)
                 if p0_array.size > 1:
                     seed_initial_dT = float(p0_array[1])
-            fit_irf_hist_norm, fit_initial_dT, dT_seed_bins = Alignment._prepare_fit_irf(
-                data_hist_norm,
-                irf_hist_norm,
-                seed_initial_dT,
+            fit_irf_hist_norm, fit_initial_dT, dT_seed_bins = (
+                Alignment._prepare_fit_irf(
+                    data_hist_norm,
+                    irf_hist_norm,
+                    seed_initial_dT,
+                )
             )
             p0_full, resolved_parameter_names = Alignment._resolve_fit_setup(
                 None,
@@ -1667,7 +1729,9 @@ class Alignment:
                 fit_initial_dT,
                 initial_tau,
             )
-            fit_irf_fft = np.fft.fft(fit_irf_hist_norm) if mode == "model_shift" else None
+            fit_irf_fft = (
+                np.fft.fft(fit_irf_hist_norm) if mode == "model_shift" else None
+            )
             fit_model_numpy = Alignment._default_fit_model_function(
                 t_base_ns,
                 dt_ns,
@@ -1735,7 +1799,9 @@ class Alignment:
         param_errors = Alignment._fit_param_errors(cov, len(popt))
         params = {
             name: float(value)
-            for name, value in zip(resolved_parameter_names, np.asarray(popt, dtype=float))
+            for name, value in zip(
+                resolved_parameter_names, np.asarray(popt, dtype=float)
+            )
         }
 
         if custom_model:
@@ -1816,7 +1882,7 @@ class Alignment:
         hist = np.asarray(hist, dtype=float)
 
         try:
-            fit_res, cov = Alignment.perform_fit_data(
+            fit_res, _cov = Alignment.perform_fit_data(
                 t=t,
                 data=hist,
                 irf=irf,
@@ -1847,7 +1913,9 @@ class Alignment:
         except Exception:
             if not catch_exceptions:
                 raise
-            resolved_names = Alignment._resolve_parameter_names_alias(parameter_names, param_names)
+            resolved_names = Alignment._resolve_parameter_names_alias(
+                parameter_names, param_names
+            )
             param_count = len(resolved_names) if resolved_names is not None else 3
             return (
                 y,
@@ -1874,11 +1942,7 @@ class Alignment:
         if int(n_jobs) > 0:
             worker_count = int(n_jobs)
         else:
-            try:
-                from os import cpu_count
-                worker_count = cpu_count() or 1
-            except Exception:  # pragma: no cover - extremely defensive fallback
-                worker_count = 1
+            worker_count = cpu_count() or 1
 
         target_chunks = max(worker_count * 8, 1)
         return max(1, int(np.ceil(valid_count / target_chunks)))
@@ -1935,13 +1999,17 @@ class Alignment:
         while custom models fit their amplitude parameter unless explicitly
         forced with ``force_C_normalized=True``.
         """
-        parameter_names = Alignment._resolve_parameter_names_alias(parameter_names, param_names)
+        parameter_names = Alignment._resolve_parameter_names_alias(
+            parameter_names, param_names
+        )
         data_array = np.asarray(data, dtype=float)
         irf_hist = Alignment.to_numpy_1d(irf, dtype=float)
         t_ns = Alignment.to_numpy_1d(t, dtype=float)
 
         if data_array.ndim != 3:
-            raise ValueError(f"data must have shape (ny, nx, nbins), got {data_array.shape}")
+            raise ValueError(
+                f"data must have shape (ny, nx, nbins), got {data_array.shape}"
+            )
 
         ny, nx, nbins = data_array.shape
         if irf_hist.shape != (nbins,):
@@ -2009,47 +2077,44 @@ class Alignment:
             return fit_maps
 
         progress = tqdm if show_progress else (lambda x, **kwargs: x)
-        worker_kwargs = dict(
-            nx=nx,
-            t=t_ns,
-            irf=irf_hist,
-            period=float(period),
-            initial_tau=initial_tau,
-            initial_dT=initial_dT,
-            initial_C=initial_C,
-            mode=mode,
-            fit_type=fit_type,
-            force_C_normalized=resolved_force_C_normalized,
-            model_fn=model_fn,
-            p0=p0_full if model_fn is not None else p0,
-            bounds=bounds,
-            parameter_names=resolved_parameter_names,
-            param_names=None,
-            model_kwargs=model_kwargs,
-            amplitude_param=amplitude_param,
-            delay_param=delay_param,
-            lifetime_param=lifetime_param,
-            catch_exceptions=catch_exceptions,
-        )
+        worker_kwargs = {
+            "nx": nx,
+            "t": t_ns,
+            "irf": irf_hist,
+            "period": float(period),
+            "initial_tau": initial_tau,
+            "initial_dT": initial_dT,
+            "initial_C": initial_C,
+            "mode": mode,
+            "fit_type": fit_type,
+            "force_C_normalized": resolved_force_C_normalized,
+            "model_fn": model_fn,
+            "p0": p0_full if model_fn is not None else p0,
+            "bounds": bounds,
+            "parameter_names": resolved_parameter_names,
+            "param_names": None,
+            "model_kwargs": model_kwargs,
+            "amplitude_param": amplitude_param,
+            "delay_param": delay_param,
+            "lifetime_param": lifetime_param,
+            "catch_exceptions": catch_exceptions,
+        }
 
         if int(n_jobs) == 1:
             results = [
-                Alignment._fit_map_one_pixel(int(idx), data_2d[int(idx)], **worker_kwargs)
+                Alignment._fit_map_one_pixel(
+                    int(idx), data_2d[int(idx)], **worker_kwargs
+                )
                 for idx in progress(valid_indices, desc="Fitting pixels")
             ]
         else:
-            try:
-                from joblib import Parallel, delayed
-            except ImportError as exc:  # pragma: no cover - optional dependency
-                raise ImportError("joblib is required when n_jobs is not 1") from exc
-
             chunk_size = Alignment._fit_map_job_chunk_size(
                 valid_indices.size,
                 n_jobs=n_jobs,
                 job_chunk_size=job_chunk_size,
             )
             index_chunks = [
-                valid_indices[start:start + chunk_size]
+                valid_indices[start : start + chunk_size]
                 for start in range(0, valid_indices.size, chunk_size)
             ]
             results = Parallel(n_jobs=n_jobs, backend=backend, verbose=0)(
@@ -2066,7 +2131,9 @@ class Alignment:
             values = np.asarray(values, dtype=float)
             errors = np.asarray(errors, dtype=float)
             for param_idx, name in enumerate(resolved_parameter_names):
-                fit_maps[name][y, x] = values[param_idx] if param_idx < values.size else np.nan
+                fit_maps[name][y, x] = (
+                    values[param_idx] if param_idx < values.size else np.nan
+                )
                 fit_maps[f"{name}_err"][y, x] = (
                     errors[param_idx] if param_idx < errors.size else np.nan
                 )
@@ -2087,17 +2154,18 @@ class Alignment:
             elif "param_names" in fit_maps:
                 param_names = list(fit_maps["param_names"])
                 names = param_names + [
-                    f"{name}_err"
-                    for name in param_names
-                    if f"{name}_err" in fit_maps
+                    f"{name}_err" for name in param_names if f"{name}_err" in fit_maps
                 ]
             else:
                 names = ("C", "dT", "tau", "C_err", "dT_err", "tau_err")
         names = list(names)
-        return np.stack([np.asarray(fit_maps[name], dtype=float) for name in names], axis=0), names
+        return np.stack(
+            [np.asarray(fit_maps[name], dtype=float) for name in names], axis=0
+        ), names
 
     @staticmethod
     def phasor_delay_from_hist(hist, period_ns, harmonic=1):
+        """Return a histogram's phasor, its phase and the delay in ns."""
         hist = Alignment.to_numpy_1d(hist, dtype=float)
         phasor_value = np.fft.fft(hist / hist.sum())[harmonic].conj()
         phase_rad = np.mod(np.angle(phasor_value), 2 * np.pi)
@@ -2106,6 +2174,7 @@ class Alignment:
 
     @staticmethod
     def hist_for_plot(hist):
+        """Return a histogram as a NumPy array for plotting."""
         return Alignment.to_numpy_1d(hist)
 
     @staticmethod
@@ -2124,9 +2193,7 @@ class Alignment:
 
         backend = aliases[backend]
         gpu_available = (
-            torch is not None
-            and hasattr(torch, "cuda")
-            and torch.cuda.is_available()
+            torch is not None and hasattr(torch, "cuda") and torch.cuda.is_available()
         )
 
         if backend == "auto":
@@ -2190,14 +2257,18 @@ class Alignment:
         )
 
     @staticmethod
-    def _sum_channel_applying_shifts_gpu(flat, n_bins, shifts, show_progress, chunk_size=None):
+    def _sum_channel_applying_shifts_gpu(
+        flat, n_bins, shifts, show_progress, chunk_size=None
+    ):
         Alignment._require_torch()
         device = torch.device("cuda")
         dtype = torch.float64
         flat_width = n_bins * len(shifts)
         batch_size = flat.shape[0]
         if chunk_size is None:
-            chunk_size = Alignment._default_gpu_chunk_size(batch_size, flat_width, dtype)
+            chunk_size = Alignment._default_gpu_chunk_size(
+                batch_size, flat_width, dtype
+            )
         else:
             chunk_size = max(1, int(chunk_size))
 
@@ -2231,8 +2302,9 @@ class Alignment:
         show_progress=True,
     ):
         """
-        Apply fractional cyclic shifts to the channel dimension of histogram data
-        and sum all channels, conserving total counts.
+        Shift each channel by a fractional cyclic delay and sum the channels.
+
+        The sum conserves the total counts.
 
         Parameters
         ----------
@@ -2308,7 +2380,6 @@ class Alignment:
         To invert direction, change:
             dst = i - s   -->   dst = i + s
         """
-
         data = np.asarray(data, dtype=float)
         shifts = np.asarray(shifts_array, dtype=float)
         if reverse_shifts:
@@ -2316,7 +2387,9 @@ class Alignment:
 
         *prefix, n_bins, n_hist = data.shape
         if shifts.shape != (n_hist,):
-            raise ValueError(f"shifts_array must have shape ({n_hist},), got {shifts.shape}")
+            raise ValueError(
+                f"shifts_array must have shape ({n_hist},), got {shifts.shape}"
+            )
 
         flat = data.reshape(-1, n_bins, n_hist)  # (B, bin, ch)
         resolved_backend = Alignment._resolve_shift_sum_backend(backend)

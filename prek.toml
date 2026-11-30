@@ -1,0 +1,20 @@
+#:schema https://www.schemastore.org/prek.json
+
+[[repos]]
+repo = "builtin"
+hooks = [
+  { id = "end-of-file-fixer", exclude = "^tests/data/" },
+  { id = "trailing-whitespace", exclude = "^tests/data/" },
+  { id = "check-yaml" },
+  { id = "check-toml" },
+  { id = "check-added-large-files", exclude = "^examples/" },
+  { id = "check-merge-conflict" },
+]
+
+# ruff runs from uv.lock, so the hooks and CI use the same version
+[[repos]]
+repo = "local"
+hooks = [
+  { id = "ruff-check", name = "ruff check", language = "system", entry = "uv run --locked --only-group lint ruff check --fix --force-exclude", types_or = ["python", "pyi", "jupyter"], require_serial = true },
+  { id = "ruff-format", name = "ruff format", language = "system", entry = "uv run --locked --only-group lint ruff format --force-exclude", types_or = ["python", "pyi", "jupyter"], require_serial = true },
+]

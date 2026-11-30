@@ -5,12 +5,14 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from os import PathLike
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import h5py
 import numpy as np
+
+if TYPE_CHECKING:
+    from os import PathLike
 
 ChannelSelection = int | Literal["sum"] | None
 
@@ -100,9 +102,7 @@ def list_datasets(path: str | PathLike[Any]) -> list[DatasetInfo]:
         seen: set[tuple[str, str]] = set()
 
         default_data = _default_data_path(handle, required=False)
-        default_ref = _default_trace_path(
-            handle, "reference", required=False
-        )
+        default_ref = _default_trace_path(handle, "reference", required=False)
         default_irf = _default_trace_path(handle, "irf", required=False)
 
         if default_data is not None:
@@ -119,9 +119,7 @@ def list_datasets(path: str | PathLike[Any]) -> list[DatasetInfo]:
         _append_virtual_channel_infos(infos, seen, handle)
 
         for raw_path in _RAW_DATASETS:
-            if raw_path in handle and isinstance(
-                handle[raw_path], h5py.Dataset
-            ):
+            if raw_path in handle and isinstance(handle[raw_path], h5py.Dataset):
                 _append_dataset_info(
                     infos,
                     seen,
@@ -198,9 +196,7 @@ def load_raw(source, kind="spad", selection=None):
     """
     kind = _validate_loader_kind(kind, "raw kind")
     with _open_loader_source(source) as handle:
-        dataset = _loader_dataset_at(
-            handle, f"{BRIGHTEYES_H5_DATA_PATH}/{kind}"
-        )
+        dataset = _loader_dataset_at(handle, f"{BRIGHTEYES_H5_DATA_PATH}/{kind}")
         return _read_loader_dataset(dataset, selection)
 
 
@@ -225,9 +221,7 @@ def load_default_output_spad(source, selection=None):
             output.attrs.get("default_run", ""),
             "spad",
         )
-        run_group = _loader_output_run_group_for_product(
-            handle, output, dataset
-        )
+        run_group = _loader_output_run_group_for_product(handle, output, dataset)
         output_type = _loader_attr_to_string(
             run_group.attrs.get("output_type", "")
         ).strip()
@@ -255,8 +249,7 @@ def load_virtual_channel(source, kind, channel_index, selection=None):
         raise ValueError("channel_index must be non-negative")
 
     path = (
-        f"{BRIGHTEYES_H5_OUTPUT_PATH}/virtual_channels/"
-        f"{kind}/channel_{channel_index}"
+        f"{BRIGHTEYES_H5_OUTPUT_PATH}/virtual_channels/{kind}/channel_{channel_index}"
     )
     with _open_loader_source(source) as handle:
         dataset = _loader_dataset_at(handle, path)
@@ -273,9 +266,7 @@ def load_virtual_channel(source, kind, channel_index, selection=None):
 
 def load_default_irf(source, selection=None):
     """Load the default summed IRF trace selected by ``/output`` attrs."""
-    return _load_default_trace(
-        source, SUM_IRF_TRACE_OUTPUT_KIND, selection=selection
-    )
+    return _load_default_trace(source, SUM_IRF_TRACE_OUTPUT_KIND, selection=selection)
 
 
 def load_default_ref(source, selection=None):
@@ -290,8 +281,7 @@ def load_default_ref(source, selection=None):
 def _require_brightemcs(handle: h5py.File) -> None:
     if not _is_brighteyes_handle(handle):
         raise ValueError(
-            f"{handle.filename!r} is not a BrightEyes-MCS HDF5 "
-            f"{SCHEMA_VERSION} file"
+            f"{handle.filename!r} is not a BrightEyes-MCS HDF5 {SCHEMA_VERSION} file"
         )
 
 
@@ -327,9 +317,7 @@ def _resolve_dataset(
     return node, kind
 
 
-def _default_data_path(
-    handle: h5py.File, *, required: bool
-) -> str | None:
+def _default_data_path(handle: h5py.File, *, required: bool) -> str | None:
     candidates = []
     if "output" in handle:
         output = handle["output"]
@@ -404,7 +392,8 @@ def _dataset_at(handle: h5py.File, path: str) -> h5py.Dataset:
         raise ValueError(f"HDF5 dataset {path!r} not found")
     node = handle[key]
     if not isinstance(node, h5py.Dataset):
-        raise ValueError(f"HDF5 object {path!r} is not a dataset")
+        # callers handle every bad path, missing or not a dataset, as ValueError
+        raise ValueError(f"HDF5 object {path!r} is not a dataset")  # noqa: TRY004
     return node
 
 
@@ -452,8 +441,7 @@ def _loader_output_group(handle):
     key = BRIGHTEYES_H5_OUTPUT_PATH.strip("/")
     if key not in handle or not isinstance(handle[key], h5py.Group):
         raise KeyError(
-            f"{BRIGHTEYES_H5_OUTPUT_PATH} group is required by the current "
-            "scheme"
+            f"{BRIGHTEYES_H5_OUTPUT_PATH} group is required by the current scheme"
         )
     return handle[key]
 
@@ -515,8 +503,7 @@ def _loader_output_run_group_for_product(handle, output_group, dataset):
     parts = dataset.name.strip("/").split("/")
     if len(parts) < 4 or parts[0] != output_key or parts[2] != "products":
         raise KeyError(
-            f"{dataset.name} must be under "
-            f"{output_group.name}/<run_id>/products"
+            f"{dataset.name} must be under {output_group.name}/<run_id>/products"
         )
     run_path = "/" + "/".join(parts[:2])
     node = _loader_node_at(handle, run_path)
@@ -546,9 +533,7 @@ def _load_default_trace(source, trace_kind, selection=None):
             dataset.attrs.get("trace_kind", "")
         ).strip()
         if output_type != "trace":
-            raise ValueError(
-                f"{dataset.name}.attrs['output_type'] must be 'trace'"
-            )
+            raise ValueError(f"{dataset.name}.attrs['output_type'] must be 'trace'")
         if actual_trace_kind != trace_kind:
             raise ValueError(
                 f"{dataset.name}.attrs['trace_kind'] must be "
@@ -584,9 +569,7 @@ def _read_image(
 
     if time_axis is None:
         if time not in (0, None):
-            raise IndexError(
-                "time is out of bounds for data without time axis"
-            )
+            raise IndexError("time is out of bounds for data without time axis")
     else:
         time = _as_index(time, dataset.shape[time_axis], "time")
         key[time_axis] = time
@@ -594,9 +577,7 @@ def _read_image(
 
     if depth_axis is None:
         if depth not in (0, None):
-            raise IndexError(
-                "depth is out of bounds for data without depth axis"
-            )
+            raise IndexError("depth is out of bounds for data without depth axis")
     else:
         depth = _as_index(depth, dataset.shape[depth_axis], "depth")
         key[depth_axis] = depth
@@ -613,9 +594,7 @@ def _read_image(
 
     if channel_axis is None:
         if channel not in (0, "sum", None):
-            raise IndexError(
-                "channel is out of bounds for data without channel axis"
-            )
+            raise IndexError("channel is out of bounds for data without channel axis")
         channel_selection: int | str | None = None
     elif channel == "sum":
         channel_selection = "sum"
@@ -631,11 +610,7 @@ def _read_image(
     dims.append("H")
 
     data = np.asarray(dataset[tuple(key)])
-    kept_axes = [
-        axis
-        for axis in range(dataset.ndim)
-        if isinstance(key[axis], slice)
-    ]
+    kept_axes = [axis for axis in range(dataset.ndim) if isinstance(key[axis], slice)]
     if channel_axis is not None and channel_selection == "sum":
         current_axis = kept_axes.index(channel_axis)
         data = data.sum(axis=current_axis)
@@ -653,9 +628,7 @@ def _read_image(
         samples=dataset.shape[h_axis],
         kind="data",
     )
-    coords = {
-        "H": _histogram_coordinates(handle, dataset, dataset.shape[h_axis])
-    }
+    coords = {"H": _histogram_coordinates(handle, dataset, dataset.shape[h_axis])}
     return Signal(data, tuple(dims), coords, attrs)
 
 
@@ -674,9 +647,7 @@ def _read_trace(
     shape = tuple(int(size) for size in dataset.shape)
     if dataset.ndim == 1:
         if channel not in (0, "sum", None):
-            raise IndexError(
-                "channel is out of bounds for unchannelled trace data"
-            )
+            raise IndexError("channel is out of bounds for unchannelled trace data")
         channel_selection: int | str | None = None
         data = np.asarray(dataset[:]).reshape(1, 1, shape[0])
         axes = ("time_bin",)
@@ -924,9 +895,7 @@ def _dataset_label(
     elif path.startswith("output/") and "/products/" in path:
         parts = path.split("/")
         label = (
-            f"output/{parts[1]}"
-            if len(parts) >= 4 and parts[3] == "image"
-            else path
+            f"output/{parts[1]}" if len(parts) >= 4 and parts[3] == "image" else path
         )
     elif path.startswith("raw/"):
         label = f"Raw view: {path}"
@@ -1029,9 +998,7 @@ def _histogram_coordinates(
     return np.arange(size)
 
 
-def _axis_coordinates(
-    handle: h5py.File, path: Any, size: int
-) -> np.ndarray | None:
+def _axis_coordinates(handle: h5py.File, path: Any, size: int) -> np.ndarray | None:
     if not isinstance(path, str) or not path.strip("/"):
         return None
     key = _normalize_path(path)
@@ -1071,9 +1038,7 @@ def _metadata_attrs(
     )
 
 
-def _calibration_attrs(
-    handle: h5py.File, dataset: h5py.Dataset
-) -> dict[str, Any]:
+def _calibration_attrs(handle: h5py.File, dataset: h5py.Dataset) -> dict[str, Any]:
     path = dataset.name.strip("/")
     if path.startswith("calibration/results/"):
         parts = path.split("/")
@@ -1086,9 +1051,7 @@ def _calibration_attrs(
     return {}
 
 
-def _reference_lifetime_ns(
-    handle: h5py.File, *attrs: dict[str, Any]
-) -> float | None:
+def _reference_lifetime_ns(handle: h5py.File, *attrs: dict[str, Any]) -> float | None:
     value = _first_attr(
         *attrs,
         names=(
@@ -1167,9 +1130,7 @@ def _read_first_attrs(handle: h5py.File, *paths: Any) -> dict[str, Any]:
 
 
 def _read_attrs(obj: Any) -> dict[str, Any]:
-    return {
-        str(key): _normalize_value(value) for key, value in obj.attrs.items()
-    }
+    return {str(key): _normalize_value(value) for key, value in obj.attrs.items()}
 
 
 def _normalize_value(value: Any) -> Any:

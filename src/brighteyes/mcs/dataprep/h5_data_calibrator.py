@@ -3,14 +3,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-import textwrap
-from html import escape
-from typing import Optional
 import json
-from pathlib import Path
 import shutil
+import textwrap
 import warnings
+from datetime import UTC, datetime
+from html import escape
+from pathlib import Path
 
 import h5py
 import numpy as np
@@ -251,13 +250,19 @@ class H5DataCalibrator:
         self.data_path = Path(data_path)
         self.reference_path = Path(reference_path)
         self.data_keys = self._normalize_key_sequence(data_key, "data_key")
-        self.reference_key_map = self._normalize_reference_keys(reference_key, self.data_keys)
+        self.reference_key_map = self._normalize_reference_keys(
+            reference_key, self.data_keys
+        )
         self.reference_type = self._normalize_reference_type(reference_type)
         self.tau_ref = tau_ref
         self.fit_mode = fit_mode
         self.fit_type = Alignment._canonical_fit_type(fit_type)
         self.C_ref = C_ref
-        self.output_path = Path(output_path) if output_path is not None else self._default_output_path()
+        self.output_path = (
+            Path(output_path)
+            if output_path is not None
+            else self._default_output_path()
+        )
         self.overwrite = overwrite
         self.channels = channels
         self.calibration_key = calibration_key
@@ -270,7 +275,9 @@ class H5DataCalibrator:
         self.p0 = p0
         self.bounds = bounds
         if param_names is not None:
-            if parameter_names is not None and list(parameter_names) != list(param_names):
+            if parameter_names is not None and list(parameter_names) != list(
+                param_names
+            ):
                 raise ValueError("parameter_names and param_names cannot disagree")
             parameter_names = param_names
         self.model_kwargs = {} if model_kwargs is None else dict(model_kwargs)
@@ -298,8 +305,12 @@ class H5DataCalibrator:
             irf_corrections_type
         )
         self.channel_skew_type = self._normalize_channel_skew_type(channel_skew_type)
-        self.channel_skew_source = self._normalize_channel_skew_source(channel_skew_source)
-        self.channel_skew_fit_reference_channel = int(channel_skew_fit_reference_channel)
+        self.channel_skew_source = self._normalize_channel_skew_source(
+            channel_skew_source
+        )
+        self.channel_skew_fit_reference_channel = int(
+            channel_skew_fit_reference_channel
+        )
         self.channel_skew_fit_upsampling = int(channel_skew_fit_upsampling)
         self.channel_skew_fit_apodize = bool(channel_skew_fit_apodize)
         self.create_output = bool(create_output)
@@ -367,7 +378,9 @@ class H5DataCalibrator:
             try:
                 normalized = [str(key) for key in keys]
             except TypeError as exc:
-                raise TypeError(f"{param_name} must be a string or an iterable of strings") from exc
+                raise TypeError(
+                    f"{param_name} must be a string or an iterable of strings"
+                ) from exc
 
         normalized = [key for key in normalized if key]
         if not normalized:
@@ -385,7 +398,9 @@ class H5DataCalibrator:
             mapping = {}
             for data_key in data_keys:
                 if data_key not in reference_key:
-                    raise KeyError(f"missing reference_key entry for data key {data_key!r}")
+                    raise KeyError(
+                        f"missing reference_key entry for data key {data_key!r}"
+                    )
                 mapping[data_key] = str(reference_key[data_key])
             return mapping
 
@@ -406,7 +421,9 @@ class H5DataCalibrator:
             raise ValueError(
                 "reference_key iterable must have length 1 or match the number of data keys"
             )
-        return {data_key: ref_key for data_key, ref_key in zip(data_keys, reference_keys)}
+        return {
+            data_key: ref_key for data_key, ref_key in zip(data_keys, reference_keys)
+        }
 
     @staticmethod
     def _normalize_reference_type(reference_type):
@@ -453,7 +470,11 @@ class H5DataCalibrator:
             except TypeError:
                 pass
         if hasattr(metadata, "__dict__") and vars(metadata):
-            return [(key, value) for key, value in vars(metadata).items() if not key.startswith("_")]
+            return [
+                (key, value)
+                for key, value in vars(metadata).items()
+                if not key.startswith("_")
+            ]
 
         items = []
         for key in dir(metadata):
@@ -461,7 +482,8 @@ class H5DataCalibrator:
                 continue
             try:
                 value = getattr(metadata, key)
-            except Exception:
+            # a metadata property that fails to compute is left out of the listing
+            except Exception:  # noqa: BLE001, S112
                 continue
             if callable(value):
                 continue
@@ -470,6 +492,7 @@ class H5DataCalibrator:
 
     @staticmethod
     def build_time_axis(metadata, nbin=None, period_ns=None):
+        """Return the bin count, bin width, period and time axis in ns."""
         if nbin is None:
             metadata_nbin = H5DataCalibrator._metadata_first(
                 metadata,
@@ -563,8 +586,12 @@ class H5DataCalibrator:
                 f"non-dataset HDF5 nodes: {', '.join(non_dataset_matches)}"
             )
         if key is None:
-            raise KeyError(f"no default dataset found in {handle.filename!r}; tried {tried}")
-        raise KeyError(f"dataset key {key!r} not found in {handle.filename!r}; tried {tried}")
+            raise KeyError(
+                f"no default dataset found in {handle.filename!r}; tried {tried}"
+            )
+        raise KeyError(
+            f"dataset key {key!r} not found in {handle.filename!r}; tried {tried}"
+        )
 
     @staticmethod
     def _validate_dataset_layout(dataset, name):
@@ -574,7 +601,9 @@ class H5DataCalibrator:
                 f"got {dataset.shape}"
             )
         if dataset.shape[-2] <= 0 or dataset.shape[-1] <= 0:
-            raise ValueError(f"{name} dataset must contain positive time and channel dimensions")
+            raise ValueError(
+                f"{name} dataset must contain positive time and channel dimensions"
+            )
 
     @staticmethod
     def _resolve_channels(channels, channel_count):
@@ -585,7 +614,9 @@ class H5DataCalibrator:
         for channel in channels:
             channel_index = int(channel)
             if channel_index < 0 or channel_index >= channel_count:
-                raise IndexError(f"channel {channel_index} out of range for {channel_count} channels")
+                raise IndexError(
+                    f"channel {channel_index} out of range for {channel_count} channels"
+                )
             resolved.append(channel_index)
 
         if len(set(resolved)) != len(resolved):
@@ -751,7 +782,9 @@ class H5DataCalibrator:
 
     @staticmethod
     def _utc_now():
-        return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        return (
+            datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        )
 
     @staticmethod
     def _std_from_variance(variance):
@@ -827,7 +860,9 @@ class H5DataCalibrator:
         return float(np.sqrt(np.mean(np.square(residual))))
 
     @staticmethod
-    def _compute_irf_correction_delays(fit_delay_in_bins, irf_corrections_type, data_key):
+    def _compute_irf_correction_delays(
+        fit_delay_in_bins, irf_corrections_type, data_key
+    ):
         fit_delay_in_bins = np.asarray(fit_delay_in_bins, dtype=float)
         correction_delay = np.full_like(fit_delay_in_bins, np.nan, dtype=float)
         finite_fit = np.isfinite(fit_delay_in_bins)
@@ -847,7 +882,9 @@ class H5DataCalibrator:
             )
             return correction_delay
 
-        correction_delay[finite_fit] = float(np.nanmedian(fit_delay_in_bins[finite_fit]))
+        correction_delay[finite_fit] = float(
+            np.nanmedian(fit_delay_in_bins[finite_fit])
+        )
         return correction_delay
 
     @staticmethod
@@ -1164,7 +1201,9 @@ class H5DataCalibrator:
                     continue
                 if target_name in legacy_group:
                     del legacy_group[target_name]
-                source_handle.copy(source_handle[candidate], legacy_group, name=target_name)
+                source_handle.copy(
+                    source_handle[candidate], legacy_group, name=target_name
+                )
                 copied_paths.append(f"/{candidate}")
                 break
 
@@ -1179,7 +1218,8 @@ class H5DataCalibrator:
                 period_ns=self.period_ns,
             )
             return nbin, dt_ns, period_ns, t_ns, "ns", []
-        except Exception as exc:
+        # any failure falls back to a bin-index axis, with the error in the messages
+        except Exception as exc:  # noqa: BLE001
             return (
                 int(timebins),
                 np.nan,
@@ -1205,13 +1245,25 @@ class H5DataCalibrator:
         nrep, nz, ny, nx = shape[:4]
         digital_time_bins = int(shape[-2])
         primary_channel_count = int(shape[-1])
-        extra_channel_count = int(extra_dataset.shape[-1]) if extra_dataset is not None else 0
-        analog_channel_count = int(analog_dataset.shape[-1]) if analog_dataset is not None else 0
-        analog_time_bins = int(analog_dataset.shape[-2]) if analog_dataset is not None else 0
+        extra_channel_count = (
+            int(extra_dataset.shape[-1]) if extra_dataset is not None else 0
+        )
+        analog_channel_count = (
+            int(analog_dataset.shape[-1]) if analog_dataset is not None else 0
+        )
+        analog_time_bins = (
+            int(analog_dataset.shape[-2]) if analog_dataset is not None else 0
+        )
 
-        range_x_um = self._metadata_float_first(data_metadata, ("range_x_um", "rangex", "range_x"))
-        range_y_um = self._metadata_float_first(data_metadata, ("range_y_um", "rangey", "range_y"))
-        range_z_um = self._metadata_float_first(data_metadata, ("range_z_um", "rangez", "range_z"))
+        range_x_um = self._metadata_float_first(
+            data_metadata, ("range_x_um", "rangex", "range_x")
+        )
+        range_y_um = self._metadata_float_first(
+            data_metadata, ("range_y_um", "rangey", "range_y")
+        )
+        range_z_um = self._metadata_float_first(
+            data_metadata, ("range_z_um", "rangez", "range_z")
+        )
         offset_x_um = self._calibrated_offset_um(data_metadata, "x")
         offset_y_um = self._calibrated_offset_um(data_metadata, "y")
         offset_z_um = self._calibrated_offset_um(data_metadata, "z")
@@ -1236,7 +1288,12 @@ class H5DataCalibrator:
         )
         base_time_bins = self._metadata_int_first(
             data_metadata,
-            ("base_time_bins_per_pixel", "base_timebins_per_pixel", "timebin_per_pixel", "nbin"),
+            (
+                "base_time_bins_per_pixel",
+                "base_timebins_per_pixel",
+                "timebin_per_pixel",
+                "nbin",
+            ),
             digital_time_bins,
         )
         dfd_active = self._metadata_bool_first(
@@ -1253,14 +1310,21 @@ class H5DataCalibrator:
             if np.isfinite(time_resolution_us) and base_time_bins > 0
             else np.nan,
         )
-        _, digital_time_bin_ns, time_axis_period_ns, digital_time_axis, time_units, warnings_list = (
-            self._safe_time_axis(data_metadata, digital_time_bins)
-        )
+        (
+            _,
+            digital_time_bin_ns,
+            time_axis_period_ns,
+            digital_time_axis,
+            time_units,
+            warnings_list,
+        ) = self._safe_time_axis(data_metadata, digital_time_bins)
 
         explicit_period_ns = self._safe_float(getattr(self, "period_ns", np.nan))
         if np.isfinite(explicit_period_ns) and explicit_period_ns > 0:
             laser_frequency_mhz = 1000.0 / explicit_period_ns
-        elif dfd_active and np.isfinite(time_axis_period_ns) and time_axis_period_ns > 0:
+        elif (
+            dfd_active and np.isfinite(time_axis_period_ns) and time_axis_period_ns > 0
+        ):
             laser_frequency_mhz = 1000.0 / time_axis_period_ns
         else:
             laser_frequency_mhz = self._metadata_float_first(
@@ -1273,7 +1337,9 @@ class H5DataCalibrator:
             if np.isfinite(laser_frequency_mhz) and laser_frequency_mhz > 0
             else np.nan
         )
-        analog_time_bin_ns = time_resolution_us * 1000.0 if np.isfinite(time_resolution_us) else np.nan
+        analog_time_bin_ns = (
+            time_resolution_us * 1000.0 if np.isfinite(time_resolution_us) else np.nan
+        )
         if dfd_active:
             dfd_time_bins = self._metadata_int_first(
                 data_metadata,
@@ -1287,7 +1353,9 @@ class H5DataCalibrator:
                 "DFD time-bin metadata differs from /raw/spad shape; dataset shape is authoritative"
             )
 
-        frame_time_s = self._metadata_float_first(data_metadata, ("frame_time_s", "frametime"))
+        frame_time_s = self._metadata_float_first(
+            data_metadata, ("frame_time_s", "frametime")
+        )
         if not np.isfinite(frame_time_s) and np.isfinite(pixel_dwell_time_us):
             frame_time_s = pixel_dwell_time_us * nx * ny / 1e6
         volume_time_s = self._metadata_float_first(data_metadata, ("volume_time_s",))
@@ -1300,7 +1368,9 @@ class H5DataCalibrator:
         if not np.isfinite(acquisition_duration_s) and np.isfinite(volume_time_s):
             acquisition_duration_s = volume_time_s * nrep
         time_bins_meaning = (
-            "DFD histogram bins per pixel" if dfd_active else "digital FIFO time bins per pixel"
+            "DFD histogram bins per pixel"
+            if dfd_active
+            else "digital FIFO time bins per pixel"
         )
 
         metadata_attrs = {
@@ -1344,7 +1414,9 @@ class H5DataCalibrator:
             "time_resolution_us": time_resolution_us,
             "pixel_dwell_time_us": pixel_dwell_time_us,
             "pixel_dwell_time_ns": (
-                pixel_dwell_time_us * 1000.0 if np.isfinite(pixel_dwell_time_us) else np.nan
+                pixel_dwell_time_us * 1000.0
+                if np.isfinite(pixel_dwell_time_us)
+                else np.nan
             ),
             "laser_frequency_mhz": laser_frequency_mhz,
             "laser_period_ns": laser_period_ns,
@@ -1354,11 +1426,17 @@ class H5DataCalibrator:
             "frame_time_s": frame_time_s,
             "volume_time_s": volume_time_s,
             "acquisition_duration_s": acquisition_duration_s,
-            "snake_walk_xy": self._metadata_bool_first(data_metadata, ("snake_walk_xy", "snake"), False),
-            "snake_walk_z": self._metadata_bool_first(data_metadata, ("snake_walk_z", "snake_z"), False),
+            "snake_walk_xy": self._metadata_bool_first(
+                data_metadata, ("snake_walk_xy", "snake"), False
+            ),
+            "snake_walk_z": self._metadata_bool_first(
+                data_metadata, ("snake_walk_z", "snake_z"), False
+            ),
             "subpixel_scan_mode": "circular" if primary_dataset.ndim == 8 else "none",
             "circular_point_count": int(shape[5]) if primary_dataset.ndim == 8 else 1,
-            "circular_repetition_count": int(shape[4]) if primary_dataset.ndim == 8 else 1,
+            "circular_repetition_count": int(shape[4])
+            if primary_dataset.ndim == 8
+            else 1,
             "metadata_warnings_json": json.dumps(warnings_list),
         }
         self._set_group_attrs(metadata_group, metadata_attrs)
@@ -1392,7 +1470,10 @@ class H5DataCalibrator:
             )
         }
         scan_attrs.update(
-            {"spatial_scan_mode": "raster", "circular_active": primary_dataset.ndim == 8}
+            {
+                "spatial_scan_mode": "raster",
+                "circular_active": primary_dataset.ndim == 8,
+            }
         )
         self._set_group_attrs(scan_group, scan_attrs)
         self._set_group_attrs(
@@ -1414,7 +1495,9 @@ class H5DataCalibrator:
                 "laser_period_ns": laser_period_ns,
                 "dfd_active": dfd_active,
                 "dfd_time_bins": dfd_time_bins,
-                "dfd_trigger_selector": self._metadata_int_first(data_metadata, ("dfd_trigger_selector",), -1),
+                "dfd_trigger_selector": self._metadata_int_first(
+                    data_metadata, ("dfd_trigger_selector",), -1
+                ),
                 "dfd_laser_sync_debug": self._metadata_bool_first(
                     data_metadata,
                     ("dfd_laser_sync_debug",),
@@ -1430,16 +1513,26 @@ class H5DataCalibrator:
                 "analog_fifo_active": analog_dataset is not None,
                 "spad_source_path": "/raw/spad",
                 "aux_source_path": "/raw/aux" if extra_dataset is not None else "",
-                "analog_source_path": "/raw/analog" if analog_dataset is not None else "",
+                "analog_source_path": "/raw/analog"
+                if analog_dataset is not None
+                else "",
                 "spad_dtype": str(primary_dataset.dtype),
-                "aux_dtype": str(extra_dataset.dtype) if extra_dataset is not None else "",
-                "analog_dtype": str(analog_dataset.dtype) if analog_dataset is not None else "",
+                "aux_dtype": str(extra_dataset.dtype)
+                if extra_dataset is not None
+                else "",
+                "analog_dtype": str(analog_dataset.dtype)
+                if analog_dataset is not None
+                else "",
                 "spad_shape_json": json.dumps(list(primary_dataset.shape)),
                 "aux_shape_json": (
-                    json.dumps(list(extra_dataset.shape)) if extra_dataset is not None else "[]"
+                    json.dumps(list(extra_dataset.shape))
+                    if extra_dataset is not None
+                    else "[]"
                 ),
                 "analog_shape_json": (
-                    json.dumps(list(analog_dataset.shape)) if analog_dataset is not None else "[]"
+                    json.dumps(list(analog_dataset.shape))
+                    if analog_dataset is not None
+                    else "[]"
                 ),
             },
         )
@@ -1529,7 +1622,11 @@ class H5DataCalibrator:
             axes_group,
             "detector_channel_index",
             np.arange(primary_channel_count, dtype=np.int64),
-            {"axis": "detector_channel", "units": "index", "long_name": "detector channel index"},
+            {
+                "axis": "detector_channel",
+                "units": "index",
+                "long_name": "detector channel index",
+            },
         )
         if extra_dataset is not None:
             self._create_dataset_with_attrs(
@@ -1547,7 +1644,11 @@ class H5DataCalibrator:
                 axes_group,
                 "analog_channel_index",
                 np.arange(analog_channel_count, dtype=np.int64),
-                {"axis": "analog_channel", "units": "index", "long_name": "analog channel index"},
+                {
+                    "axis": "analog_channel",
+                    "units": "index",
+                    "long_name": "analog channel index",
+                },
             )
 
     def _initialize_schema_005(self, output_handle, data_handle, data_metadata):
@@ -1570,7 +1671,9 @@ class H5DataCalibrator:
                 "contains_calibration": True,
                 "contains_output": self.create_output,
                 "compatibility_root_configuration_groups": False,
-                "source_data_format_version": data_handle.attrs.get("data_format_version", "unknown"),
+                "source_data_format_version": data_handle.attrs.get(
+                    "data_format_version", "unknown"
+                ),
                 "comment": data_handle.attrs.get("comment", ""),
             },
         )
@@ -1584,12 +1687,19 @@ class H5DataCalibrator:
                     "and legacy configuration."
                 ),
                 "source_file": str(self.data_path),
-                "source_data_format_version": data_handle.attrs.get("data_format_version", "unknown"),
+                "source_data_format_version": data_handle.attrs.get(
+                    "data_format_version", "unknown"
+                ),
                 "source_root_default": data_handle.attrs.get("default", ""),
                 "source_payload_paths_json": json.dumps(
                     [
                         path
-                        for path in ("/data", "/data_channels_extra", "/data_analog", "/thumbnail")
+                        for path in (
+                            "/data",
+                            "/data_channels_extra",
+                            "/data_analog",
+                            "/thumbnail",
+                        )
                         if path.strip("/") in data_handle
                     ]
                 ),
@@ -1761,7 +1871,9 @@ class H5DataCalibrator:
         if dataset.ndim == 6:
             return "repetition,z,y,x,time_bin,channel"
         if dataset.ndim == 8:
-            return "repetition,z,y,x,circular_repetition,circular_point,time_bin,channel"
+            return (
+                "repetition,z,y,x,circular_repetition,circular_point,time_bin,channel"
+            )
         return ",".join(f"axis_{index}" for index in range(dataset.ndim))
 
     @staticmethod
@@ -1798,12 +1910,17 @@ class H5DataCalibrator:
 
     def _resolve_channel_skew_reference_position(self, channel_index, data_key):
         channel_index = np.asarray(channel_index, dtype=int)
-        matches = np.flatnonzero(channel_index == self.channel_skew_fit_reference_channel)
+        matches = np.flatnonzero(
+            channel_index == self.channel_skew_fit_reference_channel
+        )
         if matches.size > 0:
             resolved_position = int(matches[0])
             return resolved_position, int(channel_index[resolved_position])
 
-        if self.channel_skew_fit_reference_channel == DEFAULT_CHANNEL_SKEW_FIT_REFERENCE_CHANNEL:
+        if (
+            self.channel_skew_fit_reference_channel
+            == DEFAULT_CHANNEL_SKEW_FIT_REFERENCE_CHANNEL
+        ):
             resolved_position = int(len(channel_index) // 2)
             return resolved_position, int(channel_index[resolved_position])
 
@@ -1837,7 +1954,9 @@ class H5DataCalibrator:
             )
 
     @staticmethod
-    def _validate_channel_skew_source_histogram(calib, channel_count, data_key, source_name):
+    def _validate_channel_skew_source_histogram(
+        calib, channel_count, data_key, source_name
+    ):
         calib = np.asarray(calib, dtype=float)
         if calib.ndim != 2 or calib.shape[1] != channel_count:
             raise ValueError(
@@ -1869,9 +1988,11 @@ class H5DataCalibrator:
         errors = np.column_stack((np.full(calib.shape[1], np.nan), errors_1d))
         return shifts, errors
 
-    def _compute_channel_skew(self, channel_index, source_histograms, data_key, channel_skew_cache):
+    def _compute_channel_skew(
+        self, channel_index, source_histograms, data_key, channel_skew_cache
+    ):
         channel_index = np.asarray(channel_index, dtype=int)
-        channel_count = int(len(channel_index))
+        channel_count = len(channel_index)
         source = self.channel_skew_source
 
         if isinstance(source, np.ndarray):
@@ -1934,9 +2055,11 @@ class H5DataCalibrator:
             reference_data_key,
             source,
         )
-        reference_position, reference_channel_resolved = self._resolve_channel_skew_reference_position(
-            reference_channel_index,
-            reference_data_key,
+        reference_position, reference_channel_resolved = (
+            self._resolve_channel_skew_reference_position(
+                reference_channel_index,
+                reference_data_key,
+            )
         )
 
         if reference_data_key == data_key:
@@ -1944,7 +2067,12 @@ class H5DataCalibrator:
             shift_reference_position = reference_position
         else:
             shift_input = np.concatenate(
-                [calib, reference_source_hist[:, reference_position : reference_position + 1]],
+                [
+                    calib,
+                    reference_source_hist[
+                        :, reference_position : reference_position + 1
+                    ],
+                ],
                 axis=1,
             )
             shift_reference_position = channel_count
@@ -1967,14 +2095,16 @@ class H5DataCalibrator:
         )
 
     def calibrate(self):
+        """Write the calibrated data to the output file and return its path."""
         data_metadata = reader_legacy.metadata_load(str(self.data_path))
         reference_metadata = reader_legacy.metadata_load(str(self.reference_path))
         output_path = self._prepare_output_file()
 
-        with h5py.File(self.data_path, "r") as data_handle, \
-             h5py.File(self.reference_path, "r") as reference_handle, \
-             h5py.File(output_path, "w") as output_handle:
-
+        with (
+            h5py.File(self.data_path, "r") as data_handle,
+            h5py.File(self.reference_path, "r") as reference_handle,
+            h5py.File(output_path, "w") as output_handle,
+        ):
             self._initialize_schema_005(output_handle, data_handle, data_metadata)
 
             if self.calibration_key in output_handle:
@@ -2037,7 +2167,9 @@ class H5DataCalibrator:
                 },
             )
             provenance_group = calibration_group.create_group("provenance")
-            data_file_hash_attrs = channel_fingerprint_file_hash_attrs(data_handle, prefix="source_data_file")
+            data_file_hash_attrs = channel_fingerprint_file_hash_attrs(
+                data_handle, prefix="source_data_file"
+            )
             reference_file_hash_attrs = channel_fingerprint_file_hash_attrs(
                 reference_handle,
                 prefix="source_reference_file",
@@ -2053,8 +2185,12 @@ class H5DataCalibrator:
                     **data_file_hash_attrs,
                     **reference_file_hash_attrs,
                     "output_file": str(output_path),
-                    "source_data_format_version": data_handle.attrs.get("data_format_version", "unknown"),
-                    "source_reference_format_version": reference_handle.attrs.get("data_format_version", "unknown"),
+                    "source_data_format_version": data_handle.attrs.get(
+                        "data_format_version", "unknown"
+                    ),
+                    "source_reference_format_version": reference_handle.attrs.get(
+                        "data_format_version", "unknown"
+                    ),
                     "payload_group": BRIGHTEYES_H5_DATA_PATH,
                     "metadata_path": f"/{self.calibration_key.strip('/')}/metadata",
                     "source_metadata_path": BRIGHTEYES_H5_METADATA_PATH,
@@ -2083,8 +2219,12 @@ class H5DataCalibrator:
             )
             inputs_group = calibration_group.create_group("inputs")
             calibration_group.create_group("results")
-            self._write_metadata_group(provenance_group, "input_data_metadata", data_metadata)
-            self._write_metadata_group(provenance_group, "input_reference_metadata", reference_metadata)
+            self._write_metadata_group(
+                provenance_group, "input_data_metadata", data_metadata
+            )
+            self._write_metadata_group(
+                provenance_group, "input_reference_metadata", reference_metadata
+            )
 
             ordered_data_keys = list(self.data_keys)
             primary_positions = [
@@ -2113,7 +2253,9 @@ class H5DataCalibrator:
                 reference_dataset = self._open_dataset(reference_handle, reference_key)
 
                 self._validate_dataset_layout(data_dataset, f"data[{data_key}]")
-                self._validate_dataset_layout(reference_dataset, f"reference[{reference_key}]")
+                self._validate_dataset_layout(
+                    reference_dataset, f"reference[{reference_key}]"
+                )
 
                 if data_dataset.shape[-2] != reference_dataset.shape[-2]:
                     raise ValueError(
@@ -2122,8 +2264,12 @@ class H5DataCalibrator:
                         f"for data key {data_key!r}"
                     )
 
-                channel_indices = self._resolve_channels(self.channels, int(data_dataset.shape[-1]))
-                reference_channel_map = self._resolve_reference_channel_map(data_dataset, reference_dataset)
+                channel_indices = self._resolve_channels(
+                    self.channels, int(data_dataset.shape[-1])
+                )
+                reference_channel_map = self._resolve_reference_channel_map(
+                    data_dataset, reference_dataset
+                )
                 if len(channel_indices) == 0:
                     raise ValueError("channels must contain at least one channel index")
                 self._validate_channel_skew_configuration(channel_indices, data_key)
@@ -2160,16 +2306,22 @@ class H5DataCalibrator:
                 )
 
                 source_axes = self._source_axes_for_dataset(data_dataset)
-                source_reduction_axes = self._source_reduction_axes_for_dataset(data_dataset)
+                source_reduction_axes = self._source_reduction_axes_for_dataset(
+                    data_dataset
+                )
                 subpixel_scan_mode = self._subpixel_scan_mode_for_dataset(data_dataset)
                 acquisition_mode = (
-                    "dfd" if bool(self._metadata_get(data_metadata, "dfd_activate", False)) else "normal"
+                    "dfd"
+                    if bool(self._metadata_get(data_metadata, "dfd_activate", False))
+                    else "normal"
                 )
                 source_reduction_axes_seen.append(source_reduction_axes)
                 if product_name not in calibrated_products:
                     calibrated_products.append(product_name)
                 reference_product_map[product_name] = reference_product
-                canonical_source_data_path = self._canonical_data_path_for_product(product_name)
+                canonical_source_data_path = self._canonical_data_path_for_product(
+                    product_name
+                )
 
                 target_group = self._get_target_group(calibration_group, product_name)
                 self._set_group_attrs(
@@ -2237,7 +2389,9 @@ class H5DataCalibrator:
                         "subpixel_scan_mode": subpixel_scan_mode,
                     },
                 )
-                reference_fingerprint = self._sum_dataset_over_non_channel_axes(reference_dataset)
+                reference_fingerprint = self._sum_dataset_over_non_channel_axes(
+                    reference_dataset
+                )
 
                 stacked_channel_index = []
                 stacked_reference_mask = []
@@ -2268,7 +2422,9 @@ class H5DataCalibrator:
                 )
                 for channel_index in channel_iterator:
                     reference_channel_for_fit = reference_channel_map[channel_index]
-                    measured_trace_histogram = self._sum_histogram_for_channel(data_dataset, channel_index)
+                    measured_trace_histogram = self._sum_histogram_for_channel(
+                        data_dataset, channel_index
+                    )
                     reference_trace_histogram = self._sum_histogram_for_channel(
                         reference_dataset,
                         reference_channel_for_fit,
@@ -2318,7 +2474,9 @@ class H5DataCalibrator:
                             "period": period_ns,
                             "C_ref": self.C_ref,
                             "irf_output": "original",
-                            "shift_output": "ref" if self.reference_type == "ref" else None,
+                            "shift_output": "ref"
+                            if self.reference_type == "ref"
+                            else None,
                             "fit_type": self.fit_type,
                             "mode": self.fit_mode,
                             "initial_tau": self.initial_tau,
@@ -2344,7 +2502,9 @@ class H5DataCalibrator:
                             fit_kwargs["irf"] = reference_trace_histogram
 
                         try:
-                            fit_result = Alignment.fit_data_with_ref_or_irf(**fit_kwargs)
+                            fit_result = Alignment.fit_data_with_ref_or_irf(
+                                **fit_kwargs
+                            )
                             irf_trace = np.asarray(fit_result["irf"], dtype=float)
                             fitted_trace = np.asarray(fit_result["fit"], dtype=float)
                             parameter_errors = self._parameter_error_payload(
@@ -2357,7 +2517,9 @@ class H5DataCalibrator:
                             )
                             fit_payload = {
                                 "amplitude": float(fit_result["C"]),
-                                "amplitude_err": float(parameter_errors["amplitude_err"]),
+                                "amplitude_err": float(
+                                    parameter_errors["amplitude_err"]
+                                ),
                                 "tau_ns": float(fit_result["tau"]),
                                 "tau_err_ns": float(parameter_errors["tau_err_ns"]),
                                 "tau_reference_ns": (
@@ -2374,10 +2536,16 @@ class H5DataCalibrator:
                                     parameter_errors["fitted_delay_err_ns"]
                                 ),
                                 "residual_error": float(
-                                    self._residual_error(measured_trace_histogram, fitted_trace)
+                                    self._residual_error(
+                                        measured_trace_histogram, fitted_trace
+                                    )
                                 ),
-                                "measured_trace": np.asarray(measured_trace_histogram, dtype=float),
-                                "reference_trace": np.asarray(reference_trace_histogram, dtype=float),
+                                "measured_trace": np.asarray(
+                                    measured_trace_histogram, dtype=float
+                                ),
+                                "reference_trace": np.asarray(
+                                    reference_trace_histogram, dtype=float
+                                ),
                                 "irf_trace": np.asarray(irf_trace, dtype=float),
                                 "fitted_trace": fitted_trace,
                                 "parameters": np.asarray(
@@ -2394,7 +2562,8 @@ class H5DataCalibrator:
                                 ),
                                 "irf_type": str(fit_result["irf_source"]),
                             }
-                        except Exception as exc:
+                        # one channel's failed fit is warned about, not fatal
+                        except Exception as exc:  # noqa: BLE001
                             warnings.warn(
                                 (
                                     f"Calibration fit failed for data key {data_key!r}, channel "
@@ -2418,7 +2587,9 @@ class H5DataCalibrator:
                     stacked_amplitude_err.append(float(fit_payload["amplitude_err"]))
                     stacked_tau_ns.append(float(fit_payload["tau_ns"]))
                     stacked_tau_err_ns.append(float(fit_payload["tau_err_ns"]))
-                    stacked_tau_reference_ns.append(float(fit_payload["tau_reference_ns"]))
+                    stacked_tau_reference_ns.append(
+                        float(fit_payload["tau_reference_ns"])
+                    )
                     stacked_fitted_delay_bins.append(
                         float(fit_payload["fitted_delay_bins"])
                     )
@@ -2433,13 +2604,21 @@ class H5DataCalibrator:
                     )
                     stacked_residual_error.append(float(fit_payload["residual_error"]))
                     stacked_irf_type.append(str(fit_payload["irf_type"]))
-                    stacked_measured_trace.append(np.asarray(fit_payload["measured_trace"], dtype=float))
+                    stacked_measured_trace.append(
+                        np.asarray(fit_payload["measured_trace"], dtype=float)
+                    )
                     stacked_reference_trace.append(
                         np.asarray(fit_payload["reference_trace"], dtype=float)
                     )
-                    stacked_irf_trace.append(np.asarray(fit_payload["irf_trace"], dtype=float))
-                    stacked_fitted_trace.append(np.asarray(fit_payload["fitted_trace"], dtype=float))
-                    stacked_parameters.append(np.asarray(fit_payload["parameters"], dtype=float))
+                    stacked_irf_trace.append(
+                        np.asarray(fit_payload["irf_trace"], dtype=float)
+                    )
+                    stacked_fitted_trace.append(
+                        np.asarray(fit_payload["fitted_trace"], dtype=float)
+                    )
+                    stacked_parameters.append(
+                        np.asarray(fit_payload["parameters"], dtype=float)
+                    )
                     stacked_parameter_errors.append(
                         np.asarray(fit_payload["parameter_errors"], dtype=float)
                     )
@@ -2458,7 +2637,9 @@ class H5DataCalibrator:
                 amplitude_err_array = np.asarray(stacked_amplitude_err, dtype=float)
                 tau_ns_array = np.asarray(stacked_tau_ns, dtype=float)
                 tau_err_ns_array = np.asarray(stacked_tau_err_ns, dtype=float)
-                tau_reference_ns_array = np.asarray(stacked_tau_reference_ns, dtype=float)
+                tau_reference_ns_array = np.asarray(
+                    stacked_tau_reference_ns, dtype=float
+                )
                 fitted_delay_bins_array = np.asarray(
                     stacked_fitted_delay_bins,
                     dtype=float,
@@ -2530,7 +2711,9 @@ class H5DataCalibrator:
                         "axes": "time_bin,channel",
                     },
                 )
-                self._replace_dataset(input_product_group, "reference_fingerprint", reference_fingerprint)
+                self._replace_dataset(
+                    input_product_group, "reference_fingerprint", reference_fingerprint
+                )
 
                 channels_group = target_group.create_group("channels")
                 timing_group = target_group.create_group("timing")
@@ -2572,7 +2755,9 @@ class H5DataCalibrator:
                 )
                 self._replace_dataset(fit_group, "amplitude", amplitude_array)
                 self._replace_dataset(fit_group, "amplitude_err", amplitude_err_array)
-                self._replace_dataset_with_attrs(fit_group, "tau_ns", tau_ns_array, {"units": "ns"})
+                self._replace_dataset_with_attrs(
+                    fit_group, "tau_ns", tau_ns_array, {"units": "ns"}
+                )
                 self._replace_dataset_with_attrs(
                     fit_group,
                     "tau_err_ns",
@@ -2646,7 +2831,9 @@ class H5DataCalibrator:
                     dtype=string_dtype,
                 )
                 self._replace_dataset(fit_group, "parameters", parameters_array)
-                self._replace_dataset(fit_group, "parameter_errors", parameter_errors_array)
+                self._replace_dataset(
+                    fit_group, "parameter_errors", parameter_errors_array
+                )
                 self._replace_dataset(fit_group, "covariance", covariance_array)
                 self._replace_dataset(
                     aligned_group,
@@ -2664,9 +2851,11 @@ class H5DataCalibrator:
                         delay_correction_bins_array,
                         "aligned/reference_trace",
                     )
-                    aligned_reference_trace_stack = self._normalize_stack_to_fingerprint(
-                        aligned_reference_trace_stack,
-                        reference_fingerprint_for_output_channels,
+                    aligned_reference_trace_stack = (
+                        self._normalize_stack_to_fingerprint(
+                            aligned_reference_trace_stack,
+                            reference_fingerprint_for_output_channels,
+                        )
                     )
                     self._replace_dataset(
                         aligned_group,
@@ -2688,9 +2877,9 @@ class H5DataCalibrator:
                 target_group.attrs["channel_skew_fit_reference_data_key"] = str(
                     channel_skew_reference_info["reference_data_key"]
                 )
-                target_group.attrs[
-                    "channel_skew_fit_reference_channel_resolved"
-                ] = channel_skew_reference_info["reference_channel_resolved"]
+                target_group.attrs["channel_skew_fit_reference_channel_resolved"] = (
+                    channel_skew_reference_info["reference_channel_resolved"]
+                )
                 target_group.attrs["channel_skew_fit_reference_position"] = (
                     channel_skew_reference_info["reference_position"]
                 )
@@ -2732,17 +2921,27 @@ class H5DataCalibrator:
                 channel_skew_cache[data_key] = channel_skew_cache_entry
                 channel_skew_cache[product_name] = channel_skew_cache_entry
 
-            calibration_group.attrs["calibrated_products_json"] = json.dumps(calibrated_products)
-            calibration_group.attrs["reference_product_map_json"] = json.dumps(reference_product_map)
-            calibration_metadata_group.attrs["calibrated_products_json"] = json.dumps(calibrated_products)
-            calibration_metadata_group.attrs["reference_product_map_json"] = json.dumps(reference_product_map)
+            calibration_group.attrs["calibrated_products_json"] = json.dumps(
+                calibrated_products
+            )
+            calibration_group.attrs["reference_product_map_json"] = json.dumps(
+                reference_product_map
+            )
+            calibration_metadata_group.attrs["calibrated_products_json"] = json.dumps(
+                calibrated_products
+            )
+            calibration_metadata_group.attrs["reference_product_map_json"] = json.dumps(
+                reference_product_map
+            )
             unique_reduction_axes = list(dict.fromkeys(source_reduction_axes_seen))
             calibration_group.attrs["source_reduction_axes"] = (
-                unique_reduction_axes[0] if len(unique_reduction_axes) == 1 else json.dumps(unique_reduction_axes)
+                unique_reduction_axes[0]
+                if len(unique_reduction_axes) == 1
+                else json.dumps(unique_reduction_axes)
             )
-            calibration_metadata_group.attrs["source_reduction_axes"] = calibration_group.attrs[
-                "source_reduction_axes"
-            ]
+            calibration_metadata_group.attrs["source_reduction_axes"] = (
+                calibration_group.attrs["source_reduction_axes"]
+            )
 
         if self.create_output:
             output_options = dict(self.output_options)
@@ -2781,12 +2980,9 @@ AXIS_ORDERS = {
     },
     8: {
         "source": (
-            "repetition,z,y,x,circular_repetition,circular_point,"
-            "time_bin,channel"
+            "repetition,z,y,x,circular_repetition,circular_point,time_bin,channel"
         ),
-        "virtual": (
-            "repetition,z,y,x,circular_repetition,circular_point,time_bin"
-        ),
+        "virtual": ("repetition,z,y,x,circular_repetition,circular_point,time_bin"),
         "layout": "circular_8d",
         "subpixel_scan_mode": "circular",
     },
@@ -2870,7 +3066,9 @@ class H5OutputBuilder:
         self.in_place = bool(in_place)
         self.overwrite = bool(overwrite)
         self.output_key = str(output_key).strip("/") or DEFAULT_OUTPUT_KEY
-        self.primary_data_key = self._override_if_not_none(primary_data_key, spad_data_key)
+        self.primary_data_key = self._override_if_not_none(
+            primary_data_key, spad_data_key
+        )
         self.extra_data_key = self._override_if_not_none(extra_data_key, aux_data_key)
         self.create_virtual_channels = bool(create_virtual_channels)
         if create_sum is not None:
@@ -2905,7 +3103,9 @@ class H5OutputBuilder:
         )
         self.channels = channels
         self.extra_channels = self._override_if_not_none(extra_channels, aux_channels)
-        include_extra_sum = self._override_if_not_none(include_extra_sum, include_aux_sum)
+        include_extra_sum = self._override_if_not_none(
+            include_extra_sum, include_aux_sum
+        )
         include_extra_shifted_sum = self._override_if_not_none(
             include_extra_shifted_sum,
             include_aux_shifted_sum,
@@ -2943,6 +3143,7 @@ class H5OutputBuilder:
 
     @property
     def create_sum(self):
+        """Deprecated alias of `create_sum_channels`."""
         self._warn_deprecated_alias("create_sum", "create_sum_channels")
         return self.create_sum_channels
 
@@ -2953,6 +3154,7 @@ class H5OutputBuilder:
 
     @property
     def create_sum_using_shift(self):
+        """Deprecated alias of `create_sum_channels_with_skew_correction`."""
         self._warn_deprecated_alias(
             "create_sum_using_shift",
             "create_sum_channels_with_skew_correction",
@@ -2969,6 +3171,7 @@ class H5OutputBuilder:
 
     @property
     def create_sum_shifted(self):
+        """Deprecated alias of `create_sum_channels_with_skew_correction`."""
         self._warn_deprecated_alias(
             "create_sum_shifted",
             "create_sum_channels_with_skew_correction",
@@ -2985,6 +3188,7 @@ class H5OutputBuilder:
 
     @property
     def sum_run_id(self):
+        """Deprecated alias of `sum_channels_run_id`."""
         self._warn_deprecated_alias("sum_run_id", "sum_channels_run_id")
         return self.sum_channels_run_id
 
@@ -2995,6 +3199,7 @@ class H5OutputBuilder:
 
     @property
     def sum_using_shift_run_id(self):
+        """Deprecated alias of `sum_channels_with_skew_correction_run_id`."""
         self._warn_deprecated_alias(
             "sum_using_shift_run_id",
             "sum_channels_with_skew_correction_run_id",
@@ -3066,7 +3271,9 @@ class H5OutputBuilder:
             },
         )
         views_group = run_group.create_group("views")
-        self._set_attrs(views_group, {"description": "Optional display-friendly products."})
+        self._set_attrs(
+            views_group, {"description": "Optional display-friendly products."}
+        )
 
     def _default_output_path(self):
         suffix = self.data_path.suffix or ".h5"
@@ -3076,17 +3283,26 @@ class H5OutputBuilder:
         if handle is not None:
             return channel_fingerprint_file_hash_attrs(handle, prefix="source_file")
         with h5py.File(self.data_path, "r") as source_handle:
-            return channel_fingerprint_file_hash_attrs(source_handle, prefix="source_file")
+            return channel_fingerprint_file_hash_attrs(
+                source_handle, prefix="source_file"
+            )
 
     def _prepare_output_file(self):
         if self.in_place or self.output_path is None:
-            if self.output_path is not None and self.output_path.resolve() != self.data_path.resolve():
-                raise ValueError("output_path must be omitted or equal to data_path when in_place=True")
+            if (
+                self.output_path is not None
+                and self.output_path.resolve() != self.data_path.resolve()
+            ):
+                raise ValueError(
+                    "output_path must be omitted or equal to data_path when in_place=True"
+                )
             return self.data_path
 
         output_path = self.output_path
         if output_path.resolve() == self.data_path.resolve():
-            raise ValueError("output_path must be different from data_path unless in_place=True")
+            raise ValueError(
+                "output_path must be different from data_path unless in_place=True"
+            )
         if output_path.exists():
             if not self.overwrite:
                 raise FileExistsError(f"output file already exists: {output_path}")
@@ -3130,13 +3346,16 @@ class H5OutputBuilder:
 
     @staticmethod
     def _utc_now():
-        return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        return (
+            datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        )
 
     @staticmethod
     def _read_mcs_metadata(path):
         try:
             return reader_legacy.metadata_load(str(path))
-        except Exception:
+        # a file the legacy reader cannot parse simply has no MCS metadata
+        except Exception:  # noqa: BLE001
             return None
 
     @staticmethod
@@ -3149,7 +3368,9 @@ class H5OutputBuilder:
 
     @staticmethod
     def _find_dataset(handle, explicit_key, default_candidates, label, required):
-        candidates = [explicit_key] if explicit_key is not None else list(default_candidates)
+        candidates = (
+            [explicit_key] if explicit_key is not None else list(default_candidates)
+        )
         for candidate in candidates:
             for key in _dataset_key_candidates(candidate):
                 if key not in handle:
@@ -3176,7 +3397,9 @@ class H5OutputBuilder:
                 f"got shape {dataset.shape}"
             )
         if dataset.shape[-2] <= 0 or dataset.shape[-1] <= 0:
-            raise ValueError(f"{label} dataset must contain positive time and channel dimensions")
+            raise ValueError(
+                f"{label} dataset must contain positive time and channel dimensions"
+            )
 
     @staticmethod
     def _resolve_channels(channels, channel_count, label):
@@ -3187,7 +3410,9 @@ class H5OutputBuilder:
             raise ValueError(f"{label} must contain at least one channel")
         for channel in resolved:
             if channel < 0 or channel >= channel_count:
-                raise IndexError(f"{label} channel {channel} out of range for {channel_count} channels")
+                raise IndexError(
+                    f"{label} channel {channel} out of range for {channel_count} channels"
+                )
         return resolved
 
     @staticmethod
@@ -3217,7 +3442,9 @@ class H5OutputBuilder:
     @staticmethod
     def _time_axis(output_time_bins, time_bin_ns):
         if np.isfinite(time_bin_ns):
-            return np.arange(output_time_bins, dtype=np.float64) * float(time_bin_ns), "ns"
+            return np.arange(output_time_bins, dtype=np.float64) * float(
+                time_bin_ns
+            ), "ns"
         return np.arange(output_time_bins, dtype=np.float64), "bin"
 
     def _source_info(self, dataset, kind):
@@ -3284,47 +3511,64 @@ class H5OutputBuilder:
         channel_skew_dataset, channel_skew_path = self._find_child_dataset(
             handle,
             calibration_path,
-            (
-                "timing/channel_skew_bins",
-            ),
+            ("timing/channel_skew_bins",),
         )
         if channel_skew_dataset is None:
             return None, "", f"no channel_skew dataset found under {calibration_path}"
 
         channel_skew = np.asarray(channel_skew_dataset[...], dtype=float)
         if channel_skew.ndim != 1:
-            return None, channel_skew_path, (
-                f"channel_skew at {channel_skew_path} must be 1D, got {channel_skew.shape}"
+            return (
+                None,
+                channel_skew_path,
+                (
+                    f"channel_skew at {channel_skew_path} must be 1D, got {channel_skew.shape}"
+                ),
             )
 
         channel_index_dataset, _ = self._find_child_dataset(
             handle,
             calibration_path,
-            (
-                "channels/index",
-            ),
+            ("channels/index",),
         )
         if channel_index_dataset is not None:
             channel_index = np.asarray(channel_index_dataset[...], dtype=int)
         elif channel_skew.shape[0] == source_info["channel_count"]:
             channel_index = np.arange(source_info["channel_count"], dtype=int)
         else:
-            return None, channel_skew_path, (
-                f"channel_skew length {channel_skew.shape[0]} does not match source "
-                f"channel count {source_info['channel_count']} and no channel_index was found"
+            return (
+                None,
+                channel_skew_path,
+                (
+                    f"channel_skew length {channel_skew.shape[0]} does not match source "
+                    f"channel count {source_info['channel_count']} and no channel_index was found"
+                ),
             )
 
         if channel_index.ndim != 1 or channel_index.shape != channel_skew.shape:
-            return None, channel_skew_path, (
-                "channel_index must be 1D with the same length as channel_skew "
-                f"(got {channel_index.shape} and {channel_skew.shape})"
+            return (
+                None,
+                channel_skew_path,
+                (
+                    "channel_index must be 1D with the same length as channel_skew "
+                    f"(got {channel_index.shape} and {channel_skew.shape})"
+                ),
             )
 
-        skew_by_channel = {int(channel): float(skew) for channel, skew in zip(channel_index, channel_skew)}
-        missing_channels = [channel for channel in selected_channels if channel not in skew_by_channel]
+        skew_by_channel = {
+            int(channel): float(skew)
+            for channel, skew in zip(channel_index, channel_skew)
+        }
+        missing_channels = [
+            channel for channel in selected_channels if channel not in skew_by_channel
+        ]
         if missing_channels:
-            return None, channel_skew_path, (
-                f"channel_skew at {channel_skew_path} is missing source channels {missing_channels}"
+            return (
+                None,
+                channel_skew_path,
+                (
+                    f"channel_skew at {channel_skew_path} is missing source channels {missing_channels}"
+                ),
             )
 
         selected_skew = np.asarray(
@@ -3346,12 +3590,20 @@ class H5OutputBuilder:
             (f"aligned/{trace_name}",),
         )
         if trace_dataset is None:
-            return None, "", "", f"no aligned/{trace_name} dataset found under {calibration_path}"
+            return (
+                None,
+                "",
+                "",
+                f"no aligned/{trace_name} dataset found under {calibration_path}",
+            )
 
         trace = np.asarray(trace_dataset[...], dtype=float)
         if trace.ndim != 2:
-            return None, trace_path, "", (
-                f"aligned trace at {trace_path} must be 2D, got {trace.shape}"
+            return (
+                None,
+                trace_path,
+                "",
+                (f"aligned trace at {trace_path} must be 2D, got {trace.shape}"),
             )
 
         channel_index_dataset, channel_index_path = self._find_child_dataset(
@@ -3360,25 +3612,41 @@ class H5OutputBuilder:
             ("channels/index",),
         )
         if channel_index_dataset is None:
-            return None, trace_path, "", f"no channels/index dataset found under {calibration_path}"
+            return (
+                None,
+                trace_path,
+                "",
+                f"no channels/index dataset found under {calibration_path}",
+            )
 
         channel_index = np.asarray(channel_index_dataset[...], dtype=int)
         if channel_index.ndim != 1 or channel_index.shape != (trace.shape[1],):
-            return None, trace_path, channel_index_path, (
-                "channels/index must be 1D with the same length as the "
-                f"aligned trace channel axis (got {channel_index.shape} and {trace.shape})"
+            return (
+                None,
+                trace_path,
+                channel_index_path,
+                (
+                    "channels/index must be 1D with the same length as the "
+                    f"aligned trace channel axis (got {channel_index.shape} and {trace.shape})"
+                ),
             )
 
         position_by_channel = {
-            int(channel): position
-            for position, channel in enumerate(channel_index)
+            int(channel): position for position, channel in enumerate(channel_index)
         }
         missing_channels = [
-            channel for channel in selected_channels if channel not in position_by_channel
+            channel
+            for channel in selected_channels
+            if channel not in position_by_channel
         ]
         if missing_channels:
-            return None, trace_path, channel_index_path, (
-                f"aligned trace at {trace_path} is missing source channels {missing_channels}"
+            return (
+                None,
+                trace_path,
+                channel_index_path,
+                (
+                    f"aligned trace at {trace_path} is missing source channels {missing_channels}"
+                ),
             )
 
         positions = [position_by_channel[int(channel)] for channel in selected_channels]
@@ -3390,7 +3658,8 @@ class H5OutputBuilder:
             self.primary_data_key,
             DEFAULT_SPAD_DATA_KEYS,
             "SPAD data",
-            required=self.create_sum_channels or self.create_sum_channels_with_skew_correction,
+            required=self.create_sum_channels
+            or self.create_sum_channels_with_skew_correction,
         )
         extra_dataset = self._find_dataset(
             handle,
@@ -3400,14 +3669,25 @@ class H5OutputBuilder:
             required=False,
         )
 
-        primary_info = self._source_info(primary_dataset, "spad") if primary_dataset is not None else None
-        extra_info = self._source_info(extra_dataset, "aux") if extra_dataset is not None else None
-        if primary_info is not None and extra_info is not None:
-            if primary_info["shape"][:-1] != extra_info["shape"][:-1]:
-                raise ValueError(
-                    "SPAD and aux data must share all non-channel dimensions "
-                    f"(got {primary_info['shape']} and {extra_info['shape']})"
-                )
+        primary_info = (
+            self._source_info(primary_dataset, "spad")
+            if primary_dataset is not None
+            else None
+        )
+        extra_info = (
+            self._source_info(extra_dataset, "aux")
+            if extra_dataset is not None
+            else None
+        )
+        if (
+            primary_info is not None
+            and extra_info is not None
+            and primary_info["shape"][:-1] != extra_info["shape"][:-1]
+        ):
+            raise ValueError(
+                "SPAD and aux data must share all non-channel dimensions "
+                f"(got {primary_info['shape']} and {extra_info['shape']})"
+            )
         return primary_info, extra_info
 
     def _resolve_analog_source_info(self, handle):
@@ -3418,7 +3698,11 @@ class H5OutputBuilder:
             "analog data",
             required=False,
         )
-        return self._source_info(analog_dataset, "analog") if analog_dataset is not None else None
+        return (
+            self._source_info(analog_dataset, "analog")
+            if analog_dataset is not None
+            else None
+        )
 
     def _timing_attr_source(self, handle, primary_info):
         for metadata_timing_path in (
@@ -3434,10 +3718,14 @@ class H5OutputBuilder:
 
         return "", {}
 
-    def _build_metadata_attrs(self, handle, primary_info, channels, metadata, fallback_time_axis_run_id=None):
+    def _build_metadata_attrs(
+        self, handle, primary_info, channels, metadata, fallback_time_axis_run_id=None
+    ):
         source_shape = primary_info["shape"]
         nrep, nz, ny, nx = (int(source_shape[i]) for i in range(4))
-        circular_repetition_count = int(source_shape[4]) if len(source_shape) == 8 else 1
+        circular_repetition_count = (
+            int(source_shape[4]) if len(source_shape) == 8 else 1
+        )
         circular_point_count = int(source_shape[5]) if len(source_shape) == 8 else 1
         output_time_bins = int(source_shape[-2])
         source_metadata_path = self._get_existing_path(
@@ -3453,20 +3741,30 @@ class H5OutputBuilder:
             handle,
             ("/raw/axes/digital_time_ns", "/axes/digital_time_ns"),
         )
-        source_timing_metadata_path, timing_attrs = self._timing_attr_source(handle, primary_info)
+        source_timing_metadata_path, timing_attrs = self._timing_attr_source(
+            handle, primary_info
+        )
 
         laser_period_ns = self._safe_float(timing_attrs.get("laser_period_ns", np.nan))
         if not np.isfinite(laser_period_ns):
             laser_period_ns = self._safe_float(getattr(self, "period_ns", np.nan))
 
-        laser_frequency_mhz = self._safe_float(timing_attrs.get("laser_frequency_mhz", np.nan))
+        laser_frequency_mhz = self._safe_float(
+            timing_attrs.get("laser_frequency_mhz", np.nan)
+        )
         if not np.isfinite(laser_frequency_mhz):
             if np.isfinite(laser_period_ns) and laser_period_ns > 0:
                 laser_frequency_mhz = 1000.0 / laser_period_ns
             else:
-                laser_frequency_mhz = self._safe_float(self._metadata_get(metadata, "dfd_freq", np.nan))
+                laser_frequency_mhz = self._safe_float(
+                    self._metadata_get(metadata, "dfd_freq", np.nan)
+                )
 
-        if not np.isfinite(laser_period_ns) and np.isfinite(laser_frequency_mhz) and laser_frequency_mhz > 0:
+        if (
+            not np.isfinite(laser_period_ns)
+            and np.isfinite(laser_frequency_mhz)
+            and laser_frequency_mhz > 0
+        ):
             laser_period_ns = 1000.0 / laser_frequency_mhz
 
         time_bin_ns = self._safe_float(
@@ -3474,7 +3772,9 @@ class H5OutputBuilder:
                 "time_bin_ns",
                 timing_attrs.get(
                     "digital_time_bin_ns",
-                    timing_attrs.get("timebin_in_ns", timing_attrs.get("digital_timebin_ns", np.nan)),
+                    timing_attrs.get(
+                        "timebin_in_ns", timing_attrs.get("digital_timebin_ns", np.nan)
+                    ),
                 ),
             )
         )
@@ -3482,10 +3782,16 @@ class H5OutputBuilder:
         dfd_active = bool(
             timing_attrs.get(
                 "dfd_active",
-                self._metadata_get(metadata, "dfd_active", self._metadata_get(metadata, "dfd_activate", False)),
+                self._metadata_get(
+                    metadata,
+                    "dfd_active",
+                    self._metadata_get(metadata, "dfd_activate", False),
+                ),
             )
         )
-        acquisition_mode = str(timing_attrs.get("acquisition_mode", "dfd" if dfd_active else "normal"))
+        acquisition_mode = str(
+            timing_attrs.get("acquisition_mode", "dfd" if dfd_active else "normal")
+        )
         timing_reference = str(
             timing_attrs.get(
                 "timing_reference",
@@ -3513,7 +3819,9 @@ class H5OutputBuilder:
             self._pixel_spacing_from_range(range_z_um, nz),
         )
 
-        pixel_dwell_time_us = self._safe_float(timing_attrs.get("pixel_dwell_time_us", np.nan))
+        pixel_dwell_time_us = self._safe_float(
+            timing_attrs.get("pixel_dwell_time_us", np.nan)
+        )
         if not np.isfinite(pixel_dwell_time_us):
             dt_us = self._safe_float(self._metadata_get(metadata, "dt", np.nan))
             nbin = self._safe_float(self._metadata_get(metadata, "nbin", np.nan))
@@ -3523,10 +3831,18 @@ class H5OutputBuilder:
             time_bin_ns = laser_period_ns / output_time_bins
         if not np.isfinite(time_bin_ns) and np.isfinite(pixel_dwell_time_us):
             time_bin_ns = pixel_dwell_time_us * 1000.0 / output_time_bins
-        pixel_dwell_time_ns = pixel_dwell_time_us * 1000.0 if np.isfinite(pixel_dwell_time_us) else np.nan
-        frame_time_s = pixel_dwell_time_us * nx * ny / 1e6 if np.isfinite(pixel_dwell_time_us) else np.nan
+        pixel_dwell_time_ns = (
+            pixel_dwell_time_us * 1000.0 if np.isfinite(pixel_dwell_time_us) else np.nan
+        )
+        frame_time_s = (
+            pixel_dwell_time_us * nx * ny / 1e6
+            if np.isfinite(pixel_dwell_time_us)
+            else np.nan
+        )
         volume_time_s = frame_time_s * nz if np.isfinite(frame_time_s) else np.nan
-        acquisition_duration_s = volume_time_s * nrep if np.isfinite(volume_time_s) else np.nan
+        acquisition_duration_s = (
+            volume_time_s * nrep if np.isfinite(volume_time_s) else np.nan
+        )
 
         if not source_time_axis_path:
             if fallback_time_axis_run_id is None:
@@ -3592,7 +3908,9 @@ class H5OutputBuilder:
             "selected_channel_count": len(channels),
             "selected_channels_json": json.dumps(channels),
             "channel_aggregation": SUM_CHANNELS_AGGREGATION,
-            "use_calibration": bool(source_timing_metadata_path.startswith("/calibration")),
+            "use_calibration": bool(
+                source_timing_metadata_path.startswith("/calibration")
+            ),
             "calibration_result_path": source_timing_metadata_path
             if source_timing_metadata_path.startswith("/calibration")
             else "",
@@ -3600,7 +3918,9 @@ class H5OutputBuilder:
         }
 
     def _create_axis_dataset(self, axes_group, name, data, units, long_name, axis):
-        dataset = axes_group.create_dataset(name, data=np.asarray(data, dtype=np.float64))
+        dataset = axes_group.create_dataset(
+            name, data=np.asarray(data, dtype=np.float64)
+        )
         self._set_attrs(
             dataset,
             {
@@ -3678,21 +3998,29 @@ class H5OutputBuilder:
                 "circular_point",
             )
 
-        time_values, time_units = self._time_axis(output_time_bins, metadata_attrs["time_bin_ns"])
-        self._create_axis_dataset(axes_group, "time_ns", time_values, time_units, "time", "time_bin")
+        time_values, time_units = self._time_axis(
+            output_time_bins, metadata_attrs["time_bin_ns"]
+        )
+        self._create_axis_dataset(
+            axes_group, "time_ns", time_values, time_units, "time", "time_bin"
+        )
         return axes_group
 
     def _create_virtual_channel_dataset(self, group, source_info, channel_index):
         source_dataset = source_info["dataset"]
         name = f"channel_{int(channel_index)}"
-        layout = h5py.VirtualLayout(shape=source_dataset.shape[:-1], dtype=source_dataset.dtype)
+        layout = h5py.VirtualLayout(
+            shape=source_dataset.shape[:-1], dtype=source_dataset.dtype
+        )
         source = h5py.VirtualSource(
             ".",
             source_dataset.name,
             shape=source_dataset.shape,
             dtype=source_dataset.dtype,
         )
-        source_selection = (slice(None),) * (source_dataset.ndim - 1) + (int(channel_index),)
+        source_selection = (slice(None),) * (source_dataset.ndim - 1) + (
+            int(channel_index),
+        )
         layout[(slice(None),) * (source_dataset.ndim - 1)] = source[source_selection]
         dataset = group.create_virtual_dataset(name, layout, fillvalue=0)
         self._set_attrs(
@@ -3705,7 +4033,9 @@ class H5OutputBuilder:
                 "source_channel_index": int(channel_index),
                 "source_channel_axis": -1,
                 "source_channel_axis_path": source_info["channel_axis_path"],
-                "source_selection": self._source_selection_string(source_dataset.ndim, channel_index),
+                "source_selection": self._source_selection_string(
+                    source_dataset.ndim, channel_index
+                ),
                 "axis_order": source_info["output_axis_order"],
                 "units": source_info["units"],
                 "is_virtual_dataset": True,
@@ -3736,7 +4066,9 @@ class H5OutputBuilder:
         for channel_index in range(source_info["channel_count"]):
             self._create_virtual_channel_dataset(group, source_info, channel_index)
 
-    def _create_virtual_channels(self, output_group, primary_info, extra_info, analog_info=None):
+    def _create_virtual_channels(
+        self, output_group, primary_info, extra_info, analog_info=None
+    ):
         group = output_group.create_group("virtual_channels")
         source_infos = [
             source_info
@@ -3750,16 +4082,34 @@ class H5OutputBuilder:
                 "description": (
                     "Typed virtual datasets mapping individual source channels."
                 ),
-                "spad_source_data_path": primary_info["path"] if primary_info is not None else "",
-                "aux_source_data_path": extra_info["path"] if extra_info is not None else "",
-                "analog_source_data_path": analog_info["path"] if analog_info is not None else "",
-                "spad_channel_count": primary_info["channel_count"] if primary_info is not None else 0,
-                "aux_channel_count": extra_info["channel_count"] if extra_info is not None else 0,
-                "analog_channel_count": analog_info["channel_count"] if analog_info is not None else 0,
-                "source_axis_order": axis_source_info["source_axis_order"] if axis_source_info is not None else "",
-                "virtual_axis_order": axis_source_info["output_axis_order"] if axis_source_info is not None else "",
+                "spad_source_data_path": primary_info["path"]
+                if primary_info is not None
+                else "",
+                "aux_source_data_path": extra_info["path"]
+                if extra_info is not None
+                else "",
+                "analog_source_data_path": analog_info["path"]
+                if analog_info is not None
+                else "",
+                "spad_channel_count": primary_info["channel_count"]
+                if primary_info is not None
+                else 0,
+                "aux_channel_count": extra_info["channel_count"]
+                if extra_info is not None
+                else 0,
+                "analog_channel_count": analog_info["channel_count"]
+                if analog_info is not None
+                else 0,
+                "source_axis_order": axis_source_info["source_axis_order"]
+                if axis_source_info is not None
+                else "",
+                "virtual_axis_order": axis_source_info["output_axis_order"]
+                if axis_source_info is not None
+                else "",
                 "naming_rule": "<kind>/channel_<channel_index>",
-                "kind_groups_json": json.dumps([source_info["kind"] for source_info in source_infos]),
+                "kind_groups_json": json.dumps(
+                    [source_info["kind"] for source_info in source_infos]
+                ),
             },
         )
         for source_info in source_infos:
@@ -3778,7 +4128,10 @@ class H5OutputBuilder:
             x_size
             * suffix_size
             * len(channels)
-            * max(np.dtype(source_dataset.dtype).itemsize, np.dtype(target_dataset.dtype).itemsize),
+            * max(
+                np.dtype(source_dataset.dtype).itemsize,
+                np.dtype(target_dataset.dtype).itemsize,
+            ),
         )
         y_chunk = max(1, min(y_size, self.max_block_bytes // bytes_per_y))
         prefix_shape = tuple(int(size) for size in source_dataset.shape[:2])
@@ -3793,24 +4146,26 @@ class H5OutputBuilder:
                     + suffix_slices
                     + (channel_indexer,)
                 )
-                target_selection = (
-                    prefix
-                    + (slice(y0, y1), slice(None))
-                    + suffix_slices
-                )
+                target_selection = prefix + (slice(y0, y1), slice(None)) + suffix_slices
                 block = source_dataset[source_selection]
                 summed = np.sum(block, axis=-1, dtype=target_dataset.dtype)
-                expected_shape = output_shape[:2] + (y1 - y0, output_shape[3]) + output_shape[4:]
+                expected_shape = (
+                    output_shape[:2] + (y1 - y0, output_shape[3]) + output_shape[4:]
+                )
                 if summed.shape != expected_shape[2:]:
                     summed = np.reshape(summed, expected_shape[2:])
                 target_dataset[target_selection] = summed
 
-    def _sum_channels_with_shifts_to_dataset(self, source_dataset, target_dataset, channels, shifts):
+    def _sum_channels_with_shifts_to_dataset(
+        self, source_dataset, target_dataset, channels, shifts
+    ):
         channel_count = int(source_dataset.shape[-1])
         channel_indexer = self._channel_indexer(channels, channel_count)
         shifts = np.asarray(shifts, dtype=float)
         if shifts.shape != (len(channels),):
-            raise ValueError(f"shifts must have shape ({len(channels)},), got {shifts.shape}")
+            raise ValueError(
+                f"shifts must have shape ({len(channels)},), got {shifts.shape}"
+            )
 
         output_shape = source_dataset.shape[:-1]
         y_size = int(source_dataset.shape[2])
@@ -3822,7 +4177,10 @@ class H5OutputBuilder:
             x_size
             * suffix_size
             * len(channels)
-            * max(np.dtype(source_dataset.dtype).itemsize, np.dtype(target_dataset.dtype).itemsize),
+            * max(
+                np.dtype(source_dataset.dtype).itemsize,
+                np.dtype(target_dataset.dtype).itemsize,
+            ),
         )
         y_chunk = max(1, min(y_size, self.max_block_bytes // bytes_per_y))
         prefix_shape = tuple(int(size) for size in source_dataset.shape[:2])
@@ -3837,11 +4195,7 @@ class H5OutputBuilder:
                     + suffix_slices
                     + (channel_indexer,)
                 )
-                target_selection = (
-                    prefix
-                    + (slice(y0, y1), slice(None))
-                    + suffix_slices
-                )
+                target_selection = prefix + (slice(y0, y1), slice(None)) + suffix_slices
                 block = source_dataset[source_selection]
                 shifted_sum = Alignment.sum_channel_applying_shifts(
                     block,
@@ -3852,7 +4206,9 @@ class H5OutputBuilder:
                     chunk_size=self.shifted_sum_chunk_size,
                     show_progress=self.shifted_sum_show_progress,
                 )
-                expected_shape = output_shape[:2] + (y1 - y0, output_shape[3]) + output_shape[4:]
+                expected_shape = (
+                    output_shape[:2] + (y1 - y0, output_shape[3]) + output_shape[4:]
+                )
                 if shifted_sum.shape != expected_shape[2:]:
                     shifted_sum = np.reshape(shifted_sum, expected_shape[2:])
                 target_dataset[target_selection] = shifted_sum
@@ -3945,13 +4301,17 @@ class H5OutputBuilder:
                 "selected_channels_json": json.dumps(channels),
                 "channel_aggregation": SUM_CHANNELS_WITH_SKEW_CORRECTION_AGGREGATION,
                 "channel_skew_path": channel_skew_path,
-                "channel_skew_json": json.dumps(np.asarray(shifts, dtype=float).tolist()),
+                "channel_skew_json": json.dumps(
+                    np.asarray(shifts, dtype=float).tolist()
+                ),
                 "reverse_shifts": self.shifted_sum_reverse_shifts,
                 "shift_backend": self.shifted_sum_backend,
                 "description": description,
             },
         )
-        self._sum_channels_with_shifts_to_dataset(source_dataset, dataset, channels, shifts)
+        self._sum_channels_with_shifts_to_dataset(
+            source_dataset, dataset, channels, shifts
+        )
         return dataset
 
     def _create_common_shifted_calibration_trace(
@@ -4036,7 +4396,9 @@ class H5OutputBuilder:
                 ),
                 "selected_channels_json": json.dumps(channels),
                 "channel_skew_path": channel_skew_path,
-                "channel_skew_json": json.dumps(np.asarray(shifts, dtype=float).tolist()),
+                "channel_skew_json": json.dumps(
+                    np.asarray(shifts, dtype=float).tolist()
+                ),
             },
         )
 
@@ -4101,7 +4463,9 @@ class H5OutputBuilder:
                 "selected_channels_json": json.dumps(channels),
                 "channel_aggregation": SUM_CHANNELS_WITH_SKEW_CORRECTION_AGGREGATION,
                 "channel_skew_path": channel_skew_path,
-                "channel_skew_json": json.dumps(np.asarray(shifts, dtype=float).tolist()),
+                "channel_skew_json": json.dumps(
+                    np.asarray(shifts, dtype=float).tolist()
+                ),
                 "algorithm_name": "sum_channel_applying_shifts",
                 "algorithm_version": "0.1.0",
                 "reverse_shifts": self.shifted_sum_reverse_shifts,
@@ -4115,7 +4479,9 @@ class H5OutputBuilder:
 
     def _create_sum_channels_run(self, handle, output_group, primary_info, extra_info):
         metadata = self._read_mcs_metadata(self.data_path)
-        channels = self._resolve_channels(self.channels, primary_info["channel_count"], "channels")
+        channels = self._resolve_channels(
+            self.channels, primary_info["channel_count"], "channels"
+        )
         metadata_attrs = self._build_metadata_attrs(
             handle,
             primary_info,
@@ -4130,7 +4496,9 @@ class H5OutputBuilder:
                 extra_info["channel_count"],
                 "aux_channels",
             )
-        primary_calibration_path = self._calibration_path_for_source(handle, primary_info)
+        primary_calibration_path = self._calibration_path_for_source(
+            handle, primary_info
+        )
         extra_calibration_path = self._calibration_path_for_source(handle, extra_info)
 
         run_group = output_group.create_group(self.sum_channels_run_id)
@@ -4151,11 +4519,15 @@ class H5OutputBuilder:
                 "source_calibration_path": primary_calibration_path,
                 "source_aux_calibration_path": extra_calibration_path,
                 "source_metadata_path": metadata_attrs["source_metadata_path"],
-                "source_timing_metadata_path": metadata_attrs["source_timing_metadata_path"],
+                "source_timing_metadata_path": metadata_attrs[
+                    "source_timing_metadata_path"
+                ],
                 "source_axes_path": metadata_attrs["source_axes_path"],
                 "input_axis_order": primary_info["source_axis_order"],
                 "output_axis_order": primary_info["output_axis_order"],
-                "output_data_path": self._product_path(self.sum_channels_run_id, "spad"),
+                "output_data_path": self._product_path(
+                    self.sum_channels_run_id, "spad"
+                ),
                 "time_axis_source": metadata_attrs["source_time_axis_path"],
                 "time_axis_path": self._time_axis_path(self.sum_channels_run_id),
                 "channel_axis_source": f"{primary_info['path']} final axis",
@@ -4172,7 +4544,11 @@ class H5OutputBuilder:
                 "source_calibration_path": primary_calibration_path,
                 "source_aux_calibration_path": extra_calibration_path,
                 "source_paths_json": json.dumps(
-                    [path for path in (primary_info["path"], source_aux_data_path) if path]
+                    [
+                        path
+                        for path in (primary_info["path"], source_aux_data_path)
+                        if path
+                    ]
                 ),
                 "input_axis_order": primary_info["source_axis_order"],
                 "selected_channels_json": json.dumps(channels),
@@ -4247,11 +4623,15 @@ class H5OutputBuilder:
         extra_info,
     ):
         metadata = self._read_mcs_metadata(self.data_path)
-        channels = self._resolve_channels(self.channels, primary_info["channel_count"], "channels")
-        primary_shifts, primary_skew_path, primary_skew_error = self._resolve_channel_skew(
-            handle,
-            primary_info,
-            channels,
+        channels = self._resolve_channels(
+            self.channels, primary_info["channel_count"], "channels"
+        )
+        primary_shifts, primary_skew_path, primary_skew_error = (
+            self._resolve_channel_skew(
+                handle,
+                primary_info,
+                channels,
+            )
         )
         if primary_shifts is None:
             message = (
@@ -4261,7 +4641,9 @@ class H5OutputBuilder:
             if self.require_shifted_sum:
                 raise ValueError(message)
             output_group.attrs["sum_channels_with_skew_correction_skipped"] = True
-            output_group.attrs["sum_channels_with_skew_correction_skip_reason"] = message
+            output_group.attrs["sum_channels_with_skew_correction_skip_reason"] = (
+                message
+            )
             return False
 
         metadata_attrs = self._build_metadata_attrs(
@@ -4271,7 +4653,9 @@ class H5OutputBuilder:
             metadata,
             fallback_time_axis_run_id=self.sum_channels_with_skew_correction_run_id,
         )
-        metadata_attrs["channel_aggregation"] = SUM_CHANNELS_WITH_SKEW_CORRECTION_AGGREGATION
+        metadata_attrs["channel_aggregation"] = (
+            SUM_CHANNELS_WITH_SKEW_CORRECTION_AGGREGATION
+        )
 
         extra_channels = None
         extra_shifts = None
@@ -4283,17 +4667,23 @@ class H5OutputBuilder:
                 extra_info["channel_count"],
                 "aux_channels",
             )
-            extra_shifts, extra_skew_path, extra_skew_error = self._resolve_channel_skew(
-                handle,
-                extra_info,
-                extra_channels,
+            extra_shifts, extra_skew_path, extra_skew_error = (
+                self._resolve_channel_skew(
+                    handle,
+                    extra_info,
+                    extra_channels,
+                )
             )
 
-        primary_calibration_path = self._calibration_path_for_source(handle, primary_info)
+        primary_calibration_path = self._calibration_path_for_source(
+            handle, primary_info
+        )
         extra_calibration_path = self._calibration_path_for_source(handle, extra_info)
         source_aux_data_path = extra_info["path"] if extra_info is not None else ""
 
-        run_group = output_group.create_group(self.sum_channels_with_skew_correction_run_id)
+        run_group = output_group.create_group(
+            self.sum_channels_with_skew_correction_run_id
+        )
         self._set_attrs(
             run_group,
             {
@@ -4310,7 +4700,9 @@ class H5OutputBuilder:
                 "source_calibration_path": primary_calibration_path,
                 "source_aux_calibration_path": extra_calibration_path,
                 "source_metadata_path": metadata_attrs["source_metadata_path"],
-                "source_timing_metadata_path": metadata_attrs["source_timing_metadata_path"],
+                "source_timing_metadata_path": metadata_attrs[
+                    "source_timing_metadata_path"
+                ],
                 "source_axes_path": metadata_attrs["source_axes_path"],
                 "input_axis_order": primary_info["source_axis_order"],
                 "output_axis_order": primary_info["output_axis_order"],
@@ -4337,7 +4729,11 @@ class H5OutputBuilder:
                 "source_calibration_path": primary_calibration_path,
                 "source_aux_calibration_path": extra_calibration_path,
                 "source_paths_json": json.dumps(
-                    [path for path in (primary_info["path"], source_aux_data_path) if path]
+                    [
+                        path
+                        for path in (primary_info["path"], source_aux_data_path)
+                        if path
+                    ]
                 ),
                 "input_axis_order": primary_info["source_axis_order"],
                 "selected_channels_json": json.dumps(channels),
@@ -4450,13 +4846,19 @@ class H5OutputBuilder:
                 )
             else:
                 run_group.attrs["aux_sum_channels_with_skew_correction_skipped"] = True
-                run_group.attrs["aux_sum_channels_with_skew_correction_skip_reason"] = extra_skew_error
+                run_group.attrs["aux_sum_channels_with_skew_correction_skip_reason"] = (
+                    extra_skew_error
+                )
 
         self._create_common_run_groups(run_group)
         skew_group = run_group.create_group("intermediates/channel_skew")
-        skew_group.create_dataset("spad", data=np.asarray(primary_shifts, dtype=np.float64))
+        skew_group.create_dataset(
+            "spad", data=np.asarray(primary_shifts, dtype=np.float64)
+        )
         if extra_shifts is not None:
-            skew_group.create_dataset("aux", data=np.asarray(extra_shifts, dtype=np.float64))
+            skew_group.create_dataset(
+                "aux", data=np.asarray(extra_shifts, dtype=np.float64)
+            )
         return True
 
     def build(self):
@@ -4484,18 +4886,26 @@ class H5OutputBuilder:
 
             if self.output_key in handle:
                 if not self.overwrite:
-                    raise FileExistsError(f"/{self.output_key} already exists in {output_path}")
+                    raise FileExistsError(
+                        f"/{self.output_key} already exists in {output_path}"
+                    )
                 del handle[self.output_key]
             output_group = ensure_output_group(handle, self.output_key)
 
             if self.create_virtual_channels:
                 analog_info = self._resolve_analog_source_info(handle)
-                self._create_virtual_channels(output_group, primary_info, extra_info, analog_info)
+                self._create_virtual_channels(
+                    output_group, primary_info, extra_info, analog_info
+                )
             default_product_path = ""
             default_run_path = ""
             if self.create_sum_channels:
-                self._create_sum_channels_run(handle, output_group, primary_info, extra_info)
-                default_product_path = self._product_path(self.sum_channels_run_id, "spad")
+                self._create_sum_channels_run(
+                    handle, output_group, primary_info, extra_info
+                )
+                default_product_path = self._product_path(
+                    self.sum_channels_run_id, "spad"
+                )
                 default_run_path = self._run_path(self.sum_channels_run_id)
             if self.create_sum_channels_with_skew_correction:
                 shifted_created = self._create_sum_channels_with_skew_correction_run(
@@ -4529,13 +4939,11 @@ def build_h5_output(data_path, output_path=None, **kwargs):
 
     Parameters are forwarded to :class:`H5OutputBuilder`.
     """
-
     return H5OutputBuilder(data_path, output_path=output_path, **kwargs).build()
 
 
 def add_output_to_h5_file(data_path, output_path=None, **kwargs):
     """Compatibility alias for :func:`build_h5_output`."""
-
     return build_h5_output(data_path, output_path=output_path, **kwargs)
 
 
@@ -4699,71 +5107,13 @@ def calibrate_h5_file(
     ).calibrate()
 
 
-def show_h5_structure(file_path, include_attrs=True, attrs_inline=False):
-    """
-    Return and print a readable tree view of an HDF5 file structure.
-
-    Parameters
-    ----------
-    file_path : str or path-like
-        HDF5 file to inspect.
-    include_attrs : bool, default True
-        If ``True``, include group and dataset attributes in the output.
-    attrs_inline : bool, default False
-        If ``True``, print attributes as indented ``.attrs.<name> = value``
-        lines directly below each group or dataset.
-    """
-    lines = []
-
-    def append_attrs(node, level, node_name=None):
-        if not include_attrs:
-            return
-        attrs_items = list(node.attrs.items())
-        if not attrs_items:
-            return
-        indent = "  " * level
-        if attrs_inline:
-            prefix = f"{node_name}.attrs" if node_name else ".attrs"
-            joined = ", ".join(f"{key}={value!r}" for key, value in attrs_items)
-            lines.append(f"{indent}{prefix}: {joined}")
-            return
-        for key, value in attrs_items:
-            lines.append(f"{indent}@{key} = {value!r}")
-
-    def visit(name, obj):
-        if name == "":
-            lines.append("/")
-            append_attrs(obj, 1)
-            return
-
-        level = name.count("/")
-        prefix = "  " * level
-        node_name = name.split("/")[-1]
-        if isinstance(obj, h5py.Group):
-            lines.append(f"{prefix}{node_name}/")
-            append_attrs(obj, level + 1, node_name=node_name)
-        elif isinstance(obj, h5py.Dataset):
-            lines.append(
-                f"{prefix}{node_name} shape={obj.shape} dtype={obj.dtype}"
-            )
-            append_attrs(obj, level + 1, node_name=node_name)
-
-    with h5py.File(file_path, "r") as handle:
-        visit("", handle)
-        handle.visititems(visit)
-
-    structure = "\n".join(lines)
-    print(structure)
-    return structure
-
-
 def show_h5_structure(
     file_path,
     *,
     include_attrs: bool = True,
     attrs_inline: bool = False,
     tree_chars: bool = True,
-    max_depth: Optional[int] = None,
+    max_depth: int | None = None,
     max_attr_len: int = 120,
 ) -> str:
     """
@@ -4831,8 +5181,7 @@ def show_h5_structure(
 
         if isinstance(obj, h5py.Dataset):
             lines.append(
-                f"{label_indent}{node_name}  "
-                f"shape={obj.shape}  dtype={obj.dtype}"
+                f"{label_indent}{node_name}  shape={obj.shape}  dtype={obj.dtype}"
             )
             _append_attrs(obj, child_indent, node_name=node_name)
 
@@ -4981,9 +5330,13 @@ def show_h5_structure_html(
                 obj[child_key],
                 depth + 1,
             )
-            for child_key in obj.keys()
+            for child_key in obj
         )
-        children_block = f"<ul data-depth='{depth + 1}'>{children_html}</ul>" if children_html else ""
+        children_block = (
+            f"<ul data-depth='{depth + 1}'>{children_html}</ul>"
+            if children_html
+            else ""
+        )
 
         # Level-control buttons (expand / collapse siblings at same depth)
         level_btns = (
@@ -5018,38 +5371,36 @@ def show_h5_structure_html(
     # ── build tree ─────────────────────────────────────────────────────────────
     with h5py.File(file_path, "r") as fh:
         root_attrs_html = _render_attrs(fh, "/")
-        children_html = "".join(
-            _render_node(key, fh[key], depth=1) for key in fh.keys()
-        )
+        children_html = "".join(_render_node(key, fh[key], depth=1) for key in fh)
 
-    js = textwrap.dedent(f"""
+    js = textwrap.dedent("""
     <script>
-    (function () {{
+    (function () {
       // Expand / collapse ALL groups in the widget
-      function h5All(widgetId, open) {{
+      function h5All(widgetId, open) {
         var root = document.getElementById(widgetId);
         if (!root) return;
-        root.querySelectorAll('details.h5-branch').forEach(function(d) {{
+        root.querySelectorAll('details.h5-branch').forEach(function(d) {
           d.open = open;
-        }});
-      }}
+        });
+      }
 
       // Expand / collapse all groups at a specific depth inside a widget
-      function h5LevelToggle(widgetId, depth, open, btn) {{
+      function h5LevelToggle(widgetId, depth, open, btn) {
         // Stop the click from toggling the parent <details>
-        if (btn) {{ btn.closest('details') && (event || window.event) && (event || window.event).stopPropagation(); }}
+        if (btn) { btn.closest('details') && (event || window.event) && (event || window.event).stopPropagation(); }
         var root = document.getElementById(widgetId);
         if (!root) return;
-        root.querySelectorAll('li.h5-li-group[data-depth="' + depth + '"]').forEach(function(li) {{
+        root.querySelectorAll('li.h5-li-group[data-depth="' + depth + '"]').forEach(function(li) {
           var det = li.querySelector(':scope > details.h5-branch');
           if (det) det.open = open;
-        }});
-      }}
+        });
+      }
 
       // Expose globally so onclick= attributes work
       window.h5All = h5All;
       window.h5LevelToggle = h5LevelToggle;
-    }})();
+    })();
     </script>
     """).strip()
 
@@ -5225,8 +5576,11 @@ def show_h5_structure_html(
     )
 
     if display_output:
+        # IPython is optional and slow to import, so it loads only to display
         try:
-            from IPython.display import HTML, display as ipy_display
+            from IPython.display import HTML  # noqa: PLC0415
+            from IPython.display import display as ipy_display  # noqa: PLC0415
+
             ipy_display(HTML(html_output))
         except ImportError:
             pass
