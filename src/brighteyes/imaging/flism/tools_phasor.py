@@ -541,8 +541,6 @@ def phasor_h5(data_path: str, data_input: Array, harmonic: int = 1) -> Any:
         h5_dataset_phasor_pix[:, :] = calculate_phasor(data_input_3d[:, :, :], harmonic)
         return h5_dataset_phasor_pix
 
-    fil.close()
-
 
 def calculate_phasor_on_img(
     data_input: Array, threshold: float = 1, harmonic: int = 1
