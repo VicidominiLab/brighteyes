@@ -7,8 +7,6 @@ from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from types import ModuleType
-
     from .alignment import Alignment
     from .channel_skew_estimator import estimate_channel_skew
     from .graph import (
@@ -49,14 +47,6 @@ if TYPE_CHECKING:
     phasor_delay_from_hist = Alignment.phasor_delay_from_hist
     rectangular_IRF = Alignment.rectangular_IRF
     sum_channel_applying_shifts = Alignment.sum_channel_applying_shifts
-
-_OPTIONAL_EXTRA = "brighteyes-mcs-dataprep[full]"
-_OPTIONAL_DEPENDENCIES = {
-    "joblib",
-    "matplotlib",
-    "scipy",
-    "torch",
-}
 
 _ALIGNMENT_METHODS = {
     "IRF_from_data_deconvolution",
@@ -137,15 +127,15 @@ __all__ = [
 
 def __getattr__(name: str) -> Any:
     if name == "Alignment":
-        module = _import_lazy_module("alignment")
+        module = import_module(".alignment", __name__)
         value = module.Alignment
 
     elif name in _ALIGNMENT_METHODS:
-        module = _import_lazy_module("alignment")
+        module = import_module(".alignment", __name__)
         value = getattr(module.Alignment, name)
 
     elif name in _LAZY_MODULES:
-        module = _import_lazy_module(_LAZY_MODULES[name])
+        module = import_module(f".{_LAZY_MODULES[name]}", __name__)
         value = getattr(module, name)
 
     else:
@@ -157,16 +147,3 @@ def __getattr__(name: str) -> Any:
 
 def __dir__() -> list[str]:
     return sorted(set(globals()) | set(__all__))
-
-
-def _import_lazy_module(module_name: str) -> ModuleType:
-    try:
-        return import_module(f".{module_name}", __name__)
-    except ModuleNotFoundError as exc:
-        if exc.name in _OPTIONAL_DEPENDENCIES:
-            msg = (
-                f"{module_name!r} requires optional dependencies; install "
-                f"{_OPTIONAL_EXTRA} to use this API"
-            )
-            raise ImportError(msg) from exc
-        raise

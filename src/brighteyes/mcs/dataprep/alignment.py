@@ -16,18 +16,10 @@ from typing import (
 )
 
 import numpy as np
+import torch
 from joblib import Parallel, delayed
-
-try:
-    from scipy import optimize as scipy_optimize
-except ImportError:  # pragma: no cover - optional dependency
-    scipy_optimize = None
-try:
-    import torch
-    from torch.fft import fftn, ifftn, ifftshift
-except ImportError:  # pragma: no cover - optional dependency
-    torch = None  # type: ignore[assignment]
-    fftn = ifftn = ifftshift = None
+from scipy import optimize as scipy_optimize
+from torch.fft import fftn, ifftn, ifftshift
 
 from .tools_phasor import (
     estimate_lifetime_from_birfi,
@@ -47,19 +39,9 @@ class Alignment:
     """Static helpers for fitting, shifts, and IRF estimation."""
 
     @staticmethod
-    def _require_torch() -> None:
-        if torch is None or fftn is None or ifftn is None or ifftshift is None:
-            raise ImportError("torch is required for Alignment methods")
-
-    @staticmethod
-    def _require_scipy_optimize() -> None:
-        if scipy_optimize is None:
-            raise ImportError("scipy is required for Alignment fitting methods")
-
-    @staticmethod
     def to_numpy_1d(x: ArrayLike, dtype: DTypeLike | None = None) -> np.ndarray:
         """Return `x` as a NumPy array, moving a tensor to the CPU first."""
-        if torch is not None and torch.is_tensor(x):
+        if torch.is_tensor(x):
             x = x.detach().cpu().numpy()
         x = np.asarray(x)
         if dtype is not None:
@@ -73,7 +55,6 @@ class Alignment:
         device: torch.device | str | None = None,
     ) -> torch.Tensor:
         """Return `x` as a torch tensor, cloning an existing tensor."""
-        Alignment._require_torch()
         if torch.is_tensor(x):
             tensor = x.detach().clone()
             if device is not None:
@@ -273,8 +254,6 @@ class Alignment:
         popt, pcov : ndarray
             Best-fit parameters and covariance, like ``curve_fit``.
         """
-        Alignment._require_scipy_optimize()
-
         xdata = np.asarray(xdata)
         ydata = Alignment.to_numpy_1d(ydata, dtype=float)
 
@@ -470,7 +449,6 @@ class Alignment:
         mode: str = "reflect",
     ) -> torch.Tensor:
         """Pad `x` along `dim` with the given padding mode."""
-        Alignment._require_torch()
         if pad_left == 0 and pad_right == 0:
             return x
 
@@ -513,7 +491,6 @@ class Alignment:
         mode: str = "reflect",
     ) -> torch.Tensor:
         """Apply a moving median filter to `x` along `dims`."""
-        Alignment._require_torch()
         if dims is None:
             dims = list(range(x.ndim))
 
@@ -545,7 +522,6 @@ class Alignment:
         fourier: tuple[int, int] = (False, False),
     ) -> torch.Tensor:
         """Convolve `volume` with `kernel` over the `axis` dimensions by FFT."""
-        Alignment._require_torch()
         dim3 = dim1 + dim2
         dim3 = "".join(sorted(set(dim3), key=dim3.index))
 
@@ -580,7 +556,6 @@ class Alignment:
         - ``C_R`` is the reference-model amplitude.
         - ``period`` is the excitation period in the same time units as ``t``.
         """
-        Alignment._require_torch()
         ref_hist = Alignment.to_torch_1d(ref_data, dtype=torch.float64)
         t_ns = Alignment.to_numpy_1d(t, dtype=float)
         C_ref = float(C_R)
@@ -1822,8 +1797,6 @@ class Alignment:
         if not np.isfinite(irf_sum) or irf_sum <= 0:
             return Alignment._skip_fit_with_warning("irf")
 
-        Alignment._require_scipy_optimize()
-
         nbin = len(t_ns)
         period_ns = float(period)
         t_base_ns = t_ns - period_ns - (period_ns / 2.0)
@@ -2346,9 +2319,7 @@ class Alignment:
             raise ValueError("backend must be one of 'auto', 'cpu', or 'gpu'")
 
         backend = aliases[backend]
-        gpu_available = (
-            torch is not None and hasattr(torch, "cuda") and torch.cuda.is_available()
-        )
+        gpu_available = torch.cuda.is_available()
 
         if backend == "auto":
             if gpu_available:
@@ -2362,8 +2333,6 @@ class Alignment:
             return "cpu"
 
         if backend == "gpu" and not gpu_available:
-            if torch is None:
-                raise ImportError("backend='gpu' requires torch with CUDA support")
             raise RuntimeError(
                 "backend='gpu' requested, but torch.cuda.is_available() is False"
             )
@@ -2424,7 +2393,6 @@ class Alignment:
         shifts: np.ndarray,
         chunk_size: int | None = None,
     ) -> np.ndarray:
-        Alignment._require_torch()
         device = torch.device("cuda")
         dtype = torch.float64
         flat_width = n_bins * len(shifts)
