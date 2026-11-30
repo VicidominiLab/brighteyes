@@ -9,8 +9,8 @@ import numpy as np
 import torch
 from numpy.typing import NDArray
 from skimage.draw import polygon
-from torchvision.transforms.functional import rotate
 
+from ....common._arrays import rotate_nearest
 from ...convolution import partial_convolution
 
 Array = NDArray[np.int64]
@@ -176,7 +176,7 @@ def transform_detector(
     if gridPar.rotation != 0:
         theta = np.rad2deg(gridPar.rotation)
         spad_rot = torch.movedim(spad_rot, -1, 0)
-        spad_rot = cast("Any", rotate)(spad_rot, theta)
+        spad_rot = rotate_nearest(spad_rot, theta)
         spad_rot = torch.movedim(spad_rot, 0, -1)
 
     spad_rot[spad_rot < 1e-2] = 0

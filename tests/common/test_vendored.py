@@ -1,7 +1,9 @@
 from pathlib import Path
 
 import numpy as np
+import torch
 
+from brighteyes.common._arrays import rotate_nearest
 from brighteyes.common._fitting import r2_score
 
 VENDORED = Path(__file__).resolve().parents[1] / "data" / "vendored"
@@ -14,3 +16,12 @@ def test_r2_score_matches_scikit_learn() -> None:
             assert (
                 r2_score(data[f"true_{i}"], data[f"pred_{i}"]) == data[f"expected_{i}"]
             )
+
+
+def test_rotate_nearest_matches_torchvision() -> None:
+    """Reproduce torchvision's nearest-neighbour rotation at each captured angle."""
+    with np.load(VENDORED / "rotate.npz") as data:
+        image = torch.from_numpy(data["image"])
+        for i, angle in enumerate(data["angles"]):
+            expected = torch.from_numpy(data[f"expected_{i}"])
+            assert torch.equal(rotate_nearest(image, float(angle)), expected)
