@@ -1,4 +1,12 @@
-"""Capture the results of the library functions that BrightEyes replaces."""
+"""Capture the results of the library functions that BrightEyes replaces.
+
+The libraries come from the `reference` dependency group. Run the script from
+the repository root with that group, naming the directory to write to:
+
+    uv run --group reference python scripts/capture_vendored_references.py tests/data/vendored
+
+A capture already in the directory is kept, so only missing files are written.
+"""
 
 import argparse
 from collections.abc import Callable
