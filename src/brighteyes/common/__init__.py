@@ -20,11 +20,13 @@ from ._arrays import (
     upsample,
 )
 from ._convolution import partial_convolution, partial_convolution_rfft
+from ._deconvolution import DEFAULT_IRF_ITERATIONS, richardson_lucy
 from ._device import select_device
 from ._registration import phase_cross_correlation
 from ._signal import hann_window_2d, radial_profile, radial_sigmoid, smooth
 
 __all__ = [
+    "DEFAULT_IRF_ITERATIONS",
     "as_numpy",
     "as_tensor",
     "bin_pixels",
@@ -44,6 +46,7 @@ __all__ = [
     "radial_profile",
     "radial_sigmoid",
     "reorder_axes",
+    "richardson_lucy",
     "select_device",
     "shift_fourier",
     "shift_linear",
