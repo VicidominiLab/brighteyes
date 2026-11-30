@@ -7,8 +7,9 @@ from typing import Any, Final
 
 import numpy as np
 import torch
-from _compare import assert_same
-from _relocations import paths, removed
+
+from ._compare import assert_same
+from ._relocations import paths, removed
 
 SKIP_FILE_IO: Final[str] = "reads or writes files"
 SKIP_PLOT_ONLY: Final[str] = "only draws a figure"

@@ -2,9 +2,10 @@
 
 import numpy as np
 import torch
-from _inputs import decay_histogram, flim_reference_stack, flim_stack
-from _registry import SKIP_FILE_IO, SKIP_PLOT_ONLY, Case
 from matplotlib import pyplot as plt
+
+from .._inputs import decay_histogram, flim_reference_stack, flim_stack
+from .._registry import SKIP_FILE_IO, SKIP_PLOT_ONLY, Case
 
 PHASOR = "brighteyes_flism.tools_phasor"
 GRAPH = "brighteyes_flism.graph_tools"

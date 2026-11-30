@@ -4,9 +4,10 @@ import sys
 from importlib import import_module
 
 import pytest
-from _registry import Case, new_path, resolve
-from _relocations import removed
-from cases import ALL_CASES, ALL_SKIPPED
+
+from ._registry import Case, new_path, resolve
+from ._relocations import removed
+from .cases import ALL_CASES, ALL_SKIPPED
 
 OLD_PACKAGES = (
     "brighteyes_ism",
@@ -84,7 +85,8 @@ def test_every_public_name_is_covered():
 def test_removed_name_cannot_remain_in_cases(monkeypatch):
     """Reject a removed name that still registers an equivalence case."""
     monkeypatch.setattr(
-        "test_inventory.removed", {"sample.old:removed": "removed from imaging"}
+        "tests.equivalence.test_inventory.removed",
+        {"sample.old:removed": "removed from imaging"},
     )
     case = Case("sample.old:removed", lambda target: target())
     with pytest.raises(AssertionError, match="removed names still registered"):

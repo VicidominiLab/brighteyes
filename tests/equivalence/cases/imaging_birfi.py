@@ -3,9 +3,10 @@
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
-from _inputs import decay_histogram, positive_tensor, unit_tensor
-from _registry import SKIP_PLOT_ONLY, Case
 from torch.fft import fftn
+
+from .._inputs import decay_histogram, positive_tensor, unit_tensor
+from .._registry import SKIP_PLOT_ONLY, Case
 
 BIRFI = "birfi.birfi"
 BIRFI_UTILS = "birfi.utils"

@@ -1,7 +1,6 @@
 from types import ModuleType
 
-from _registry import Case
-
+from .._registry import Case
 from . import (
     imaging_analysis,
     imaging_birfi,

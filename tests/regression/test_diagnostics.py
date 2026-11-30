@@ -4,7 +4,8 @@ import json
 
 import numpy as np
 import pytest
-from _diagnostics import assert_reference, record_environment
+
+from ._diagnostics import assert_reference, record_environment
 
 
 def test_report_preserves_unsigned_difference_and_arrays(tmp_path) -> None:
@@ -63,7 +64,7 @@ def test_environment_omits_local_paths_and_unrelated_variables(tmp_path, monkeyp
     """Exclude private paths and unrelated environment values from artifacts."""
     monkeypatch.setenv("SECRET_TOKEN", "must-not-be-exported")
     monkeypatch.setattr(
-        "_diagnostics.threadpool_info",
+        "tests.regression._diagnostics.threadpool_info",
         lambda: [{"filepath": "private-home-directory", "num_threads": 1}],
     )
     record_environment(tmp_path)

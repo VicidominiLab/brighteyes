@@ -3,8 +3,9 @@
 import h5py
 import numpy as np
 import pytest
-from _compare import assert_same
-from _h5_dump import h5_contents
+
+from ._compare import assert_same
+from ._h5_dump import h5_contents
 
 
 @pytest.mark.parametrize("change", ("image", "software_name", "software_version"))
