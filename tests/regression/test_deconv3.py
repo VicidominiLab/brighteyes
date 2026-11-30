@@ -17,6 +17,16 @@ from ._diagnostics import record_focus_inputs
 from ._examples import numerical_arrays
 
 
+def _s2ism() -> SimpleNamespace:
+    """Return the s2ISM functions the notebook calls, taking its `process` keyword."""
+    s2 = import_module("brighteyes.imaging.extraction.deconv.s2ism")
+
+    def reconstruct(*args: Any, process: str, **kwargs: Any) -> Any:
+        return s2.max_likelihood_reconstruction(*args, device=process, **kwargs)
+
+    return SimpleNamespace(max_likelihood_reconstruction=reconstruct)
+
+
 def test_deconv3_matches_saved_notebook_results(
     cpu_environment: None,
     reference_arrays: Callable[..., None],
@@ -41,7 +51,7 @@ def test_deconv3_matches_saved_notebook_results(
         "pxsizex": manifest["raw_input"]["pixel_size_um"] * 1e3,
         "apr": import_module("brighteyes.imaging.extraction.apr"),
         "fISM": import_module("brighteyes.imaging.extraction.focus_ism"),
-        "s2": import_module("brighteyes.imaging.extraction.deconv.s2ism"),
+        "s2": _s2ism(),
         "psf_sim": import_module("brighteyes.imaging.psf.sim"),
         "est": import_module("brighteyes.imaging.psf.finder.psf_estimator"),
         "psf_ism": psf,

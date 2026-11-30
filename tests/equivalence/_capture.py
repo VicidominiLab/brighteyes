@@ -4,6 +4,8 @@ import warnings
 from collections.abc import Callable
 from typing import Any
 
+CPU_FALLBACK = "sum_channel_applying_shifts backend='auto' requested GPU"
+
 ERRORS = (
     ArithmeticError,
     ImportError,
@@ -28,7 +30,9 @@ def warned(call: Callable[..., Any]) -> tuple[Any, list[tuple[str, str]]]:
     """Return the result of `call` with the category and text of each warning it issued.
 
     The text has the old module name of the MCS reader replaced by its new
-    one, because the move rewrote it inside a warning message.
+    one, because the move rewrote it inside a warning message. The warning
+    the old channel sum gave when it fell back to the CPU is left out,
+    because the device choice now falls back without one.
     """
     with warnings.catch_warnings(record=True) as record:
         warnings.simplefilter("always")
@@ -39,6 +43,7 @@ def warned(call: Callable[..., Any]) -> tuple[Any, list[tuple[str, str]]]:
             str(item.message).replace("brighteyes_mcs_reader", "brighteyes.mcs.reader"),
         )
         for item in record
+        if not str(item.message).startswith(CPU_FALLBACK)
     ]
 
 

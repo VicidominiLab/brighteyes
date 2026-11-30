@@ -9,6 +9,7 @@ import torch
 from scipy.signal import savgol_filter
 from torch.fft import fftn
 
+from ...common import select_device
 from .utils import (
     estimate_lifetime,
     generate_truncated_exponential,
@@ -31,14 +32,17 @@ class Birfi:
         self,
         data: torch.Tensor,
         dt: float = 1.0,
-        device: torch.device | str | None = None,
+        device: str | torch.device = "auto",
     ) -> None:
-        """Initialize the estimator with time-series data."""
-        self.device: torch.device | str
-        if device is None:
-            self.device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
-        else:
-            self.device = device
+        """Initialize the estimator with time-series data.
+
+        Parameters
+        ----------
+        device
+            Where the estimator computes, as
+            [`select_device`][brighteyes.common.select_device] reads it.
+        """
+        self.device = select_device(device)
 
         self.data: torch.Tensor
         data = torch.as_tensor(data, dtype=torch.float32)

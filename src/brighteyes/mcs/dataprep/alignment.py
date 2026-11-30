@@ -21,6 +21,7 @@ from joblib import Parallel, delayed
 from scipy import optimize as scipy_optimize
 from torch.fft import fftn, ifftn, ifftshift
 
+from ...common import select_device
 from .tools_phasor import (
     estimate_lifetime_from_birfi,
     estimate_lifetime_from_circmean,
@@ -2305,41 +2306,6 @@ class Alignment:
         return Alignment.to_numpy_1d(hist)
 
     @staticmethod
-    def _resolve_shift_sum_backend(backend: str) -> str:
-        backend = str(backend).strip().lower()
-        aliases = {
-            "auto": "auto",
-            "cpu": "cpu",
-            "numpy": "cpu",
-            "np": "cpu",
-            "gpu": "gpu",
-            "cuda": "gpu",
-        }
-        if backend not in aliases:
-            raise ValueError("backend must be one of 'auto', 'cpu', or 'gpu'")
-
-        backend = aliases[backend]
-        gpu_available = torch.cuda.is_available()
-
-        if backend == "auto":
-            if gpu_available:
-                return "gpu"
-            warnings.warn(
-                "sum_channel_applying_shifts backend='auto' requested GPU, "
-                "but CUDA is not available; falling back to CPU.",
-                RuntimeWarning,
-                stacklevel=3,
-            )
-            return "cpu"
-
-        if backend == "gpu" and not gpu_available:
-            raise RuntimeError(
-                "backend='gpu' requested, but torch.cuda.is_available() is False"
-            )
-
-        return backend
-
-    @staticmethod
     def _shift_sum_indices_and_weights(
         n_bins: int, shifts: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -2391,9 +2357,9 @@ class Alignment:
         flat: np.ndarray,
         n_bins: int,
         shifts: np.ndarray,
+        device: torch.device,
         chunk_size: int | None = None,
     ) -> np.ndarray:
-        device = torch.device("cuda")
         dtype = torch.float64
         flat_width = n_bins * len(shifts)
         batch_size = flat.shape[0]
@@ -2425,7 +2391,7 @@ class Alignment:
         shifts_array: ArrayLike,
         axis: SupportsIndex | Sequence[SupportsIndex] | None = (0, 1, 2, 3),
         reverse_shifts: bool = True,
-        backend: str = "auto",
+        device: str | torch.device = "auto",
         chunk_size: int | None = None,
         show_progress: bool = True,
     ) -> np.ndarray | np.floating[Any]:
@@ -2457,15 +2423,14 @@ class Alignment:
             input shape without the last channel axis: (rep, z, y, x, bin).
             Use ``axis=()`` or ``axis=None`` to keep all non-channel axes.
 
-        backend : {"auto", "cpu", "gpu"}, default "auto"
-            Execution backend. ``"auto"`` uses CUDA when PyTorch reports an
-            available GPU and warns before falling back to CPU otherwise.
-            ``"cpu"`` uses a NumPy/BLAS matrix multiplication. ``"gpu"``
-            requires a CUDA-capable PyTorch installation.
+        device : str or torch.device, default "auto"
+            Where the sum runs, as `select_device` reads it. On the CPU the
+            sum is a NumPy/BLAS matrix multiplication, and on a CUDA device a
+            torch one.
 
         chunk_size : int, optional
-            Number of flattened histograms processed per GPU chunk. Ignored by
-            the CPU backend.
+            Number of flattened histograms processed per GPU chunk. Ignored on
+            the CPU.
 
         show_progress : bool, default True
             Ignored; no progress bar is shown.
@@ -2520,12 +2485,13 @@ class Alignment:
             )
 
         flat = data.reshape(-1, n_bins, n_hist)  # (B, bin, ch)
-        resolved_backend = Alignment._resolve_shift_sum_backend(backend)
-        if resolved_backend == "gpu":
+        target = select_device(device)
+        if target.type == "cuda":
             out = Alignment._sum_channel_applying_shifts_gpu(
                 flat,
                 n_bins,
                 shifts,
+                target,
                 chunk_size=chunk_size,
             )
         else:

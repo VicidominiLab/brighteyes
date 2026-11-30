@@ -4,9 +4,8 @@ brighteyes replaces six separate packages: BrightEyes-ISM (`brighteyes_ism`),
 s2ISM (`s2ism`), birfi (`birfi`), BrightEyes-FLISM (`brighteyes_flism`),
 BrightEyes-MCS-Reader (`brighteyes_mcs_reader`) and BrightEyes-MCS-DataPrep
 (`brighteyes_mcs_dataprep`). Code written for them keeps working after you
-change its imports, because the functions and classes kept their names,
-arguments and defaults. The exceptions are the few functions listed under
-[Removed functions](#removed-functions).
+change its imports, because most functions and classes kept their names,
+arguments and defaults. The sections below list the ones that did not.
 
 A plain install gives the imaging and the MCS support together. The `imaging`
 and `mcs` extras that earlier versions of brighteyes needed are gone, so drop
@@ -69,6 +68,44 @@ from brighteyes.imaging.extraction.deconv import s2ism as s2
 
 The calls that follow, such as `apr.APR(...)`, `frc.FRC(...)` and
 `s2.max_likelihood_reconstruction(...)`, stay the same.
+
+## Choose the device
+
+Every function that runs on torch now takes a `device` argument, and
+`brighteyes.common.select_device` reads it the same way everywhere. `"auto"`,
+the default, runs on the first CUDA device when torch finds one and on the CPU
+otherwise, without a warning. `"cpu"` runs on the CPU, and `"gpu"` or `"cuda"`
+runs on the first CUDA device, so it raises `RuntimeError` on a machine without
+CUDA. Any other string raises `ValueError`, and a `torch.device` is used as
+given.
+
+The arguments it replaces had several names, and each read its value its own way:
+
+| Function | Before | After |
+| --- | --- | --- |
+| `max_likelihood_reconstruction`, `batch_reconstruction` | `process="gpu"`, which fell back to the CPU without CUDA, and any other string ran on the CPU | `device="auto"` |
+| `SPAD_PSF_3D`, `SPAD_PSF_2D` | `process="gpu"`, read the same way | `device="auto"` |
+| `Birfi` | `device=None` | `device="auto"` |
+| `Alignment.sum_channel_applying_shifts` | `backend="auto"`, which warned when it fell back to the CPU, with `"numpy"` and `"np"` as names of the CPU | `device="auto"` |
+
+A call that passed `process="gpu"` to keep the reconstruction on the GPU when
+one is present passes `device="auto"`, because `device="gpu"` now stops on a
+machine without CUDA. A call that passed `backend="numpy"` or `backend="np"`
+passes `device="cpu"`, and so does an `H5OutputBuilder` given
+`shifted_sum_backend="numpy"`, which now raises `ValueError` there:
+
+```python
+# Before
+s2.max_likelihood_reconstruction(dset, psf, process="cpu")
+Alignment.sum_channel_applying_shifts(data, shifts, backend="numpy")
+
+# After
+s2.max_likelihood_reconstruction(dset, psf, device="cpu")
+Alignment.sum_channel_applying_shifts(data, shifts, device="cpu")
+```
+
+s2ISM still moves a reconstruction to the CPU when the GPU runs out of
+memory, as before.
 
 ## Removed functions
 

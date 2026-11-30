@@ -1,6 +1,7 @@
 """Record moved definitions and intentional removals."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from functools import wraps
 from typing import Any
 
 _module_moves = {
@@ -177,4 +178,36 @@ removed: dict[str, str] = {
 
 members: dict[str, str] = {}
 retired: dict[str, str] = {}
-adapters: dict[str, Callable[[Any], Any]] = {}
+
+
+def _keyword(
+    old: str, new: str, values: Mapping[Any, Any] | None = None
+) -> Callable[[Any], Any]:
+    """Return an adapter that passes the keyword `old` to the moved function as `new`.
+
+    A value found in `values` is replaced by the value it maps to. The adapter
+    keeps the module and name of the function it wraps, which some cases read.
+    """
+
+    def adapt(function: Callable[..., Any]) -> Callable[..., Any]:
+        @wraps(function)
+        def call(*args: Any, **kwargs: Any) -> Any:
+            if old in kwargs:
+                value = kwargs.pop(old)
+                kwargs[new] = (values or {}).get(value, value)
+            return function(*args, **kwargs)
+
+        return call
+
+    return adapt
+
+
+adapters: dict[str, Callable[[Any], Any]] = {
+    "brighteyes_ism.simulation.PSF_sim:SPAD_PSF_2D": _keyword("process", "device"),
+    "brighteyes_ism.simulation.PSF_sim:SPAD_PSF_3D": _keyword("process", "device"),
+    "s2ism.s2ism:batch_reconstruction": _keyword("process", "device"),
+    "s2ism.s2ism:max_likelihood_reconstruction": _keyword("process", "device"),
+    "brighteyes_mcs_dataprep.alignment:Alignment.sum_channel_applying_shifts": (
+        _keyword("backend", "device", {"numpy": "cpu", "np": "cpu"})
+    ),
+}
