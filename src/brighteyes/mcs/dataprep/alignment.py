@@ -25,8 +25,7 @@ from ...common import (
     as_numpy,
     as_tensor,
     centroid,
-    median_filter,
-    partial_convolution,
+    richardson_lucy,
     select_device,
     shift_linear,
 )
@@ -440,8 +439,6 @@ class Alignment:
         tau_reference_ns = float(tau_R)
         period_ns = float(period)
 
-        irf_est = torch.ones_like(ref_hist)
-
         kernel = as_tensor(
             Alignment.model_data(
                 t=t_ns, C=C_ref, tau=tau_reference_ns, period=period_ns
@@ -454,29 +451,7 @@ class Alignment:
         kernel_t = fftn(kernel_t, dim=0)
 
         y = torch.clamp(ref_hist, min=0)
-
-        for _ in range(iterations):
-            conv = partial_convolution(
-                irf_est, kernel, dim1="t", dim2="t", axis="t", fourier=(False, True)
-            )
-            conv = torch.clamp(conv, min=eps)
-            relative_blur = y / conv
-            correction = partial_convolution(
-                relative_blur,
-                kernel_t,
-                dim1="t",
-                dim2="t",
-                axis="t",
-                fourier=(False, True),
-            )
-            irf_est = irf_est * correction
-            irf_est = torch.clamp(irf_est, min=0)
-            if regularization > 1:
-                irf_est = median_filter(
-                    irf_est, window_size=regularization, dims=[0], mode="replicate"
-                )
-
-        return irf_est
+        return richardson_lucy(y, kernel, kernel_t, iterations, eps, regularization)
 
     @staticmethod
     def _model_data_binned_fast(

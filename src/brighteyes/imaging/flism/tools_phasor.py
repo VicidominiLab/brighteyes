@@ -26,9 +26,8 @@ from brighteyes.mcs.dataprep import tools_phasor as dataprep_phasor
 
 from ...common import (
     flatten_finite,
-    median_filter,
-    partial_convolution,
     phase_cross_correlation,
+    richardson_lucy,
 )
 
 if TYPE_CHECKING:
@@ -144,32 +143,10 @@ def richardson_lucy_deconvolution(
     )
     kernel_t = kernel.flip(0)
 
-    irf_est = torch.ones_like(ref_data)
     kernel_fft = fftn(kernel, dim=0)
     kernel_t_fft = fftn(kernel_t, dim=0)
     y = torch.clamp(ref_data, min=0)
-
-    for _ in range(iterations):
-        conv = partial_convolution(
-            irf_est, kernel_fft, dim1="t", dim2="t", axis="t", fourier=(False, True)
-        )
-        conv = torch.clamp(conv, min=eps)
-        relative_blur = y / conv
-        correction = partial_convolution(
-            relative_blur,
-            kernel_t_fft,
-            dim1="t",
-            dim2="t",
-            axis="t",
-            fourier=(False, True),
-        )
-        irf_est = torch.clamp(irf_est * correction, min=0)
-        if regularization > 1:
-            irf_est = median_filter(
-                irf_est, window_size=regularization, dims=[0], mode="replicate"
-            )
-
-    return irf_est
+    return richardson_lucy(y, kernel_fft, kernel_t_fft, iterations, eps, regularization)
 
 
 def estimate_irf(
