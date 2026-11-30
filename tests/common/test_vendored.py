@@ -53,6 +53,19 @@ def test_gaussian_blur_matches_scikit_image() -> None:
             assert blurred.dtype == data[f"expected_{name}"].dtype
 
 
+def test_gaussian_blur_converts_float16_and_bool() -> None:
+    """Blur a float16 image as float32 and a boolean image as float64."""
+    rng = np.random.default_rng(0)
+    half = rng.normal(size=(16, 16, 4)).astype(np.float16)
+    mask = rng.random((16, 16, 4)) > 0.5
+    for image, dtype in ((half, np.float32), (mask, np.float64)):
+        blurred = gaussian_blur(image, 1.5, channel_axis=-1)
+        assert blurred.dtype == dtype
+        assert np.array_equal(
+            blurred, gaussian_blur(image.astype(dtype), 1.5, channel_axis=-1)
+        )
+
+
 def test_lowess_matches_statsmodels() -> None:
     """Reproduce statsmodels' LOWESS on even, random and repeated positions."""
     with np.load(VENDORED / "lowess.npz") as data:

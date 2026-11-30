@@ -18,8 +18,9 @@ def gaussian_blur(
 
     An integer image is first converted to float64, scaled by the largest
     value of its dtype, so unsigned values fall in [0, 1] and signed values in
-    [-1, 1]. The kernel reaches 4 standard deviations, and the image edges
-    extend by repeating the nearest value.
+    [-1, 1]. A boolean image becomes float64 and a float16 image float32. The
+    kernel reaches 4 standard deviations, and the image edges extend by
+    repeating the nearest value.
     """
     match image.dtype.kind:
         case "u":
@@ -31,6 +32,10 @@ def gaussian_blur(
                 image, 1.0 / np.iinfo(image.dtype).max, dtype=np.float64
             )
             np.maximum(image, -1.0, out=image)
+        case "b":
+            image = image.astype(np.float64)
+        case "f" if image.dtype == np.float16:
+            image = image.astype(np.float32)
     sigmas = [sigma] * image.ndim
     if channel_axis is not None:
         sigmas[channel_axis] = 0
