@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 
 
-def test_distributions_include_imaging_without_deferred_modules(tmp_path) -> None:
+def test_distributions_include_imaging_without_deferred_modules(tmp_path: Path) -> None:
     """Ship imaging inputs and MCS support without spectroscopy or TTM code."""
     root = Path(__file__).resolve().parents[2]
     subprocess.run(

@@ -44,7 +44,7 @@ def fetch(name: str) -> Path:
         raise ValueError(f"unknown dataset: {name}")
     entry = catalog[name]
     if "path" in entry:
-        path = data_dir / entry["path"]
+        path: Path = data_dir / entry["path"]
         verify(path, entry["size"], "sha256:" + entry["sha256"])
         return path
 

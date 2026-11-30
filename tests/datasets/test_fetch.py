@@ -4,6 +4,7 @@ import hashlib
 import json
 from importlib.resources import files
 from pathlib import Path
+from typing import Any
 
 import pooch
 import pytest
@@ -14,34 +15,39 @@ URL = "https://example.invalid/measurement.bin"
 CHECKSUM = "md5:" + "0" * 32
 
 
+Storage = tuple[Path, dict[str, dict[str, Any]]]
+
+
 @pytest.fixture
-def storage(tmp_path, monkeypatch):
+def storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Storage:
     """Keep packaged inputs and the catalog inside this test's directory."""
     data_dir = tmp_path / "data"
     data_dir.mkdir()
-    catalog = {}
+    catalog: dict[str, dict[str, Any]] = {}
     monkeypatch.setattr("brighteyes.datasets._fetch.data_dir", data_dir)
     monkeypatch.setattr("brighteyes.datasets._fetch.catalog", catalog)
     return data_dir, catalog
 
 
 @pytest.fixture
-def member_sizes():
+def member_sizes() -> dict[str, int]:
     """Map each archive member to the size the fake extraction writes."""
     return {}
 
 
 @pytest.fixture
-def retrieve(tmp_path, monkeypatch, member_sizes):
+def retrieve(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, member_sizes: dict[str, int]
+) -> list[dict[str, Any]]:
     """Record pooch.retrieve calls and write extracted members without downloading."""
-    calls = []
+    calls: list[dict[str, Any]] = []
 
-    def fake(**kwargs):
+    def fake(**kwargs: Any) -> str | list[str]:
         calls.append(kwargs)
         processor = kwargs.get("processor")
         if processor is None:
             return str(tmp_path / kwargs["fname"])
-        extracted = []
+        extracted: list[str] = []
         for member in processor.members:
             if member in member_sizes:
                 path = tmp_path / "archive.zip.unzip" / member
@@ -54,7 +60,9 @@ def retrieve(tmp_path, monkeypatch, member_sizes):
     return calls
 
 
-def test_fetch_bundled_without_network(storage, retrieve):
+def test_fetch_bundled_without_network(
+    storage: Storage, retrieve: list[dict[str, Any]]
+) -> None:
     """Return a verified packaged file without retrieving anything."""
     data_dir, catalog = storage
     content = b"real sample"
@@ -68,7 +76,9 @@ def test_fetch_bundled_without_network(storage, retrieve):
     assert retrieve == []
 
 
-def test_fetch_rejects_modified_packaged_data(storage, retrieve):
+def test_fetch_rejects_modified_packaged_data(
+    storage: Storage, retrieve: list[dict[str, Any]]
+) -> None:
     """Report corrupted packaged input instead of returning it."""
     data_dir, catalog = storage
     (data_dir / "sample.bin").write_bytes(b"different")
@@ -82,14 +92,18 @@ def test_fetch_rejects_modified_packaged_data(storage, retrieve):
     assert retrieve == []
 
 
-def test_fetch_rejects_unknown_name(storage, retrieve):
+def test_fetch_rejects_unknown_name(
+    storage: Storage, retrieve: list[dict[str, Any]]
+) -> None:
     """Reject unknown names without retrieving anything."""
     with pytest.raises(ValueError, match="unknown dataset"):
         datasets.fetch("missing")
     assert retrieve == []
 
 
-def test_fetch_remote_entry_uses_pooch(storage, retrieve, tmp_path):
+def test_fetch_remote_entry_uses_pooch(
+    storage: Storage, retrieve: list[dict[str, Any]], tmp_path: Path
+) -> None:
     """Retrieve a remote entry with its URL, hash and file name into the cache."""
     _, catalog = storage
     catalog["measurement"] = {
@@ -113,8 +127,11 @@ def test_fetch_remote_entry_uses_pooch(storage, retrieve, tmp_path):
 
 
 def test_fetch_member_extracts_only_that_member(
-    storage, retrieve, member_sizes, tmp_path
-):
+    storage: Storage,
+    retrieve: list[dict[str, Any]],
+    member_sizes: dict[str, int],
+    tmp_path: Path,
+) -> None:
     """Retrieve the shared archive and extract only the requested member."""
     _, catalog = storage
     catalog["archive"] = {"url": URL, "filename": "archive.zip", "checksum": CHECKSUM}
@@ -135,7 +152,7 @@ def test_fetch_member_extracts_only_that_member(
     assert isinstance(first, Path)
 
 
-def test_catalog_member_entries_name_remote_archives():
+def test_catalog_member_entries_name_remote_archives() -> None:
     """Point every shipped member entry at a remote archive and give its size."""
     catalog = json.loads(
         files("brighteyes.datasets").joinpath("_catalog.json").read_text("utf-8")
@@ -147,7 +164,12 @@ def test_catalog_member_entries_name_remote_archives():
         assert isinstance(entry["size"], int)
 
 
-def test_fetch_rejects_truncated_member(storage, retrieve, member_sizes, tmp_path):
+def test_fetch_rejects_truncated_member(
+    storage: Storage,
+    retrieve: list[dict[str, Any]],
+    member_sizes: dict[str, int],
+    tmp_path: Path,
+) -> None:
     """Extract a short member again, then remove it and raise if it stays short."""
     _, catalog = storage
     catalog["archive"] = {"url": URL, "filename": "archive.zip", "checksum": CHECKSUM}
@@ -159,7 +181,9 @@ def test_fetch_rejects_truncated_member(storage, retrieve, member_sizes, tmp_pat
     assert not (tmp_path / "archive.zip.unzip" / "first.h5").exists()
 
 
-def test_fetch_rejects_member_missing_from_archive(storage, retrieve):
+def test_fetch_rejects_member_missing_from_archive(
+    storage: Storage, retrieve: list[dict[str, Any]]
+) -> None:
     """Raise ValueError when the archive has no file with the member's name."""
     _, catalog = storage
     catalog["archive"] = {"url": URL, "filename": "archive.zip", "checksum": CHECKSUM}

@@ -111,7 +111,8 @@ class FlimData:
                     )
                     self.data_hist_irf = mmm
                 else:
-                    warnings.warn(
+                    # reachable for callers that pass a type the annotation excludes
+                    warnings.warn(  # type: ignore[unreachable]
                         f"Ignoring unsupported pre_filter value {pre_filter!r}",
                         RuntimeWarning,
                         stacklevel=2,
