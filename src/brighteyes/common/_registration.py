@@ -1,4 +1,6 @@
 # Origin: scikit-image/scikit-image, skimage/registration/_phase_cross_correlation.py at v0.26.0.
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright: 2009-2022 the scikit-image team. See LICENSE-scikit-image.
 """Subpixel registration of shifted images by cross-correlation."""
 
 from __future__ import annotations

@@ -1,4 +1,6 @@
 # Origin: scikit-image/scikit-image, skimage/draw/_draw.pyx and skimage/_shared/geometry.pxd at v0.26.0.
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright: 2009-2022 the scikit-image team. See brighteyes/common/LICENSE-scikit-image.
 """Pixels inside a polygon."""
 
 from __future__ import annotations
