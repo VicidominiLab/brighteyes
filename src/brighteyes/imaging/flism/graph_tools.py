@@ -12,7 +12,7 @@ from numpy.typing import NDArray
 
 from brighteyes.mcs.dataprep import graph as dataprep_graph
 
-from ...common import crop_border, normalize_histogram
+from ...common import crop_border, normalize_histogram, threshold_lifetime_map
 from . import tools_phasor as flim
 
 if TYPE_CHECKING:
@@ -37,8 +37,6 @@ __all__ = [
     "plot_equalized_lifetime_summary",
     "plot_lifetime_histogram",
     "plot_lifetime_summary",
-    "threshold_lifetime_map",
-    "weighted_lifetime_stats",
 ]
 
 Array = NDArray[Any]
@@ -48,44 +46,6 @@ FloatArray = NDArray[np.float64]
 def _require_graph_lib() -> None:
     if gra is None:
         raise ImportError("FLIM map plotting requires brighteyes.imaging.plotting")
-
-
-def threshold_lifetime_map(
-    lifetime: ArrayLike,
-    intensity: ArrayLike | None = None,
-    threshold: float = 0.05,
-    finite_only: bool = True,
-) -> tuple[FloatArray, FloatArray | None, NDArray[np.bool_]]:
-    """Return thresholded lifetime and intensity values with their mask."""
-    lifetime = np.asarray(lifetime, dtype=float)
-    if intensity is None:
-        mask = np.ones(lifetime.shape, dtype=bool)
-        intensity_values = None
-    else:
-        intensity = np.asarray(intensity, dtype=float)
-        if intensity.shape != lifetime.shape:
-            raise ValueError("intensity and lifetime must have the same shape")
-        max_counts = np.nanmax(intensity)
-        if not np.isfinite(max_counts) or max_counts <= 0:
-            mask = np.zeros(lifetime.shape, dtype=bool)
-        else:
-            mask = intensity > float(threshold) * max_counts
-        intensity_values = intensity[mask].ravel()
-
-    if finite_only:
-        mask &= np.isfinite(lifetime)
-        if intensity is not None:
-            mask &= np.isfinite(intensity)
-            intensity_values = intensity[mask].ravel()
-
-    return lifetime[mask].ravel(), intensity_values, mask
-
-
-def weighted_lifetime_stats(
-    lifetime: ArrayLike, weights: ArrayLike | None = None
-) -> tuple[float, float]:
-    """Return weighted mean and RMS for finite lifetime values."""
-    return dataprep_graph.weighted_lifetime_stats(lifetime, weights)
 
 
 def _column(table: Any, name: str) -> Array:

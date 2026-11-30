@@ -9,10 +9,14 @@ import torch
 from scipy.signal import savgol_filter
 from torch.fft import fftn
 
-from ...common import partial_convolution, richardson_lucy, select_device
+from ...common import (
+    estimate_lifetime_from_centroid,
+    partial_convolution,
+    richardson_lucy,
+    select_device,
+    truncated_exponential,
+)
 from .utils import (
-    estimate_lifetime,
-    generate_truncated_exponential,
     plot_dataset,
 )
 
@@ -128,7 +132,9 @@ class Birfi:
         )
 
         cc = self.num_channels // 2  # central channel index
-        tau = estimate_lifetime(self.time, self.data[..., cc], self.t0[cc], self.t1[cc])
+        tau = estimate_lifetime_from_centroid(
+            self.time, self.data[..., cc], self.t0[cc], self.t1[cc]
+        )
         k = (1.0 / tau).clone().detach().to(device).requires_grad_(True)
 
         opt = torch.optim.Adam([A, Cparam, k], lr=lr)
@@ -162,9 +168,7 @@ class Birfi:
                 "k": self.params["k"],
                 "t0": int(t0[c]) * self.dt,
             }
-            exp_curves[:, c] = generate_truncated_exponential(self.time, params).to(
-                self.device
-            )
+            exp_curves[:, c] = truncated_exponential(self.time, params).to(self.device)
 
         self.data_fit = exp_curves
 
@@ -180,7 +184,7 @@ class Birfi:
             "t0": 0,
         }
 
-        exp_curve = generate_truncated_exponential(self.time, params).to(self.device)
+        exp_curve = truncated_exponential(self.time, params).to(self.device)
         exp_curve = torch.clamp(exp_curve, min=0)  # enforce positivity
         exp_curve /= exp_curve.sum()  # normalize kernel
         self.kernel = exp_curve

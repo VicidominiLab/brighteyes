@@ -73,10 +73,11 @@ The calls that follow, such as `apr.APR(...)`, `frc.FRC(...)` and
 
 The original packages each carried their own copy of a few helpers, such as
 padding a tensor or convolving along named axes. brighteyes keeps one copy of
-each in `brighteyes.common`, and every name below now comes from there, for
-example `from brighteyes.common import partial_convolution`. A function
-listed under a new name takes the same arguments as before unless the table
-says otherwise.
+each in `brighteyes.common`, together with the lifetime and phasor functions
+that calibration, FLISM and BIRFI all use. Every name in the tables below now
+comes from there, for example
+`from brighteyes.common import partial_convolution`. A function listed under a
+new name takes the same arguments as before unless a table says otherwise.
 
 | Original | New |
 | --- | --- |
@@ -105,9 +106,49 @@ says otherwise.
 | `Tools_lib.sigmoid` | `radial_sigmoid` |
 | `brighteyes_flism.tools_phasor.fourier_shift` | `shift_fourier` |
 
+The decay models, lifetime estimators, phasor functions and Gaussian fits
+moved to `brighteyes.common` as well:
+
+| Original | New |
+| --- | --- |
+| `birfi.utils.generate_truncated_exponential` | `truncated_exponential` |
+| `birfi.utils.estimate_lifetime` | `estimate_lifetime_from_centroid` |
+| `brighteyes_flism.tools_phasor.estimate_lifetime_from_birfi`, `brighteyes_mcs_dataprep.tools_phasor.estimate_lifetime_from_birfi` | `estimate_lifetime_from_decay_window` |
+| `brighteyes_flism.tools_phasor.estimate_lifetime_from_log`, `brighteyes_mcs_dataprep.tools_phasor.estimate_lifetime_from_log` | `estimate_lifetime_from_log_fit` |
+| `brighteyes_flism.tools_phasor.estimate_lifetime_from_circmean`, `brighteyes_mcs_dataprep.tools_phasor.estimate_lifetime_from_circmean` | `estimate_lifetime_from_circular_mean` |
+| `brighteyes_flism.tools_phasor.periodic_single_exponential_model` | `centered_periodic_exponential` |
+| `Alignment.model_data` | `periodic_exponential_decay` |
+| `Alignment.rectangular_IRF` | `rectangular_irf` |
+| `Alignment.curve_fit_circular` | `curve_fit_circular` |
+| `Alignment.fit_maps_to_stack` | `lifetime_maps_to_stack` |
+| `Alignment.phasor_delay_from_hist` | `phasor_delay` |
+| `brighteyes_flism.graph_tools.threshold_lifetime_map` | `threshold_lifetime_map` |
+| `brighteyes_flism.graph_tools.weighted_lifetime_stats`, `brighteyes_mcs_dataprep.graph.weighted_lifetime_stats` | `weighted_lifetime_statistics` |
+| `brighteyes_flism.tools_phasor.phasor` | `phasor` |
+| `brighteyes_flism.tools_phasor.correct_phasor` | `correct_phasor` |
+| `brighteyes_flism.tools_phasor.correction_phasor` | `phasor_correction` |
+| `brighteyes_flism.tools_phasor.calculate_phasor_on_img` | `phasor_map` |
+| `brighteyes_flism.tools_phasor.calculate_tau_phi` | `tau_phi` |
+| `brighteyes_flism.tools_phasor.calculate_tau_m` | `tau_m` |
+| `brighteyes_flism.tools_phasor.calculate_m_phi_tau_phi_tau_m` | `phasor_lifetimes` |
+| `brighteyes_flism.tools_phasor.g0s0_to_m_phi` | `phasor_to_polar` |
+| `brighteyes_flism.tools_phasor.m_phi_to_g0s0` | `polar_to_phasor` |
+| `brighteyes_flism.tools_phasor.m_phi_to_complex` | `polar_to_complex` |
+| `brighteyes_flism.tools_phasor.threshold_intensity` | `threshold_intensity` |
+| `brighteyes_flism.tools_phasor.threshold_phasor` | `threshold_phasor` |
+| `brighteyes_flism.tools_phasor.median_phasors` | `median_filter_phasors` |
+| `s2ism.misalignment.gaussian_2d` | `gaussian_2d` |
+| `s2ism.misalignment.gaussian_fit` | `fit_gaussian_2d` |
+| `FocusISM_lib.gaussian` | `normalized_gaussian_2d` |
+| `Tools_lib.GaussMultVar` | `multivariate_gaussian` |
+
+`s2ism.misalignment.residuals` is no longer public; `fit_gaussian_2d` still
+uses it.
+
 The packages `brighteyes_flism` and `brighteyes_mcs_dataprep` also exported
-some of these names at their top level, such as `centroid`, `linear_shift` and
-`normalize_histogram`. Those names come from `brighteyes.common` as well.
+some of these names at their top level, such as `centroid`, `linear_shift`,
+`calculate_tau_phi` and `normalize_histogram`. Those names come from
+`brighteyes.common` as well.
 
 Two of the merged helpers give different numbers from the copy they replace.
 `shift_linear` keeps the body of `Alignment.linear_shift`, which treats the
