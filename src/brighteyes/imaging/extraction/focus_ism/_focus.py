@@ -14,7 +14,7 @@ from matplotlib.backend_bases import MouseButton
 from matplotlib.patches import Rectangle
 from matplotlib.widgets import RectangleSelector
 
-from ....common import normalized_gaussian_2d
+from ....common import gaussian_2d, normalized_gaussian_2d
 from .. import apr as APR
 from ._r2 import r2_score
 
@@ -91,7 +91,7 @@ def fingerprint_model(xdata: Array, A: float, sigma: float, BKG: float = 0) -> A
     """Evaluate the Gaussian fingerprint model."""
     x = xdata[0, :]
     y = xdata[1, :]
-    return cast("Array", A * np.exp(-((x) ** 2 + (y) ** 2) / (2 * sigma**2)) + BKG)
+    return gaussian_2d((A, 0, 0, sigma, BKG), x, y)
 
 
 def gaussian_model(xdata: Array, sigma_A: float, B: float, sigma_B: float) -> Array:

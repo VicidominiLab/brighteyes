@@ -60,6 +60,29 @@ def estimate_lifetime_from_centroid(
     return tau
 
 
+def decay_end_index(
+    y: NDArray[np.floating[Any]] | torch.Tensor,
+    dy: NDArray[np.floating[Any]] | torch.Tensor,
+    start: int,
+    persistence: int,
+    threshold: float,
+    value_range: float,
+) -> int:
+    """Return the index where a decay that falls from `start` ends.
+
+    The end is the first index after `start` whose next `persistence` values
+    of the slope `dy` average above zero while `y`, `persistence` samples
+    later, lies more than `threshold * value_range` above its minimum. When no
+    index qualifies, the end is the last index of `dy`. The comparison runs in
+    the array type and dtype of `y` and `dy`, NumPy or torch.
+    """
+    for i in range(start + 1, len(dy) - persistence):
+        amplitude = max(float(y[i + persistence] - y.min()), 0.0)
+        if dy[i : i + persistence].mean() > 0 and amplitude > threshold * value_range:
+            return i
+    return len(dy) - 1
+
+
 def estimate_lifetime_from_decay_window(
     x: ArrayLike,
     y: ArrayLike,
@@ -109,19 +132,14 @@ def estimate_lifetime_from_decay_window(
     )
 
     t0: Any = np.argmin(dy, axis=0)
-    y_min = np.min(y_2d, axis=0)
-    y_range = np.max(y_2d, axis=0) - y_min
+    y_range = np.max(y_2d, axis=0) - np.min(y_2d, axis=0)
     t1: Any = np.full(y_2d.shape[1], n_time - 1, dtype=int)
     tau: Any = np.full(y_2d.shape[1], np.nan, dtype=float)
 
     for ch in range(y_2d.shape[1]):
-        stop = n_time - persistence
-        for idx in range(t0[ch] + 1, stop):
-            avg_diff = np.mean(dy[idx : idx + persistence, ch])
-            amplitude = max(y_2d[idx + persistence, ch] - y_min[ch], 0.0)
-            if avg_diff > 0.0 and amplitude > threshold * y_range[ch]:
-                t1[ch] = idx
-                break
+        t1[ch] = decay_end_index(
+            y_2d[:, ch], dy[:, ch], int(t0[ch]), persistence, threshold, y_range[ch]
+        )
 
         x_window = x[t0[ch] : t1[ch] + 1]
         y_window = y_2d[t0[ch] : t1[ch] + 1, ch]
@@ -382,15 +400,19 @@ def phasor(
     return np.where(flux < threshold, np.nan + 1j * np.nan, transform / flux)
 
 
+def _polar(g0_or_complex: Array, s0: Array | None) -> tuple[Any, Any]:
+    """Return the modulus and phase of complex phasors, or of their two parts."""
+    if s0 is None:
+        return np.abs(g0_or_complex), np.angle(g0_or_complex)
+    g0 = g0_or_complex
+    return np.sqrt(s0**2 + g0**2), np.arctan2(s0, g0)
+
+
 def tau_phi(
     g0_or_complex: Array, s0: Array | None = None, dfd_freq: float = 41.48e6
 ) -> Any:
     """Calculate lifetime from phasor phase."""
-    if s0 is None:
-        phi = np.angle(g0_or_complex)
-    else:
-        g0 = g0_or_complex
-        phi = np.arctan2(s0, g0)
+    _, phi = _polar(g0_or_complex, s0)
 
     tau_phi = np.tan(phi) / (2 * np.pi * dfd_freq)
 
@@ -401,11 +423,7 @@ def tau_m(
     g0_or_complex: Array, s0: Array | None = None, dfd_freq: float = 41.48e6
 ) -> Any:
     """Calculate lifetime from phasor modulation."""
-    if s0 is None:
-        m = np.abs(g0_or_complex)
-    else:
-        g0 = g0_or_complex
-        m = np.sqrt(s0**2 + g0**2)
+    m, _ = _polar(g0_or_complex, s0)
 
     tau_m = np.sqrt((1.0 / (m**2)) - 1) / (2 * np.pi * dfd_freq)
 
@@ -416,13 +434,7 @@ def phasor_lifetimes(
     g0_or_complex: Array, s0: Array | None = None, dfd_freq: float = 41.48e6
 ) -> tuple[Any, Any, Any, Any]:
     """Calculate phasor magnitude, phase, and both lifetime estimates."""
-    if s0 is None:
-        phi = np.angle(g0_or_complex)
-        m = np.abs(g0_or_complex)
-    else:
-        g0 = g0_or_complex
-        phi = np.arctan2(s0, g0)
-        m = np.sqrt(s0**2 + g0**2)
+    m, phi = _polar(g0_or_complex, s0)
 
     tau_phi = np.tan(phi) / (2 * np.pi * dfd_freq)
     tau_m = np.sqrt((1.0 / (m**2)) - 1) / (2 * np.pi * dfd_freq)
