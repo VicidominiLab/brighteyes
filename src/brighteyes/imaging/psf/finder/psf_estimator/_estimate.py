@@ -11,7 +11,7 @@ from scipy.signal import argrelmax, argrelmin
 from scipy.special import kl_div as kl
 from scipy.stats import pearsonr as pearson
 
-import brighteyes.imaging.utils as tool
+from brighteyes import common
 from brighteyes.imaging.extraction.apr import ShiftVectors
 from brighteyes.imaging.psf import sim
 
@@ -170,9 +170,9 @@ def psf_estimator_from_data(
 
     # downsampling the PSFs to the original pixel size
     if downsample:
-        Psf_ds = tool.DownSample(Psf, ups, order="zxyc")
-        detPsf_ds = tool.DownSample(detPsf, ups, order="zxyc")
-        exPsf_ds = tool.DownSample(exPsf, ups, order="zxy")
+        Psf_ds = common.downsample(Psf, ups, order="zxyc")
+        detPsf_ds = common.downsample(detPsf, ups, order="zxyc")
+        exPsf_ds = common.downsample(exPsf, ups, order="zxy")
     else:
         Psf_ds = Psf
         detPsf_ds = detPsf
@@ -359,9 +359,9 @@ def conditioning(
             )
         )
 
-        PSF = tool.CropEdge(PSF, npx, edges="l,r,u,d", order="zxyc")
-        detPSF = tool.CropEdge(detPSF, npx, edges="l,r,u,d", order="zxyc")
-        exPSF = tool.CropEdge(exPSF, npx, edges="l,r,u,d", order="zxy")
+        PSF = common.crop_edges(PSF, npx, edges="l,r,u,d", order="zxyc")
+        detPSF = common.crop_edges(detPSF, npx, edges="l,r,u,d", order="zxyc")
+        exPSF = common.crop_edges(exPSF, npx, edges="l,r,u,d", order="zxy")
     else:
         PSF, detPSF, exPSF = input_psf
 

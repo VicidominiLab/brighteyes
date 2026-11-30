@@ -9,11 +9,10 @@ import torch
 from scipy.signal import savgol_filter
 from torch.fft import fftn
 
-from ...common import partial_convolution, select_device
+from ...common import median_filter, partial_convolution, select_device
 from .utils import (
     estimate_lifetime,
     generate_truncated_exponential,
-    median_filter,
     plot_dataset,
 )
 

@@ -10,8 +10,8 @@ import torch
 from numpy.typing import NDArray
 
 from ....common import partial_convolution
-from ....common._arrays import rotate_nearest
 from ._polygon import polygon
+from ._rotate import rotate_nearest
 
 Array = NDArray[np.int64]
 FloatArray = NDArray[np.float64]

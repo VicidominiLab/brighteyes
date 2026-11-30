@@ -18,13 +18,13 @@ from matplotlib.pyplot import gca
 from matplotlib_scalebar.scalebar import ScaleBar
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 from numpy.typing import NDArray
-from scipy.ndimage import median_filter, shift
+from scipy import ndimage
+from scipy.ndimage import shift
 from torch.fft import fftn
 
-from brighteyes.mcs.dataprep import Alignment
 from brighteyes.mcs.dataprep import tools_phasor as dataprep_phasor
 
-from ...common import partial_convolution
+from ...common import flatten_finite, median_filter, partial_convolution
 from ...common._registration import phase_cross_correlation
 
 if TYPE_CHECKING:
@@ -66,14 +66,11 @@ __all__ = [
     "estimate_lifetime_from_log",
     "find_shifts_irf_data",
     "find_temporal_shifts",
-    "flatten_and_remove_nan",
     "fourier_shift",
     "g0s0_to_m_phi",
-    "linear_shift",
     "m_phi_to_complex",
     "m_phi_to_g0s0",
     "median_phasors",
-    "pad_tensor",
     "periodic_single_exponential_model",
     "phasor",
     "phasor_h5",
@@ -85,9 +82,7 @@ __all__ = [
     "richardson_lucy_deconvolution",
     "show_flim_equalized",
     "show_lifetime_histogram",
-    "sum_adjacent_pixel",
     "threshold_phasor",
-    "torch_median_filter",
 ]
 
 
@@ -110,31 +105,6 @@ def correct_phasor(
         return phasor_data * coeff
 
 
-def sum_adjacent_pixel(data: Array, n: int = 4) -> Array | None:
-    """Sum square pixel blocks while preserving the histogram axes."""
-    if n <= 1:
-        return data
-    if len(data.shape) == 2:
-        data = data[:, 0 : ((data.shape[0] // n) * n)]
-        data = data[0 : ((data.shape[1] // n) * n), :]
-        assert data.shape[0] % n == 0
-        assert data.shape[1] % n == 0
-        d = data[0::n, ::n]
-        for i in range(1, n):
-            d = d + data[i::n, i::n]
-        return d
-    elif len(data.shape) == 6:
-        data = data[:, :, :, 0 : ((data.shape[2] // n) * n), :, :]
-        data = data[:, :, 0 : ((data.shape[3] // n) * n), :, :, :]
-        assert data.shape[2] % n == 0
-        assert data.shape[3] % n == 0
-        d = data[:, :, 0::n, 0::n, :, :]
-        for i in range(1, n):
-            d = d + data[:, :, i::n, i::n, :, :]
-        return d
-    return None
-
-
 def periodic_single_exponential_model(
     t: ArrayLike, C: float, tau: float, period: float
 ) -> FloatArray:
@@ -147,23 +117,6 @@ def periodic_single_exponential_model(
         * (np.heaviside(t - offset, 1) + 1 / (np.exp(period / tau) - 1))
         * np.exp((-t + offset) / tau),
     )
-
-
-def pad_tensor(
-    x: Any, pad_left: int, pad_right: int, dim: int, mode: str = "reflect"
-) -> Any:
-    """Pad a tensor along one dimension."""
-    return Alignment.pad_tensor(x, pad_left, pad_right, dim, mode=mode)
-
-
-def torch_median_filter(
-    x: Any,
-    window_size: int | Sequence[int] = 3,
-    dims: Sequence[int] | None = None,
-    mode: str = "reflect",
-) -> Any:
-    """Apply a median filter along selected tensor dimensions."""
-    return Alignment.median_filter(x, window_size=window_size, dims=dims, mode=mode)
 
 
 def richardson_lucy_deconvolution(
@@ -209,7 +162,7 @@ def richardson_lucy_deconvolution(
         )
         irf_est = torch.clamp(irf_est * correction, min=0)
         if regularization > 1:
-            irf_est = torch_median_filter(
+            irf_est = median_filter(
                 irf_est, window_size=regularization, dims=[0], mode="replicate"
             )
 
@@ -303,20 +256,6 @@ def plot_universal_circle(ax: Any = None) -> None:
     ax.plot(g, s, "--")
     ax.plot([-1.1, 1.1], [0, 0], "--k")
     ax.plot([0, 0], [-1.1, 1.1], "--k")
-
-
-def flatten_and_remove_nan(
-    a: Array, b: Array | None = None
-) -> Array | tuple[Array, Array]:
-    """Flatten arrays and drop entries that contain NaNs."""
-    a = a.flatten()
-    if b is None:
-        cond = np.isfinite(a)
-        return a[cond]
-    if b is not None:
-        b = b.flatten()
-        cond = np.logical_not(np.logical_or(np.isnan(a), np.isnan(b)))
-        return a[cond], b[cond]
 
 
 def g0s0_to_m_phi(g0: Any, s0: Any) -> tuple[Any, Any]:
@@ -661,7 +600,7 @@ def plot_phasor(
         fig, ax = plt.subplots()
     elif fig is not None and ax is None:
         ax = gca()
-    phasors_flat = flatten_and_remove_nan(phasors)
+    phasors_flat = flatten_finite(phasors)
 
     if draw_universal_circle == True:
         plot_universal_circle(ax)
@@ -988,16 +927,6 @@ def cmap2d(intensity: Array, lifetime: Array, params: dict[str, Any]) -> FloatAr
     return RGB
 
 
-def linear_shift(data: Array, shift_value: float, cyclic: bool = True) -> FloatArray:
-    """Shift a one-dimensional array by linear interpolation."""
-    xp = np.arange(0, data.shape[0])
-    fp = data.copy()
-    x = np.arange(0, data.shape[0]) - shift_value
-    if cyclic:
-        x = np.mod(x, data.shape[0])
-    return cast("FloatArray", np.interp(x, xp, fp))
-
-
 def correction_phasor(laser: Array, laser_irf: Array) -> Any:
     """Calculate the phasor correction between laser histograms."""
     phasor_laser = phasor(laser)
@@ -1030,7 +959,7 @@ def threshold_phasor(
 
 def median_phasors(phasor_map: Array, window: int = 3) -> Array:
     """Apply a median filter to a phasor map."""
-    filtered_phasors = median_filter(phasor_map, size=window)
+    filtered_phasors = ndimage.median_filter(phasor_map, size=window)
 
     return cast("Array", filtered_phasors)
 

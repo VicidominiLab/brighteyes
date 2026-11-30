@@ -21,7 +21,15 @@ from joblib import Parallel, delayed
 from scipy import optimize as scipy_optimize
 from torch.fft import fftn
 
-from ...common import partial_convolution, select_device
+from ...common import (
+    as_numpy,
+    as_tensor,
+    centroid,
+    median_filter,
+    partial_convolution,
+    select_device,
+    shift_linear,
+)
 from .tools_phasor import (
     estimate_lifetime_from_birfi,
     estimate_lifetime_from_circmean,
@@ -31,7 +39,7 @@ from .tools_phasor import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from numpy.typing import ArrayLike, DTypeLike
+    from numpy.typing import ArrayLike
 
 __all__ = ["Alignment"]
 
@@ -40,34 +48,8 @@ class Alignment:
     """Static helpers for fitting, shifts, and IRF estimation."""
 
     @staticmethod
-    def to_numpy_1d(x: ArrayLike, dtype: DTypeLike | None = None) -> np.ndarray:
-        """Return `x` as a NumPy array, moving a tensor to the CPU first."""
-        if torch.is_tensor(x):
-            x = x.detach().cpu().numpy()
-        x = np.asarray(x)
-        if dtype is not None:
-            x = x.astype(dtype, copy=False)
-        return x
-
-    @staticmethod
-    def to_torch_1d(
-        x: ArrayLike,
-        dtype: torch.dtype | None = None,
-        device: torch.device | str | None = None,
-    ) -> torch.Tensor:
-        """Return `x` as a torch tensor, cloning an existing tensor."""
-        if torch.is_tensor(x):
-            tensor = x.detach().clone()
-            if device is not None:
-                tensor = tensor.to(device)
-            if dtype is not None:
-                tensor = tensor.to(dtype=dtype)
-            return tensor
-        return torch.as_tensor(np.asarray(x), dtype=dtype, device=device)
-
-    @staticmethod
     def _normalize_histogram_1d(x: ArrayLike, name: str = "histogram") -> np.ndarray:
-        hist = Alignment.to_numpy_1d(x, dtype=float)
+        hist = as_numpy(x, dtype=float)
         total = hist.sum()
         if not np.isfinite(total) or total <= 0:
             warnings.warn(
@@ -80,15 +62,6 @@ class Alignment:
         return cast("np.ndarray", hist / total)
 
     @staticmethod
-    def centroid(data: ArrayLike) -> float:
-        """Return the intensity-weighted centroid index of a 1D histogram."""
-        hist = Alignment.to_numpy_1d(data, dtype=float)
-        total = np.sum(hist)
-        if not np.isfinite(total) or total <= 0:
-            return np.nan
-        return float(np.sum(np.arange(hist.size, dtype=float) * hist) / total)
-
-    @staticmethod
     def clean_irf(
         irf: ArrayLike, threshold: SupportsFloat = 0.3, window: SupportsFloat = 6
     ) -> np.ndarray:
@@ -99,10 +72,10 @@ class Alignment:
         input first when using fractional thresholds such as ``0.3``.
         ``window`` is expressed in histogram bins.
         """
-        hist = Alignment.to_numpy_1d(irf, dtype=float)
+        hist = as_numpy(irf, dtype=float)
         time = np.arange(hist.size, dtype=float)
         thresholded = np.where(hist > float(threshold), hist, 0.0)
-        center = Alignment.centroid(thresholded)
+        center = centroid(thresholded)
         cleaned = np.zeros_like(hist, dtype=float)
         if not np.isfinite(center):
             return cleaned
@@ -256,11 +229,11 @@ class Alignment:
             Best-fit parameters and covariance, like ``curve_fit``.
         """
         xdata = np.asarray(xdata)
-        ydata = Alignment.to_numpy_1d(ydata, dtype=float)
+        ydata = as_numpy(ydata, dtype=float)
 
         if p0 is None:
             raise ValueError("curve_fit_circular requires an explicit p0")
-        p0 = Alignment.to_numpy_1d(p0, dtype=float)
+        p0 = as_numpy(p0, dtype=float)
 
         n_params = len(p0)
 
@@ -289,7 +262,7 @@ class Alignment:
 
         def residuals(params: ArrayLike) -> np.ndarray:
             params_eval = wrap_params(params)
-            y_model = Alignment.to_numpy_1d(f(xdata, *params_eval), dtype=float)
+            y_model = as_numpy(f(xdata, *params_eval), dtype=float)
             resid = y_model - ydata
             if circular_curve_period is not None:
                 resid = Alignment._wrap_to_period(
@@ -370,7 +343,7 @@ class Alignment:
         - ``shift_bins`` is applied in histogram-bin units.
         - ``mode`` selects either the center-sampled or bin-integrated model.
         """
-        t_ns = Alignment.to_numpy_1d(t, dtype=float)
+        t_ns = as_numpy(t, dtype=float)
         C_norm = float(C)
         tau_ns = float(tau)
         period_ns = float(period)
@@ -434,84 +407,12 @@ class Alignment:
     @staticmethod
     def rectangular_IRF(t: ArrayLike, dt: SupportsFloat) -> np.ndarray:
         """Return a rectangular IRF of half-width `dt` around `(max(t) - min(t)) / 2`."""
-        t_ns = Alignment.to_numpy_1d(t, dtype=float)
+        t_ns = as_numpy(t, dtype=float)
         dt_ns = float(dt)
         offset_ns = (t_ns.max() - t_ns.min()) / 2
         return np.where(
             (t_ns >= offset_ns - dt_ns) & (t_ns <= offset_ns + dt_ns), 1.0, 0.0
         )
-
-    @staticmethod
-    def pad_tensor(
-        x: torch.Tensor,
-        pad_left: int,
-        pad_right: int,
-        dim: int,
-        mode: str = "reflect",
-    ) -> torch.Tensor:
-        """Pad `x` along `dim` with the given padding mode."""
-        if pad_left == 0 and pad_right == 0:
-            return x
-
-        length = x.shape[dim]
-
-        if mode == "reflect":
-            left_idx = torch.arange(pad_left, 0, -1, device=x.device)
-            right_idx = torch.arange(
-                length - 2, length - pad_right - 2, -1, device=x.device
-            )
-        elif mode == "replicate":
-            left_idx = torch.zeros(pad_left, dtype=torch.long, device=x.device)
-            right_idx = torch.full(
-                (pad_right,), length - 1, dtype=torch.long, device=x.device
-            )
-        elif mode == "constant":
-            pad_shape = list(x.shape)
-            pad_shape[dim] = pad_left + pad_right
-            constant_pad = torch.zeros(pad_shape, dtype=x.dtype, device=x.device)
-            return torch.cat(
-                [
-                    constant_pad.narrow(dim, 0, pad_left),
-                    x,
-                    constant_pad.narrow(dim, pad_left, pad_right),
-                ],
-                dim=dim,
-            )
-        else:
-            raise ValueError(f"Unsupported padding mode: {mode}")
-
-        pad_left_tensor = x.index_select(dim, left_idx)
-        pad_right_tensor = x.index_select(dim, right_idx)
-        return torch.cat([pad_left_tensor, x, pad_right_tensor], dim=dim)
-
-    @staticmethod
-    def median_filter(
-        x: torch.Tensor,
-        window_size: int | Sequence[int] = 3,
-        dims: Sequence[int] | None = None,
-        mode: str = "reflect",
-    ) -> torch.Tensor:
-        """Apply a moving median filter to `x` along `dims`."""
-        if dims is None:
-            dims = list(range(x.ndim))
-
-        if isinstance(window_size, int):
-            window_size = [window_size] * len(dims)
-        elif len(window_size) != len(dims):
-            raise ValueError("window_size must be scalar or match len(dims)")
-
-        for w in window_size:
-            if w % 2 == 0:
-                raise ValueError(f"All window sizes must be odd, got {w}")
-
-        out = x
-        for d, w in zip(dims, window_size):
-            pad_left = (w - 1) // 2
-            pad_right = w // 2
-            out = Alignment.pad_tensor(out, pad_left, pad_right, d, mode=mode)
-            out = out.unfold(d, w, 1).median(dim=-1).values
-
-        return out
 
     @staticmethod
     def IRF_from_data_deconvolution(
@@ -533,15 +434,15 @@ class Alignment:
         - ``C_R`` is the reference-model amplitude.
         - ``period`` is the excitation period in the same time units as ``t``.
         """
-        ref_hist = Alignment.to_torch_1d(ref_data, dtype=torch.float64)
-        t_ns = Alignment.to_numpy_1d(t, dtype=float)
+        ref_hist = as_tensor(ref_data, dtype=torch.float64)
+        t_ns = as_numpy(t, dtype=float)
         C_ref = float(C_R)
         tau_reference_ns = float(tau_R)
         period_ns = float(period)
 
         irf_est = torch.ones_like(ref_hist)
 
-        kernel = Alignment.to_torch_1d(
+        kernel = as_tensor(
             Alignment.model_data(
                 t=t_ns, C=C_ref, tau=tau_reference_ns, period=period_ns
             )
@@ -571,34 +472,11 @@ class Alignment:
             irf_est = irf_est * correction
             irf_est = torch.clamp(irf_est, min=0)
             if regularization > 1:
-                irf_est = Alignment.median_filter(
+                irf_est = median_filter(
                     irf_est, window_size=regularization, dims=[0], mode="replicate"
                 )
 
         return irf_est
-
-    @staticmethod
-    def linear_shift(
-        data: ArrayLike, shift_value: SupportsFloat, cyclic: bool = True
-    ) -> np.ndarray:
-        """Shift a histogram by a fractional number of bins."""
-        hist = Alignment.to_numpy_1d(data, dtype=float)
-        x = np.arange(hist.shape[0], dtype=float) - float(shift_value)
-        if not cyclic:
-            # numpy types the interpolation of a histogram as Any
-            return cast(
-                "np.ndarray",
-                np.interp(x, np.arange(hist.shape[0]), hist, left=0.0, right=0.0),
-            )
-
-        j0 = np.floor(x).astype(np.intp)
-        alpha = x - j0
-        j1 = j0 + 1
-        # numpy types arithmetic on the indexed histogram as Any
-        return cast(
-            "np.ndarray",
-            (1.0 - alpha) * hist[j0 % hist.shape[0]] + alpha * hist[j1 % hist.shape[0]],
-        )
 
     @staticmethod
     def _model_data_binned_fast(
@@ -753,8 +631,8 @@ class Alignment:
         parameter_names = Alignment._resolve_parameter_names_alias(
             parameter_names, param_names
         )
-        t_ns = Alignment.to_numpy_1d(t, dtype=float)
-        data_hist = Alignment.to_numpy_1d(data, dtype=float)
+        t_ns = as_numpy(t, dtype=float)
+        data_hist = as_numpy(data, dtype=float)
 
         if len(t_ns) == 0:
             raise ValueError("t must contain at least one sample")
@@ -787,7 +665,7 @@ class Alignment:
         ref_hist_norm: np.ndarray | None
         if irf is None:
             # exactly one of ref and irf is given, checked above
-            ref_hist = Alignment.to_numpy_1d(cast("ArrayLike", ref), dtype=float)
+            ref_hist = as_numpy(cast("ArrayLike", ref), dtype=float)
             if len(ref_hist) != len(t_ns):
                 raise ValueError("t and ref must have the same 1D length")
 
@@ -856,7 +734,7 @@ class Alignment:
             irf_source = "estimated_from_ref"
         else:
             ref_hist_norm = None
-            irf_hist = Alignment.to_numpy_1d(irf, dtype=float)
+            irf_hist = as_numpy(irf, dtype=float)
             if len(irf_hist) != len(t_ns):
                 raise ValueError("t and irf must have the same 1D length")
             irf_source = "provided"
@@ -893,7 +771,7 @@ class Alignment:
         returned_irf = irf_hist_norm.copy()
         if irf_output == "shifted" and fit_is_valid and np.isfinite(dT_bins):
             returned_irf = Alignment._normalize_histogram_1d(
-                Alignment.linear_shift(returned_irf, dT_bins, cyclic=True),
+                shift_linear(returned_irf, dT_bins, cyclic=True),
                 name="shifted irf",
             )
         elif irf_output == "shifted":
@@ -932,7 +810,7 @@ class Alignment:
                 raise ValueError("shift_output='ref' requires ref to be provided")
             if fit_is_valid and np.isfinite(dT_bins):
                 result["ref_shifted"] = Alignment._normalize_histogram_1d(
-                    Alignment.linear_shift(ref_hist_norm, dT_bins, cyclic=True),
+                    shift_linear(ref_hist_norm, dT_bins, cyclic=True),
                     name="shifted ref",
                 )
             else:
@@ -940,7 +818,7 @@ class Alignment:
         elif shift_output == "data":
             if fit_is_valid and np.isfinite(dT_bins):
                 result["data_shifted"] = Alignment._normalize_histogram_1d(
-                    Alignment.linear_shift(data_hist_norm, -dT_bins, cyclic=True),
+                    shift_linear(data_hist_norm, -dT_bins, cyclic=True),
                     name="shifted data",
                 )
             else:
@@ -967,8 +845,8 @@ class Alignment:
         - ``dT`` is in histogram bins. In ``"irf_shift"`` mode it shifts the
           IRF; in ``"model_shift"`` mode it shifts the mono-exponential model.
         """
-        t_ns = Alignment.to_numpy_1d(t, dtype=float)
-        irf_hist = Alignment.to_numpy_1d(irf, dtype=float)
+        t_ns = as_numpy(t, dtype=float)
+        irf_hist = as_numpy(irf, dtype=float)
         period_ns = float(period)
         mode = str(mode)
 
@@ -1017,7 +895,7 @@ class Alignment:
                 C_norm,
                 tau_ns,
             )
-            fit_irf_hist = Alignment.linear_shift(
+            fit_irf_hist = shift_linear(
                 irf_hist,
                 dT_bins,
                 cyclic=True,
@@ -1041,8 +919,8 @@ class Alignment:
         The returned shift is wrapped to the public ``[-nbin/2, nbin/2)`` bin
         convention used by the fitting helpers.
         """
-        data_hist = Alignment.to_numpy_1d(data, dtype=float)
-        irf_hist = Alignment.to_numpy_1d(irf, dtype=float)
+        data_hist = as_numpy(data, dtype=float)
+        irf_hist = as_numpy(irf, dtype=float)
 
         if len(data_hist) != len(irf_hist):
             raise ValueError("data and irf must have the same 1D length")
@@ -1232,7 +1110,7 @@ class Alignment:
                 raise ValueError("p0 is required when model_fn is provided")
             p0_array = Alignment._fit_initial_guess(initial_C, initial_dT, initial_tau)
         else:
-            p0_array = Alignment.to_numpy_1d(p0, dtype=float)
+            p0_array = as_numpy(p0, dtype=float)
 
         if p0_array.ndim != 1 or p0_array.size == 0:
             raise ValueError("p0 must be a non-empty 1D sequence")
@@ -1360,7 +1238,7 @@ class Alignment:
         invalid_fill: SupportsFloat | None = None,
     ) -> np.ndarray | None:
         try:
-            model = Alignment.to_numpy_1d(model_function(t_ns, *params), dtype=float)
+            model = as_numpy(model_function(t_ns, *params), dtype=float)
         # a user-supplied model may raise anything; treat it as an invalid fit
         except Exception:  # noqa: BLE001
             if invalid_fill is None:
@@ -1410,7 +1288,7 @@ class Alignment:
                 shift_bins=shift_bins,
             )
             if mode == "irf_shift":
-                fit_irf_hist = Alignment.linear_shift(
+                fit_irf_hist = shift_linear(
                     fit_irf_hist_norm,
                     dT_bins,
                     cyclic=True,
@@ -1460,9 +1338,7 @@ class Alignment:
             return irf_hist_norm, initial_dT, None
 
         dT_seed_bins = Alignment.estimate_peak_dT_bins(data_hist_norm, irf_hist_norm)
-        fit_irf_hist_norm = Alignment.linear_shift(
-            irf_hist_norm, dT_seed_bins, cyclic=True
-        )
+        fit_irf_hist_norm = shift_linear(irf_hist_norm, dT_seed_bins, cyclic=True)
         fit_irf_hist_norm = fit_irf_hist_norm / fit_irf_hist_norm.sum()
         return fit_irf_hist_norm, 0.0, dT_seed_bins
 
@@ -1754,9 +1630,9 @@ class Alignment:
         parameter_names = Alignment._resolve_parameter_names_alias(
             parameter_names, param_names
         )
-        t_ns = Alignment.to_numpy_1d(t, dtype=float)
-        data_hist = Alignment.to_numpy_1d(data, dtype=float)
-        irf_hist = Alignment.to_numpy_1d(irf, dtype=float)
+        t_ns = as_numpy(t, dtype=float)
+        data_hist = as_numpy(data, dtype=float)
+        irf_hist = as_numpy(irf, dtype=float)
         custom_model = model_fn is not None
 
         if len(t_ns) != len(data_hist) or len(t_ns) != len(irf_hist):
@@ -1812,7 +1688,7 @@ class Alignment:
         else:
             seed_initial_dT = initial_dT
             if p0 is not None:
-                p0_array = Alignment.to_numpy_1d(p0, dtype=float)
+                p0_array = as_numpy(p0, dtype=float)
                 if p0_array.size > 1:
                     seed_initial_dT = float(p0_array[1])
             fit_irf_hist_norm, fit_initial_dT, dT_seed_bins = (
@@ -2109,8 +1985,8 @@ class Alignment:
             parameter_names, param_names
         )
         data_array = np.asarray(data, dtype=float)
-        irf_hist = Alignment.to_numpy_1d(irf, dtype=float)
-        t_ns = Alignment.to_numpy_1d(t, dtype=float)
+        irf_hist = as_numpy(irf, dtype=float)
+        t_ns = as_numpy(t, dtype=float)
 
         if data_array.ndim != 3:
             raise ValueError(
@@ -2275,16 +2151,11 @@ class Alignment:
         hist: ArrayLike, period_ns: float, harmonic: int = 1
     ) -> tuple[Any, Any, Any]:
         """Return a histogram's phasor, its phase and the delay in ns."""
-        hist = Alignment.to_numpy_1d(hist, dtype=float)
+        hist = as_numpy(hist, dtype=float)
         phasor_value = np.fft.fft(hist / hist.sum())[harmonic].conj()
         phase_rad = np.mod(np.angle(phasor_value), 2 * np.pi)
         delay_ns = phase_rad / (2 * np.pi) * period_ns
         return phasor_value, phase_rad, delay_ns
-
-    @staticmethod
-    def hist_for_plot(hist: ArrayLike) -> np.ndarray:
-        """Return a histogram as a NumPy array for plotting."""
-        return Alignment.to_numpy_1d(hist)
 
     @staticmethod
     def _shift_sum_indices_and_weights(

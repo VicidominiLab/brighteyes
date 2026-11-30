@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import h5py
 import matplotlib.pyplot as plt
@@ -12,6 +12,7 @@ from numpy.typing import NDArray
 
 from brighteyes.mcs.dataprep import graph as dataprep_graph
 
+from ...common import crop_border, normalize_histogram
 from . import tools_phasor as flim
 
 if TYPE_CHECKING:
@@ -27,10 +28,8 @@ except ImportError:  # pragma: no cover - optional dependency
     gra = None
 
 __all__ = [
-    "crop_2d",
     "load_calibration_fit_traces",
     "load_calibration_summary",
-    "normalize_histogram",
     "plot_calibration_fit_traces",
     "plot_calibration_lifetime_summary",
     "plot_calibration_shift_summary",
@@ -49,24 +48,6 @@ FloatArray = NDArray[np.float64]
 def _require_graph_lib() -> None:
     if gra is None:
         raise ImportError("FLIM map plotting requires brighteyes.imaging.plotting")
-
-
-def crop_2d(array: ArrayLike, crop: int = 0) -> Array:
-    """Crop a 2D array by the same number of pixels on each border."""
-    array = np.asarray(array)
-    crop = int(crop)
-    if crop <= 0:
-        return array
-    if array.ndim < 2:
-        raise ValueError("array must be at least 2D")
-    if array.shape[-2] <= 2 * crop or array.shape[-1] <= 2 * crop:
-        raise ValueError(f"crop={crop} is too large for shape {array.shape}")
-    return array[..., crop:-crop, crop:-crop]
-
-
-def normalize_histogram(histogram: ArrayLike) -> FloatArray:
-    """Return a unit-sum copy of a histogram, or zeros when it cannot be normalized."""
-    return cast("FloatArray", dataprep_graph.normalize_histogram(histogram))
 
 
 def threshold_lifetime_map(
@@ -656,8 +637,8 @@ def plot_lifetime_summary(
     if intensity.shape != lifetime.shape:
         raise ValueError("intensity and lifetime must have the same shape")
 
-    display_intensity = crop_2d(intensity, crop)
-    display_lifetime = crop_2d(lifetime, crop)
+    display_intensity = crop_border(intensity, crop)
+    display_lifetime = crop_border(lifetime, crop)
     hist_lifetime, hist_intensity, _ = threshold_lifetime_map(
         lifetime,
         intensity=intensity,
@@ -719,8 +700,8 @@ def plot_equalized_lifetime_summary(
     if intensity.shape != lifetime.shape:
         raise ValueError("intensity and lifetime must have the same shape")
 
-    display_intensity = crop_2d(intensity, crop)
-    display_lifetime = crop_2d(lifetime, crop)
+    display_intensity = crop_border(intensity, crop)
+    display_lifetime = crop_border(lifetime, crop)
     hist_lifetime, _, _ = threshold_lifetime_map(
         lifetime, intensity=intensity, threshold=threshold
     )

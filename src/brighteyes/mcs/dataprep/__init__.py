@@ -10,7 +10,6 @@ if TYPE_CHECKING:
     from .alignment import Alignment
     from .channel_skew_estimator import estimate_channel_skew
     from .graph import (
-        normalize_histogram,
         plot_calibration_fit_traces,
         plot_calibration_lifetime_summary,
         plot_calibration_shift_summary,
@@ -32,7 +31,6 @@ if TYPE_CHECKING:
     )
 
     IRF_from_data_deconvolution = Alignment.IRF_from_data_deconvolution
-    centroid = Alignment.centroid
     clean_irf = Alignment.clean_irf
     clean_irf_stack = Alignment.clean_irf_stack
     curve_fit_circular = Alignment.curve_fit_circular
@@ -40,8 +38,6 @@ if TYPE_CHECKING:
     fit_maps_to_stack = Alignment.fit_maps_to_stack
     fit_model_data = Alignment.fit_model_data
     generate_fit_maps = Alignment.generate_fit_maps
-    hist_for_plot = Alignment.hist_for_plot
-    linear_shift = Alignment.linear_shift
     model_data = Alignment.model_data
     perform_fit_data = Alignment.perform_fit_data
     phasor_delay_from_hist = Alignment.phasor_delay_from_hist
@@ -50,7 +46,6 @@ if TYPE_CHECKING:
 
 _ALIGNMENT_METHODS = {
     "IRF_from_data_deconvolution",
-    "centroid",
     "clean_irf",
     "clean_irf_stack",
     "curve_fit_circular",
@@ -58,8 +53,6 @@ _ALIGNMENT_METHODS = {
     "fit_maps_to_stack",
     "fit_model_data",
     "generate_fit_maps",
-    "hist_for_plot",
-    "linear_shift",
     "model_data",
     "perform_fit_data",
     "phasor_delay_from_hist",
@@ -78,7 +71,6 @@ _LAZY_MODULES = {
     "estimate_lifetime_from_birfi": "tools_phasor",
     "estimate_lifetime_from_circmean": "tools_phasor",
     "estimate_lifetime_from_log": "tools_phasor",
-    "normalize_histogram": "graph",
     "plot_calibration_fit_traces": "graph",
     "plot_calibration_lifetime_summary": "graph",
     "plot_calibration_shift_summary": "graph",
@@ -96,7 +88,6 @@ __all__ = [
     "add_output_to_h5_file",
     "build_h5_output",
     "calibrate_h5_file",
-    "centroid",
     "clean_irf",
     "clean_irf_stack",
     "curve_fit_circular",
@@ -108,10 +99,7 @@ __all__ = [
     "fit_maps_to_stack",
     "fit_model_data",
     "generate_fit_maps",
-    "hist_for_plot",
-    "linear_shift",
     "model_data",
-    "normalize_histogram",
     "perform_fit_data",
     "phasor_delay_from_hist",
     "plot_calibration_fit_traces",
