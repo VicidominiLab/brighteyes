@@ -11,11 +11,10 @@ import numpy as np
 import torch
 from numpy.typing import NDArray
 from psf_generator.propagators import VectorialCartesianPropagator
-from psf_generator.utils.zernike import create_special_pupil, create_zernike_aberrations
-from zernikepy.zernike_polynomials import lookup_table
 
 from ...convolution import partial_convolution
 from ._detector import custom_detector
+from ._zernike import ZERNIKE_NAMES, create_special_pupil, create_zernike_aberrations
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -232,7 +231,7 @@ class simSettings:
             zernike_index = cast("Sequence[int]", self.abe_index)
 
         names = []
-        for name, index in lookup_table.items():
+        for name, index in ZERNIKE_NAMES.items():
             if index in zernike_index:
                 names.append(name)
 
@@ -249,6 +248,7 @@ class simSettings:
 
         zer_wf = create_zernike_aberrations(zernike, self.mask_sampl, "cartesian")
 
+        mask_wf: torch.Tensor | int
         if self.mask is not None:
             mask_wf = create_special_pupil(self.mask_sampl, self.mask)
         else:
