@@ -3076,6 +3076,8 @@ class H5OutputBuilder:
     When ``output_path`` is ``None``, the ``/output`` group is appended directly
     to ``data_path``. Pass an explicit ``output_path`` to copy the input file
     first and write outputs to the copy.
+
+    `shifted_sum_show_progress` is ignored; no progress bar is shown.
     """
 
     def __init__(
