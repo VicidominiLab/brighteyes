@@ -129,10 +129,7 @@ _module_moves = {
         "brighteyes_ism.simulation.simulator",
         "brighteyes.imaging.simulator",
     ): ("ImageSimulator",),
-    (
-        "brighteyes_ism.simulation.utils",
-        "brighteyes.imaging.convolution",
-    ): ("partial_convolution",),
+    ("brighteyes_ism.simulation.utils", "brighteyes.common"): ("partial_convolution",),
     ("s2ism.s2ism", "brighteyes.imaging.extraction.deconv.s2ism"): (
         "amd_stop",
         "amd_update_fft",
@@ -140,7 +137,8 @@ _module_moves = {
         "data_driven_reconstruction",
         "max_likelihood_reconstruction",
     ),
-    ("s2ism.s2ism", "brighteyes.imaging.convolution"): ("partial_convolution_rfft",),
+    ("s2ism.s2ism", "brighteyes.common"): ("partial_convolution_rfft",),
+    ("birfi.utils", "brighteyes.common"): ("partial_convolution",),
     ("brighteyes_flism._fit_maps", "brighteyes.imaging.flism"): ("generate_fit_maps",),
     ("s2ism.dataio", "brighteyes.imaging.extraction.deconv.s2ism"): (
         "is_mcs_file",
@@ -150,11 +148,18 @@ _module_moves = {
     ),
 }
 
+# old module-level names that moved under another name
+_renames = {
+    "brighteyes_flism.tools_phasor:partial_convolution_fft": (
+        "brighteyes.common:partial_convolution"
+    ),
+}
+
 paths = {
     f"{old}:{name}": f"{new}:{name}"
     for (old, new), names in _module_moves.items()
     for name in names
-}
+} | _renames
 removed: dict[str, str] = {
     "brighteyes_ism.analysis.Deconv_lib:FRC_MultiImg_RL_FFT": "removed from imaging",
     "brighteyes_ism.analysis.Deconv_lib:FRC_MultiImg_RL_FFT_2": "removed from imaging",
@@ -176,7 +181,11 @@ removed: dict[str, str] = {
     "brighteyes_ism.analysis.Tools_lib:point_cloud_from_img": "removed from imaging",
 }
 
-members: dict[str, str] = {}
+members: dict[str, str] = {
+    "brighteyes_mcs_dataprep.alignment:Alignment.partial_convolution_fft": (
+        "brighteyes.common:partial_convolution"
+    ),
+}
 retired: dict[str, str] = {}
 
 

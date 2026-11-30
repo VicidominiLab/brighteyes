@@ -24,6 +24,7 @@ from torch.fft import fftn
 from brighteyes.mcs.dataprep import Alignment
 from brighteyes.mcs.dataprep import tools_phasor as dataprep_phasor
 
+from ...common import partial_convolution
 from ...common._registration import phase_cross_correlation
 
 if TYPE_CHECKING:
@@ -73,7 +74,6 @@ __all__ = [
     "m_phi_to_g0s0",
     "median_phasors",
     "pad_tensor",
-    "partial_convolution_fft",
     "periodic_single_exponential_model",
     "phasor",
     "phasor_h5",
@@ -166,25 +166,6 @@ def torch_median_filter(
     return Alignment.median_filter(x, window_size=window_size, dims=dims, mode=mode)
 
 
-def partial_convolution_fft(
-    volume: Any,
-    kernel: Any,
-    dim1: str = "ijk",
-    dim2: str = "jkl",
-    axis: str = "jk",
-    fourier: tuple[bool, bool] = (False, False),
-) -> Any:
-    """Convolve tensors over named axes using FFTs."""
-    return Alignment.partial_convolution_fft(
-        volume,
-        kernel,
-        dim1=dim1,
-        dim2=dim2,
-        axis=axis,
-        fourier=fourier,
-    )
-
-
 def richardson_lucy_deconvolution(
     ref_data: Any,
     t: ArrayLike,
@@ -213,12 +194,12 @@ def richardson_lucy_deconvolution(
     y = torch.clamp(ref_data, min=0)
 
     for _ in range(iterations):
-        conv = partial_convolution_fft(
+        conv = partial_convolution(
             irf_est, kernel_fft, dim1="t", dim2="t", axis="t", fourier=(False, True)
         )
         conv = torch.clamp(conv, min=eps)
         relative_blur = y / conv
-        correction = partial_convolution_fft(
+        correction = partial_convolution(
             relative_blur,
             kernel_t_fft,
             dim1="t",

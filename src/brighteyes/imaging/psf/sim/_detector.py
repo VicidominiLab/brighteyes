@@ -1,16 +1,16 @@
+# Origin: VicidominiLab/BrightEyes-ISM, src/brighteyes_ism/simulation/detector.py at d799720.
 """Detector masks and coordinate transforms."""
 
 from __future__ import annotations
 
-# Origin: VicidominiLab/BrightEyes-ISM, src/brighteyes_ism/simulation/detector.py at d799720.
 from typing import Protocol, cast
 
 import numpy as np
 import torch
 from numpy.typing import NDArray
 
+from ....common import partial_convolution
 from ....common._arrays import rotate_nearest
-from ...convolution import partial_convolution
 from ._polygon import polygon
 
 Array = NDArray[np.int64]

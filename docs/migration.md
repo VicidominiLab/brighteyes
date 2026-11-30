@@ -34,10 +34,10 @@ files inside it, which may change.
 | `brighteyes_ism.simulation.PSF_sim` | `brighteyes.imaging.psf.sim` |
 | `brighteyes_ism.simulation.simulator` | `brighteyes.imaging.simulator` |
 | `brighteyes_ism.simulation.Tubulin_sim` | `brighteyes.imaging.simulator` |
-| `brighteyes_ism.simulation.utils` (`partial_convolution`) | `brighteyes.imaging.convolution` |
+| `brighteyes_ism.simulation.utils` (`partial_convolution`) | `brighteyes.common` |
 | `brighteyes_ism.dataio` | `brighteyes.imaging.io` |
 | `s2ism.s2ism` | `brighteyes.imaging.extraction.deconv.s2ism` |
-| `s2ism.s2ism` (`partial_convolution_rfft`) | `brighteyes.imaging.convolution` |
+| `s2ism.s2ism` (`partial_convolution_rfft`) | `brighteyes.common` |
 | `s2ism.dataio` | `brighteyes.imaging.extraction.deconv.s2ism` |
 | `s2ism.psf_estimator` | `brighteyes.imaging.psf.finder.psf_estimator` |
 | `s2ism.mag_finder` | `brighteyes.imaging.psf.finder.mag_finder` |
@@ -68,6 +68,21 @@ from brighteyes.imaging.extraction.deconv import s2ism as s2
 
 The calls that follow, such as `apr.APR(...)`, `frc.FRC(...)` and
 `s2.max_likelihood_reconstruction(...)`, stay the same.
+
+## Shared helpers in `brighteyes.common`
+
+The original packages each carried their own copy of a few helpers, such as
+padding a tensor or convolving along named axes. brighteyes keeps one copy of
+each in `brighteyes.common`, and every name below now comes from there, for
+example `from brighteyes.common import partial_convolution`. A function
+listed under a new name takes the same arguments as before unless the table
+says otherwise.
+
+| Original | New |
+| --- | --- |
+| `birfi.utils.partial_convolution` | `partial_convolution` |
+| `brighteyes_flism.tools_phasor.partial_convolution_fft` | `partial_convolution` |
+| `Alignment.partial_convolution_fft` | `partial_convolution` |
 
 ## Choose the device
 
