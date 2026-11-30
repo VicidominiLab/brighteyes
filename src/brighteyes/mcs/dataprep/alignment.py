@@ -19,9 +19,9 @@ import numpy as np
 import torch
 from joblib import Parallel, delayed
 from scipy import optimize as scipy_optimize
-from torch.fft import fftn, ifftn, ifftshift
+from torch.fft import fftn
 
-from ...common import select_device
+from ...common import partial_convolution, select_device
 from .tools_phasor import (
     estimate_lifetime_from_birfi,
     estimate_lifetime_from_circmean,
@@ -514,30 +514,6 @@ class Alignment:
         return out
 
     @staticmethod
-    def partial_convolution_fft(
-        volume: torch.Tensor,
-        kernel: torch.Tensor,
-        dim1: str = "ijk",
-        dim2: str = "jkl",
-        axis: str = "jk",
-        fourier: tuple[int, int] = (False, False),
-    ) -> torch.Tensor:
-        """Convolve `volume` with `kernel` over the `axis` dimensions by FFT."""
-        dim3 = dim1 + dim2
-        dim3 = "".join(sorted(set(dim3), key=dim3.index))
-
-        dims = [dim1, dim2, dim3]
-        axis_list = [[d.find(c) for c in axis] for d in dims]
-
-        volume_fft = fftn(volume, dim=axis_list[0]) if not fourier[0] else volume
-        kernel_fft = fftn(kernel, dim=axis_list[1]) if not fourier[1] else kernel
-
-        conv = torch.einsum(f"{dim1},{dim2}->{dim3}", volume_fft, kernel_fft)
-        conv = ifftn(conv, dim=axis_list[2])
-        conv = ifftshift(conv, dim=axis_list[2])
-        return torch.real(conv)
-
-    @staticmethod
     def IRF_from_data_deconvolution(
         ref_data: ArrayLike,
         t: ArrayLike,
@@ -579,13 +555,18 @@ class Alignment:
         y = torch.clamp(ref_hist, min=0)
 
         for _ in range(iterations):
-            conv = Alignment.partial_convolution_fft(
+            conv = partial_convolution(
                 irf_est, kernel, dim1="t", dim2="t", axis="t", fourier=(False, True)
             )
             conv = torch.clamp(conv, min=eps)
             relative_blur = y / conv
-            correction = Alignment.partial_convolution_fft(
-                relative_blur, kernel_t, dim1="t", dim2="t", axis="t", fourier=(0, 1)
+            correction = partial_convolution(
+                relative_blur,
+                kernel_t,
+                dim1="t",
+                dim2="t",
+                axis="t",
+                fourier=(False, True),
             )
             irf_est = irf_est * correction
             irf_est = torch.clamp(irf_est, min=0)

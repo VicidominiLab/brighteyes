@@ -13,8 +13,7 @@ import torch
 import torch.nn.functional as torchpad
 from torch.fft import rfftn
 
-from .....common import select_device
-from ....convolution import partial_convolution_rfft
+from .....common import partial_convolution_rfft, select_device
 from ....psf.finder import psf_estimator as svr
 
 if TYPE_CHECKING:
