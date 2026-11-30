@@ -74,6 +74,8 @@ dev = [
 examples = [
     "jupyterlab>=4.6.5",
     "nbformat==5.8.0",
+    "scikit-image>=0.26.0",
+    "tqdm>=4.70.1",
 ]
 lint = [
     "prek>=0.5.12",

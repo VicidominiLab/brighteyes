@@ -326,6 +326,8 @@ dev = [
 examples = [
     { name = "jupyterlab" },
     { name = "nbformat" },
+    { name = "scikit-image" },
+    { name = "tqdm" },
 ]
 lint = [
     { name = "prek" },
@@ -372,6 +374,8 @@ dev = [
 examples = [
     { name = "jupyterlab", specifier = ">=4.6.5" },
     { name = "nbformat", specifier = "==5.8.0" },
+    { name = "scikit-image", specifier = ">=0.26.0" },
+    { name = "tqdm", specifier = ">=4.70.1" },
 ]
 lint = [
     { name = "prek", specifier = ">=0.5.12" },
