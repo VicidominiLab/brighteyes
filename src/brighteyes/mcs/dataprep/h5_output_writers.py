@@ -13,19 +13,13 @@ import re
 import shutil
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import h5py
 import numpy as np
 
 from .h5_file_hash import channel_fingerprint_file_hash_attrs
-
-try:
-    from importlib.metadata import PackageNotFoundError, version
-except ImportError:  # pragma: no cover - Python < 3.8 fallback
-    PackageNotFoundError = Exception
-    version = None
-
 
 BRIGHTEYES_H5_DATA_FORMAT_VERSION = "0.0.6"
 BRIGHTEYES_H5_SCHEMA_NAME = "brighteyes_mcs_file"
@@ -72,8 +66,6 @@ def _utc_now():
 
 
 def _package_version():
-    if version is None:
-        return "unknown"
     try:
         return version("brighteyes")
     except PackageNotFoundError:

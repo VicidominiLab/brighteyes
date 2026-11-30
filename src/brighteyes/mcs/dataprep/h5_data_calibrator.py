@@ -9,6 +9,7 @@ import textwrap
 import warnings
 from datetime import UTC, datetime
 from html import escape
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import h5py
@@ -21,12 +22,6 @@ from .alignment import Alignment
 from .channel_skew_estimator import estimate_channel_skew
 from .h5_file_hash import channel_fingerprint_file_hash_attrs
 from .h5_output_writers import ensure_output_group
-
-try:
-    from importlib.metadata import PackageNotFoundError, version
-except ImportError:  # pragma: no cover - Python < 3.8 fallback
-    PackageNotFoundError = Exception
-    version = None
 
 __all__ = [
     "H5DataCalibrator",
@@ -773,8 +768,6 @@ class H5DataCalibrator:
 
     @staticmethod
     def _package_version():
-        if version is None:
-            return "unknown"
         try:
             return version("brighteyes")
         except PackageNotFoundError:
@@ -3337,8 +3330,6 @@ class H5OutputBuilder:
 
     @staticmethod
     def _package_version():
-        if version is None:
-            return "unknown"
         try:
             return version("brighteyes")
         except PackageNotFoundError:
