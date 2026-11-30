@@ -711,7 +711,7 @@ CASES: list[Case] = [
     ),
     Case(
         f"{CAL}:H5OutputBuilder.build",
-        _built(compression="lzf", max_block_bytes=200, shifted_sum_backend="numpy"),
+        _built(compression="lzf", max_block_bytes=200, shifted_sum_backend="cpu"),
         "lzf compression",
     ),
     Case(
