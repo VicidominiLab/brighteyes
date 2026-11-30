@@ -1,7 +1,7 @@
 # Origin: VicidominiLab/BrightEyes-MCS-DataPrep, tests/test_period_ns_prevents_dfd_fallback.py at 821248e.
 import json
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
 import h5py
 import numpy as np
@@ -31,7 +31,7 @@ class BadMetadata:
         )
 
     @property
-    def dfd_nbins(self) -> float:
+    def dfd_nbins(self) -> int:
         """Fail the test if the DFD bin count is read."""
         raise AssertionError(
             "dfd_nbins should not be accessed when period_ns is explicit"
@@ -43,7 +43,7 @@ def test_build_metadata_attrs_uses_explicit_period_ns_without_dfd_fallback(
 ) -> None:
     """Take the laser timing from `period_ns` without reading the DFD metadata."""
     calibrator = H5OutputBuilder.__new__(H5OutputBuilder)
-    # the builder is made without __init__, so period_ns is not a declared attribute
+    # H5OutputBuilder reads period_ns only through getattr and declares no such attribute
     calibrator.period_ns = 25.0  # type: ignore[attr-defined]
     calibrator.sum_channels_run_id = "sum"
     # the test replaces the method on the instance with a fixed path
@@ -88,7 +88,7 @@ def test_payload_copy_adds_symmetric_source_shape_dtype_attrs(tmp_path: Path) ->
         raw = h5.create_group("raw")
         # required=True makes the copy return a dataset, never None
         copied = cast(
-            "Any",
+            "h5py.Dataset",
             H5DataCalibrator._copy_payload_dataset(
                 h5,
                 raw,
@@ -195,7 +195,7 @@ def test_create_common_shifted_calibration_trace(tmp_path: Path) -> None:
 
         # the trace is written here, so the call returns a dataset, never None
         dataset = cast(
-            "Any",
+            "h5py.Dataset",
             calibrator._create_common_shifted_calibration_trace(
                 output_group,
                 h5,
