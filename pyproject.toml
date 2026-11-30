@@ -89,6 +89,7 @@ warn_unreachable = true
 # packages of the reference group, which the CI type check does not install
 [[tool.mypy.overrides]]
 module = [
+  "brighteyes_flism.*",
   "brighteyes_mcs_dataprep.*",
   "IPython.*",
   "psf_generator.*",
