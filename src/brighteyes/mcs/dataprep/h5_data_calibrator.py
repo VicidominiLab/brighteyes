@@ -5093,62 +5093,6 @@ def calibrate_h5_file(
     ).calibrate()
 
 
-def show_h5_structure(file_path, include_attrs=True, attrs_inline=False):
-    """
-    Return and print a readable tree view of an HDF5 file structure.
-
-    Parameters
-    ----------
-    file_path : str or path-like
-        HDF5 file to inspect.
-    include_attrs : bool, default True
-        If ``True``, include group and dataset attributes in the output.
-    attrs_inline : bool, default False
-        If ``True``, print attributes as indented ``.attrs.<name> = value``
-        lines directly below each group or dataset.
-    """
-    lines = []
-
-    def append_attrs(node, level, node_name=None):
-        if not include_attrs:
-            return
-        attrs_items = list(node.attrs.items())
-        if not attrs_items:
-            return
-        indent = "  " * level
-        if attrs_inline:
-            prefix = f"{node_name}.attrs" if node_name else ".attrs"
-            joined = ", ".join(f"{key}={value!r}" for key, value in attrs_items)
-            lines.append(f"{indent}{prefix}: {joined}")
-            return
-        for key, value in attrs_items:
-            lines.append(f"{indent}@{key} = {value!r}")
-
-    def visit(name, obj):
-        if name == "":
-            lines.append("/")
-            append_attrs(obj, 1)
-            return
-
-        level = name.count("/")
-        prefix = "  " * level
-        node_name = name.split("/")[-1]
-        if isinstance(obj, h5py.Group):
-            lines.append(f"{prefix}{node_name}/")
-            append_attrs(obj, level + 1, node_name=node_name)
-        elif isinstance(obj, h5py.Dataset):
-            lines.append(f"{prefix}{node_name} shape={obj.shape} dtype={obj.dtype}")
-            append_attrs(obj, level + 1, node_name=node_name)
-
-    with h5py.File(file_path, "r") as handle:
-        visit("", handle)
-        handle.visititems(visit)
-
-    structure = "\n".join(lines)
-    print(structure)
-    return structure
-
-
 def show_h5_structure(
     file_path,
     *,
