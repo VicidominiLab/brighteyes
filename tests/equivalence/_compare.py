@@ -1,6 +1,7 @@
 import cmath
 import inspect
 from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -25,7 +26,7 @@ def _kinds(old: object, new: object) -> str:
     return f"{type(old).__name__} vs {type(new).__name__}"
 
 
-def _check_array(old: np.ndarray, new: object, path: str) -> None:
+def _check_array(old: np.ndarray | np.generic, new: object, path: str) -> None:
     if (
         isinstance(old, np.ndarray)
         and old.dtype == object
@@ -47,7 +48,7 @@ def _check_array(old: np.ndarray, new: object, path: str) -> None:
         raise _fail(path, str(error)) from None
 
 
-def _compare(old: object, new: object, path: str, seen: set[tuple[int, int]]) -> None:
+def _compare(old: object, new: Any, path: str, seen: set[tuple[int, int]]) -> None:
     match old:
         case Figure() | Axes():
             if not isinstance(new, Figure | Axes):

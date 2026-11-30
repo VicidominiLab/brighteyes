@@ -2,6 +2,7 @@ import inspect
 import pkgutil
 import sys
 from importlib import import_module
+from typing import cast
 
 import pytest
 
@@ -21,7 +22,8 @@ OLD_MODULES: tuple[str, ...] = ()
 
 
 def _raise(name: str) -> None:
-    raise sys.exception()
+    # The importer calls onerror inside its except block, so an exception is active.
+    raise cast("BaseException", sys.exception())
 
 
 def public_names() -> set[str]:
@@ -77,12 +79,12 @@ def check_inventory(
     )
 
 
-def test_every_public_name_is_covered():
+def test_every_public_name_is_covered() -> None:
     """Give each original definition coverage or an explicit removal reason."""
     check_inventory(public_names(), ALL_CASES, ALL_SKIPPED)
 
 
-def test_removed_name_cannot_remain_in_cases(monkeypatch):
+def test_removed_name_cannot_remain_in_cases(monkeypatch: pytest.MonkeyPatch) -> None:
     """Reject a removed name that still registers an equivalence case."""
     monkeypatch.setattr(
         "tests.equivalence.test_inventory.removed",
@@ -93,7 +95,7 @@ def test_removed_name_cannot_remain_in_cases(monkeypatch):
         check_inventory({"sample.old:removed"}, [case], {})
 
 
-def test_unregistered_public_name_fails():
+def test_unregistered_public_name_fails() -> None:
     """Report a retained original definition without an equivalence case."""
     with pytest.raises(AssertionError, match="names have no case"):
         check_inventory({"sample.old:uncovered"}, [], {})

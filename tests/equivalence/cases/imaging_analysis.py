@@ -1,5 +1,8 @@
 """Equivalence cases for `brighteyes_ism.analysis`."""
 
+from collections.abc import Callable
+from typing import Any, cast
+
 import numpy as np
 
 from .._inputs import CHANNELS, SIZE, ism_dataset, ism_psf, ism_series
@@ -16,7 +19,8 @@ REF = 12
 
 
 def _summed_series() -> np.ndarray:
-    return ism_series().sum(axis=2)
+    # ndarray.sum with an axis is typed Any, and the sum is an ndarray.
+    return cast("np.ndarray", ism_series().sum(axis=2))
 
 
 def _frc_images() -> tuple[np.ndarray, np.ndarray]:
@@ -33,7 +37,7 @@ def _focus_calibration() -> np.ndarray:
     return _summed_series()[8:24, 8:24]
 
 
-def _color_map(call):
+def _color_map(call: Callable[[], Any]) -> tuple[Any, Any, Any]:
     color_map = call()
     color_map.var_bounds = [0, 1]
     color_map.int_bounds = [0, 20]
@@ -46,7 +50,7 @@ def _kl_inputs() -> tuple[np.ndarray, np.ndarray]:
     return dset[:, :, 0] + 1, np.moveaxis(dset[:, :, 1:4], -1, 0) + 1
 
 
-def _gauss_mult_var(call):
+def _gauss_mult_var(call: Callable[..., Any]) -> Any:
     x, y = _meshgrid()
     return call(x, y, np.array([1.0, -2.0]), np.array([[9.0, 2.0], [2.0, 16.0]]))
 

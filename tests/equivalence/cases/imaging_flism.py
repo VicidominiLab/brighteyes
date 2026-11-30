@@ -1,5 +1,8 @@
 """Equivalence cases for `brighteyes_flism`."""
 
+from collections.abc import Callable
+from typing import Any, cast
+
 import numpy as np
 import torch
 from matplotlib import pyplot as plt
@@ -17,11 +20,11 @@ PERIOD_NS = 25.6
 SHORT_T_NS = np.arange(64) * 0.4
 
 
-def _patch_vertices(patch):
+def _patch_vertices(patch: Any) -> Any:
     return patch.get_patch_transform().transform(patch.get_path().vertices)
 
 
-def _drawn(call):
+def _drawn(call: Callable[[], Any]) -> tuple[Any, list[Any]]:
     plt.close("all")
     result = call()
     content = [
@@ -67,7 +70,10 @@ def _lifetime_map() -> tuple[np.ndarray, np.ndarray]:
 
 def _phasor_map() -> np.ndarray:
     summed = flim_stack().sum(-1)
-    return np.fft.fft(summed, axis=-1)[..., 1].conj() / summed.sum(-1)
+    # ndarray.sum is typed Any, and the quotient is an ndarray.
+    return cast(
+        "np.ndarray", np.fft.fft(summed, axis=-1)[..., 1].conj() / summed.sum(-1)
+    )
 
 
 def _calibration_table() -> dict[str, np.ndarray]:
@@ -111,7 +117,7 @@ def _reference_lifetime() -> np.ndarray:
     return _rng().gamma(4.0, 0.5, size=2000) + 1.0
 
 
-def _cmap2d(f, invert):
+def _cmap2d(f: Callable[..., Any], invert: bool) -> Any:
     intensity, lifetime = _lifetime_map()
     parameters = {
         "minTau": 1.5,
@@ -139,7 +145,7 @@ def _shifts() -> np.ndarray:
     return np.linspace(-2.0, 3.0, 25)
 
 
-def _flim_data(cls, **options):
+def _flim_data(cls: Callable[..., Any], **options: Any) -> Any:
     data = cls(freq_exc=40e6, **options)
     data.data_hist = flim_stack().sum((0, 1))
     data.data_hist_irf = flim_reference_stack().sum((0, 1))

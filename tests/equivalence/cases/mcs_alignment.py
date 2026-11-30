@@ -1,7 +1,7 @@
 """Equivalence cases for `brighteyes_mcs_dataprep.alignment`."""
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import torch
@@ -23,7 +23,10 @@ def _data(**kwargs: Any) -> np.ndarray:
 
 
 def _irf(center: float = 3.0, width: float = 0.8) -> np.ndarray:
-    return np.exp(-((np.arange(BINS) - center) ** 2) / (2 * width**2)) + 1e-4
+    # np.exp is typed Any, and the result is an ndarray.
+    return cast(
+        "np.ndarray", np.exp(-((np.arange(BINS) - center) ** 2) / (2 * width**2)) + 1e-4
+    )
 
 
 def _on(*arguments: Callable[[], Any], **kwargs: Any) -> Callable[[Any], Any]:
@@ -93,7 +96,8 @@ def _scaled_model(
     scale: float = 1.0,
 ) -> np.ndarray:
     decay = np.exp(-np.mod(t, period) / tau)
-    return C * scale * decay / decay.sum()
+    # np.exp is typed Any, so the quotient is too; it is an ndarray.
+    return cast("np.ndarray", C * scale * decay / decay.sum())
 
 
 def _fit_data(**kwargs: Any) -> Callable[[Any], Any]:

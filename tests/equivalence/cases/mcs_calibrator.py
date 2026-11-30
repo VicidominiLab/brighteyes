@@ -314,7 +314,9 @@ def _alias_properties(prop: property) -> Any:
         return values, caught, vars(builder)["create_sum_channels"]
 
 
-def _functions(f: Callable[..., Any], output_name: str | None = None, **kwargs: Any):
+def _functions(
+    f: Callable[..., Any], output_name: str | None = None, **kwargs: Any
+) -> tuple[str, Any, Any]:
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         module = import_module(f.__module__)

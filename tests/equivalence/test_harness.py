@@ -1,5 +1,7 @@
 import random
 from collections import Counter
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -14,16 +16,16 @@ from ._registry import Case, new_path, resolve, run
 
 
 class _Box:
-    def __init__(self, value):
+    def __init__(self, value: Any) -> None:
         self.value = value
 
 
-def _same_named_boxes(old_value, new_value):
+def _same_named_boxes(old_value: Any, new_value: Any) -> tuple[Any, Any]:
     """Build two instances of different classes that share one name."""
 
-    def make(value):
+    def make(value: Any) -> Any:
         class Box:
-            def __init__(self, value):
+            def __init__(self, value: Any) -> None:
                 self.value = value
 
         return Box(value)
@@ -31,15 +33,15 @@ def _same_named_boxes(old_value, new_value):
     return make(old_value), make(new_value)
 
 
-def _same_named_callables(old_value, new_value):
+def _same_named_callables(old_value: Any, new_value: Any) -> tuple[Any, Any]:
     """Build two callable instances of different classes that share one name."""
 
-    def make(value):
+    def make(value: Any) -> Any:
         class Net:
-            def __init__(self, value):
+            def __init__(self, value: Any) -> None:
                 self.value = value
 
-            def __call__(self):
+            def __call__(self) -> Any:
                 return self.value
 
         return Net(value)
@@ -47,7 +49,7 @@ def _same_named_callables(old_value, new_value):
     return make(old_value), make(new_value)
 
 
-def test_compare_rejects_different_values():
+def test_compare_rejects_different_values() -> None:
     """Raise AssertionError for values, dtypes, keys, types and attributes that differ."""
     cases = [
         (np.array([1.0, 2.0]), np.array([1.0, 2.5])),
@@ -59,9 +61,12 @@ def test_compare_rejects_different_values():
         (True, 1),
         (pd.Series([1.0]), pd.Series([1.0 + 1e-9])),
         (pd.DataFrame({"x": [1.0]}), pd.DataFrame({"x": [1.0 + 1e-9]})),
-        (np.ma.array([1, 2], mask=[0, 1]), np.ma.array([1, 3], mask=[0, 1])),
-        (np.ma.array([1, 2], mask=[0, 1]), np.ma.array([1, 2], mask=[0, 0])),
-        (np.ma.array([1, 2], mask=[0, 1]), np.array([1, 2])),
+        # numpy accepts an integer mask and the stubs only list booleans.
+        (np.ma.array([1, 2], mask=[0, 1]), np.ma.array([1, 3], mask=[0, 1])),  # type: ignore[arg-type]
+        # numpy accepts an integer mask and the stubs only list booleans.
+        (np.ma.array([1, 2], mask=[0, 1]), np.ma.array([1, 2], mask=[0, 0])),  # type: ignore[arg-type]
+        # numpy accepts an integer mask and the stubs only list booleans.
+        (np.ma.array([1, 2], mask=[0, 1]), np.array([1, 2])),  # type: ignore[arg-type]
         (np.matrix([[1, 2]]), np.array([[1, 2]])),
         _same_named_boxes(1, 2),
         _same_named_callables(1, 2),
@@ -71,7 +76,7 @@ def test_compare_rejects_different_values():
             assert_same(old, new)
 
 
-def test_compare_accepts_equal_values():
+def test_compare_accepts_equal_values() -> None:
     """Accept equal arrays with NaN, data frames, tensors, objects and self references."""
     nested = {"a": np.array([1.0, np.nan]), "b": [np.float64(2.0), (1, "x", None)]}
     assert_same(
@@ -80,7 +85,8 @@ def test_compare_accepts_equal_values():
     frame = pd.DataFrame({"x": [1, 2], "y": [0.5, np.nan]})
     assert_same(frame, frame.copy())
     assert_same(torch.arange(3.0), torch.arange(3.0))
-    assert_same(np.ma.array([1, 2], mask=[0, 1]), np.ma.array([1, 2], mask=[0, 1]))
+    # numpy accepts an integer mask and the stubs only list booleans.
+    assert_same(np.ma.array([1, 2], mask=[0, 1]), np.ma.array([1, 2], mask=[0, 1]))  # type: ignore[arg-type]
     assert_same(*_same_named_boxes(1, 1))
     assert_same(*_same_named_callables(1, 1))
 
@@ -89,13 +95,15 @@ def test_compare_accepts_equal_values():
     assert_same(old, new)
 
 
-def test_compare_names_the_path_of_a_difference():
+def test_compare_names_the_path_of_a_difference() -> None:
     """Put the path of the differing element in the failure message."""
     with pytest.raises(AssertionError, match=r"result\[\"g\"\]\[1\]"):
         assert_same({"g": [1, 2]}, {"g": [1, 3]})
 
 
-def test_exact_relocations_preserve_class_members(monkeypatch):
+def test_exact_relocations_preserve_class_members(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Resolve a class member after its containing class moves."""
     monkeypatch.setattr(
         "tests.equivalence._registry.paths",
@@ -105,7 +113,9 @@ def test_exact_relocations_preserve_class_members(monkeypatch):
     assert method(Counter("aab"), 1) == [("a", 2)]
 
 
-def test_exact_relocations_distinguish_same_named_functions(monkeypatch):
+def test_exact_relocations_distinguish_same_named_functions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Resolve identical old names to their distinct destination functions."""
     monkeypatch.setattr(
         "tests.equivalence._registry.paths",
@@ -115,7 +125,7 @@ def test_exact_relocations_distinguish_same_named_functions(monkeypatch):
     assert resolve(new_path("sample.second:reduce"))([1, 2, 3]) == 3
 
 
-def test_declared_removal_has_no_new_path(monkeypatch):
+def test_declared_removal_has_no_new_path(monkeypatch: pytest.MonkeyPatch) -> None:
     """Refuse to resolve a definition intentionally removed from the package."""
     monkeypatch.setattr(
         "tests.equivalence._registry.removed",
@@ -125,13 +135,13 @@ def test_declared_removal_has_no_new_path(monkeypatch):
         new_path("brighteyes_ism.analysis.Tools_lib:low_pass")
 
 
-def test_compare_rejects_unknown_type():
+def test_compare_rejects_unknown_type() -> None:
     """Raise TypeError naming the type of an object without vars()."""
     with pytest.raises(TypeError, match="memoryview"):
         assert_same(memoryview(b"ab"), memoryview(b"ab"))
 
 
-def test_run_resolves_new_path():
+def test_run_resolves_new_path() -> None:
     """Map each old package prefix to its new location."""
     assert new_path("brighteyes_ism.dataio.mcs:x") == "brighteyes.imaging.io.mcs:x"
     assert (
@@ -141,7 +151,7 @@ def test_run_resolves_new_path():
     assert new_path("brighteyes_flism.tools:x") == "brighteyes.imaging.flism.tools:x"
 
 
-def test_new_path_maps_the_new_packages():
+def test_new_path_maps_the_new_packages() -> None:
     """Map each moved package prefix to its location and refuse a lookalike name."""
     assert (
         new_path("brighteyes_mcs_reader.reader:read_signal")
@@ -160,7 +170,7 @@ def test_new_path_maps_the_new_packages():
         new_path("s2ism_extra:x")
 
 
-def test_run_seeds_each_call():
+def test_run_seeds_each_call() -> None:
     """Seed the random generators identically before the old and the new call."""
     run(
         Case(
@@ -175,7 +185,7 @@ def test_run_seeds_each_call():
     )
 
 
-def test_run_detects_a_change():
+def test_run_detects_a_change() -> None:
     """Raise when the old and the new object give different results."""
     with pytest.raises(AssertionError):
         run(
@@ -185,7 +195,7 @@ def test_run_detects_a_change():
         )
 
 
-def test_mcs_h5_file_is_readable(tmp_path):
+def test_mcs_h5_file_is_readable(tmp_path: Path) -> None:
     """Open the generated file with the reader and read a signal and the raw payload."""
     path = mcs_h5_file(tmp_path / "sample.h5")
     assert read_signal(path).data.shape == (4, 5, 8)

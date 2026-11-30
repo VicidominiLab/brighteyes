@@ -1,5 +1,7 @@
 """Keep numerical comparisons strict across the MCS package rename."""
 
+from pathlib import Path
+
 import h5py
 import numpy as np
 import pytest
@@ -9,7 +11,9 @@ from ._h5_dump import h5_contents
 
 
 @pytest.mark.parametrize("change", ("image", "software_name", "software_version"))
-def test_package_rename_preserves_other_comparisons(tmp_path, change):
+def test_package_rename_preserves_other_comparisons(
+    tmp_path: Path, change: str
+) -> None:
     """Accept only the package rename and reject changed data or other metadata."""
     old = tmp_path / "old.h5"
     new = tmp_path / "new.h5"

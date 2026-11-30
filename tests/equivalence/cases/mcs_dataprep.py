@@ -58,7 +58,7 @@ def _drawn(call: Callable[[], Any]) -> Any:
 
 class _NoLegend:
     @staticmethod
-    def get_texts() -> list:
+    def get_texts() -> list[Any]:
         return []
 
 
