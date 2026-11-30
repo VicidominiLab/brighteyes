@@ -258,7 +258,7 @@ def _normalize_products(
 
 
 def _normalize_collection(
-    collection: dict[str, object] | Iterable[H5OutputProduct] | None,
+    collection: dict[str, Any] | Iterable[H5OutputProduct] | None,
 ) -> list[H5OutputProduct]:
     """Normalize optional collections such as axes and intermediates."""
     if collection is None:
@@ -302,7 +302,7 @@ def _write_dataset(
 
 def _write_dataset_collection(
     group: h5py.Group,
-    collection: dict[str, object] | Iterable[H5OutputProduct] | None,
+    collection: dict[str, Any] | Iterable[H5OutputProduct] | None,
     common_attrs: Mapping[str, Any] | None = None,
 ) -> None:
     for product in _normalize_collection(collection):
@@ -406,10 +406,10 @@ def write_h5_output_run(
     algorithm_name: str = "",
     parameters: Mapping[str, Any] | None = None,
     metadata: Mapping[str, Any] | None = None,
-    axes: dict[str, object] | Iterable[H5OutputProduct] | None = None,
+    axes: dict[str, Any] | Iterable[H5OutputProduct] | None = None,
     inputs: Mapping[str, Any] | None = None,
     attrs: Mapping[str, Any] | None = None,
-    intermediates: dict[str, object] | Iterable[H5OutputProduct] | None = None,
+    intermediates: dict[str, Any] | Iterable[H5OutputProduct] | None = None,
     set_default: bool = False,
     default_product: object = None,
 ) -> tuple[str, str]:

@@ -6,7 +6,14 @@ from __future__ import annotations
 import inspect
 import warnings
 from os import cpu_count
-from typing import TYPE_CHECKING, Any, SupportsFloat, SupportsInt, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    SupportsFloat,
+    SupportsIndex,
+    SupportsInt,
+    cast,
+)
 
 import numpy as np
 from joblib import Parallel, delayed
@@ -231,7 +238,7 @@ class Alignment:
         p0: ArrayLike | None = None,
         sigma: ArrayLike | None = None,
         absolute_sigma: bool = False,
-        bounds: tuple[ArrayLike, ArrayLike] = (-np.inf, np.inf),
+        bounds: Sequence[ArrayLike] = (-np.inf, np.inf),
         circular_curve_period: SupportsFloat | None = None,
         circular_curve_center: SupportsFloat = 0.0,
         circular_params: dict[int, float]
@@ -714,7 +721,7 @@ class Alignment:
         regularization: int = 3,
         model_fn: Callable[..., Any] | None = None,
         p0: ArrayLike | None = None,
-        bounds: tuple[ArrayLike, ArrayLike] | None = None,
+        bounds: Sequence[ArrayLike] | None = None,
         parameter_names: Sequence[str] | None = None,
         param_names: Sequence[str] | None = None,
         model_kwargs: Mapping[str, Any] | None = None,
@@ -821,6 +828,7 @@ class Alignment:
 
         used_tau_reference_ns: float | None = None
 
+        ref_hist_norm: np.ndarray | None
         if irf is None:
             # exactly one of ref and irf is given, checked above
             ref_hist = Alignment.to_numpy_1d(cast("ArrayLike", ref), dtype=float)
@@ -875,13 +883,10 @@ class Alignment:
                 raise ValueError("unable to estimate a valid positive tau_ref from ref")
             used_tau_reference_ns = tau_reference_ns
 
-            ref_hist_norm: np.ndarray | None = Alignment._normalize_histogram_1d(
-                ref_hist, name="ref"
-            )
+            ref_hist_norm = Alignment._normalize_histogram_1d(ref_hist, name="ref")
             irf_hist = np.asarray(
                 Alignment.IRF_from_data_deconvolution(
-                    # assigned above, but narrowing is lost for arrays typed with Any
-                    cast("np.ndarray", ref_hist_norm),
+                    ref_hist_norm,
                     t_ns,
                     C_ref,
                     tau_reference_ns,
@@ -1287,7 +1292,7 @@ class Alignment:
 
     @staticmethod
     def _normalize_fit_bounds(
-        bounds: tuple[ArrayLike, ArrayLike] | None,
+        bounds: Sequence[ArrayLike] | None,
         n_params: int,
         parameter_names: Sequence[str],
         nbin: int,
@@ -1330,7 +1335,7 @@ class Alignment:
     @staticmethod
     def _fit_active_state(
         p0: ArrayLike,
-        bounds: tuple[ArrayLike, ArrayLike],
+        bounds: Sequence[ArrayLike],
         parameter_names: Sequence[str],
         force_C_normalized: bool,
         amplitude_param: str,
@@ -1754,7 +1759,7 @@ class Alignment:
         force_C_normalized: bool = False,
         model_fn: Callable[..., Any] | None = None,
         p0: ArrayLike | None = None,
-        bounds: tuple[ArrayLike, ArrayLike] | None = None,
+        bounds: Sequence[ArrayLike] | None = None,
         parameter_names: Sequence[str] | None = None,
         param_names: Sequence[str] | None = None,
         model_kwargs: Mapping[str, Any] | None = None,
@@ -2010,7 +2015,7 @@ class Alignment:
         force_C_normalized: bool,
         model_fn: Callable[..., Any] | None,
         p0: ArrayLike | None,
-        bounds: tuple[ArrayLike, ArrayLike] | None,
+        bounds: Sequence[ArrayLike] | None,
         parameter_names: Sequence[str] | None,
         param_names: Sequence[str] | None,
         model_kwargs: Mapping[str, Any] | None,
@@ -2077,7 +2082,7 @@ class Alignment:
 
     @staticmethod
     def _fit_map_job_chunk_size(
-        valid_count: int, n_jobs: int, job_chunk_size: int | None
+        valid_count: int, n_jobs: SupportsIndex, job_chunk_size: int | None
     ) -> int:
         if job_chunk_size is not None:
             return max(1, int(job_chunk_size))
@@ -2109,14 +2114,14 @@ class Alignment:
         min_peak_counts: SupportsFloat = 0.0,
         min_nonzero_bins: SupportsInt = 1,
         valid_mask: ArrayLike | None = None,
-        n_jobs: int = 1,
+        n_jobs: SupportsIndex = 1,
         backend: str = "loky",
         job_chunk_size: int | None = None,
         show_progress: bool = True,
         catch_exceptions: bool = True,
         model_fn: Callable[..., Any] | None = None,
         p0: ArrayLike | None = None,
-        bounds: tuple[ArrayLike, ArrayLike] | None = None,
+        bounds: Sequence[ArrayLike] | None = None,
         parameter_names: Sequence[str] | None = None,
         param_names: Sequence[str] | None = None,
         model_kwargs: Mapping[str, Any] | None = None,
@@ -2460,12 +2465,12 @@ class Alignment:
     def sum_channel_applying_shifts(
         data: ArrayLike,
         shifts_array: ArrayLike,
-        axis: int | Sequence[int] | None = (0, 1, 2, 3),
+        axis: SupportsIndex | Sequence[SupportsIndex] | None = (0, 1, 2, 3),
         reverse_shifts: bool = True,
         backend: str = "auto",
         chunk_size: int | None = None,
         show_progress: bool = True,
-    ) -> np.ndarray:
+    ) -> np.ndarray | np.floating[Any]:
         """
         Shift each channel by a fractional cyclic delay and sum the channels.
 
@@ -2590,5 +2595,5 @@ class Alignment:
         if invalid_axis:
             raise np.exceptions.AxisError(invalid_axis[0], ndim=ndim)
 
-        # ndarray.sum is typed as Any
-        return cast("np.ndarray", out.sum(axis=normalized_axis))
+        # ndarray.sum is typed as Any; summing every axis gives a numpy scalar
+        return cast("np.ndarray | np.floating[Any]", out.sum(axis=normalized_axis))

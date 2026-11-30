@@ -26,7 +26,7 @@ Usage example
 
 """
 
-from typing import Any
+from typing import Any, SupportsIndex
 
 import numpy as np
 
@@ -79,7 +79,7 @@ def _quadratic_peak_refine(corr: np.ndarray, peak_idx: int) -> float:
 def estimate_channel_skew(
     data_hist: np.ndarray,
     reference_hist: np.ndarray | None = None,
-    reference_channel: int | None = None,
+    reference_channel: SupportsIndex | None = None,
     upsampling: int = 10,
     apodize: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:

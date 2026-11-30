@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from html import escape
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, SupportsFloat, SupportsIndex, cast
 
 import h5py
 import numpy as np
@@ -159,7 +159,7 @@ class H5DataCalibrator:
         data.
     eps : float, default ``1e-8``
         Numerical stability constant passed to the fitting routines.
-    regularization : float, default ``0``
+    regularization : int, default ``0``
         Regularization strength used during IRF estimation.
     clean_irf : bool, default ``False``
         If ``True`` and ``reference_type="irf"``, apply
@@ -211,16 +211,16 @@ class H5DataCalibrator:
         self,
         data_path: str | PathLike[Any],
         reference_path: str | PathLike[Any],
-        data_key: str | Iterable[str] | None = DEFAULT_DATA_KEY,
-        reference_key: str | Iterable[str] | Mapping[str, Any] | None = None,
+        data_key: str | Path | Iterable[str] | None = DEFAULT_DATA_KEY,
+        reference_key: str | Path | Iterable[str] | dict[str, Any] | None = None,
         reference_type: str = DEFAULT_REFERENCE_TYPE,
-        tau_ref: float | str | None = DEFAULT_TAU_REF,
+        tau_ref: SupportsFloat | str | None = DEFAULT_TAU_REF,
         fit_mode: str = DEFAULT_FIT_MODE,
         fit_type: str = DEFAULT_FIT_TYPE,
-        C_ref: float = DEFAULT_C_REF,
+        C_ref: SupportsFloat = DEFAULT_C_REF,
         output_path: str | PathLike[Any] | None = None,
         overwrite: bool = DEFAULT_OVERWRITE,
-        channels: Iterable[int] | None = None,
+        channels: Iterable[SupportsIndex] | None = None,
         calibration_key: str = "calibration",
         period_ns: float | None = None,
         initial_tau: float | None = None,
@@ -238,7 +238,7 @@ class H5DataCalibrator:
         lifetime_param: str = "tau",
         irf_iterations: int = DEFAULT_IRF_ITERATIONS,
         eps: float = 1e-8,
-        regularization: float = DEFAULT_REGULARIZATION,
+        regularization: int = DEFAULT_REGULARIZATION,
         clean_irf: bool = DEFAULT_CLEAN_IRF,
         irf_corrections_type: str = DEFAULT_IRF_CORRECTIONS_TYPE,
         channel_skew_type: str = DEFAULT_CHANNEL_SKEW_TYPE,
@@ -373,7 +373,7 @@ class H5DataCalibrator:
 
     @classmethod
     def _normalize_key_sequence(
-        cls, keys: str | Iterable[str] | None, param_name: str
+        cls, keys: str | Path | Iterable[str] | None, param_name: str
     ) -> list[str]:
         if keys is None:
             keys = cls.DEFAULT_DATA_KEYS
@@ -397,7 +397,7 @@ class H5DataCalibrator:
 
     @staticmethod
     def _normalize_reference_keys(
-        reference_key: str | Iterable[str] | Mapping[str, Any] | None,
+        reference_key: str | Path | Iterable[str] | dict[str, Any] | None,
         data_keys: Sequence[str],
     ) -> dict[str, str]:
         if reference_key is None:
@@ -618,7 +618,7 @@ class H5DataCalibrator:
 
     @staticmethod
     def _resolve_channels(
-        channels: Iterable[int] | None, channel_count: int
+        channels: Iterable[SupportsIndex] | None, channel_count: int
     ) -> list[int]:
         if channels is None:
             return list(range(int(channel_count)))
@@ -3113,9 +3113,9 @@ class H5OutputBuilder:
         sum_run_id: str | None = None,
         sum_channels_with_skew_correction_run_id: str = DEFAULT_SUM_CHANNELS_WITH_SKEW_CORRECTION_RUN_ID,
         sum_using_shift_run_id: str | None = None,
-        channels: Iterable[int] | None = None,
-        aux_channels: Iterable[int] | None = None,
-        extra_channels: Iterable[int] | None = None,
+        channels: Iterable[SupportsIndex] | None = None,
+        aux_channels: Iterable[SupportsIndex] | None = None,
+        extra_channels: Iterable[SupportsIndex] | None = None,
         include_aux_sum: bool | None = None,
         include_extra_sum: bool = True,
         include_aux_shifted_sum: bool | None = None,
@@ -3482,7 +3482,7 @@ class H5OutputBuilder:
 
     @staticmethod
     def _resolve_channels(
-        channels: Iterable[int] | None, channel_count: int, label: str
+        channels: Iterable[SupportsIndex] | None, channel_count: int, label: str
     ) -> list[int]:
         if channels is None:
             return list(range(int(channel_count)))
@@ -5100,18 +5100,19 @@ def add_output_to_h5_file(
 def calibrate_h5_file(
     data_path: str | PathLike[Any],
     reference_path: str | PathLike[Any],
-    data_key: str | Iterable[str] | None = DEFAULT_DATA_KEY,
+    data_key: str | Path | Iterable[str] | None = DEFAULT_DATA_KEY,
     reference_key: str
+    | Path
     | Iterable[str]
-    | Mapping[str, Any]
+    | dict[str, Any]
     | None = DEFAULT_REFERENCE_KEY,
     reference_type: str = DEFAULT_REFERENCE_TYPE,
-    tau_ref: float | str | None = DEFAULT_TAU_REF,
+    tau_ref: SupportsFloat | str | None = DEFAULT_TAU_REF,
     fit_mode: str = DEFAULT_FIT_MODE,
     fit_type: str = DEFAULT_FIT_TYPE,
-    C_ref: float = DEFAULT_C_REF,
+    C_ref: SupportsFloat = DEFAULT_C_REF,
     irf_iterations: int = DEFAULT_IRF_ITERATIONS,
-    regularization: float = DEFAULT_REGULARIZATION,
+    regularization: int = DEFAULT_REGULARIZATION,
     clean_irf: bool = DEFAULT_CLEAN_IRF,
     irf_corrections_type: str = DEFAULT_IRF_CORRECTIONS_TYPE,
     channel_skew_type: str = DEFAULT_CHANNEL_SKEW_TYPE,
@@ -5166,7 +5167,7 @@ def calibrate_h5_file(
         Reference amplitude scaling factor.
     irf_iterations : int, default ``300``
         Number of iterations used when estimating the IRF.
-    regularization : float, default ``0``
+    regularization : int, default ``0``
         Regularization strength used during IRF estimation.
     clean_irf : bool, default ``False``
         If ``True`` and ``reference_type="irf"``, apply
