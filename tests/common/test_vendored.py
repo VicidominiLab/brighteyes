@@ -5,6 +5,8 @@ import torch
 
 from brighteyes.common._arrays import rotate_nearest
 from brighteyes.common._fitting import r2_score
+from brighteyes.common._registration import phase_cross_correlation
+from brighteyes.common._signal import gaussian_blur
 
 VENDORED = Path(__file__).resolve().parents[1] / "data" / "vendored"
 
@@ -25,3 +27,27 @@ def test_rotate_nearest_matches_torchvision() -> None:
         for i, angle in enumerate(data["angles"]):
             expected = torch.from_numpy(data[f"expected_{i}"])
             assert torch.equal(rotate_nearest(image, float(angle)), expected)
+
+
+def test_phase_cross_correlation_matches_scikit_image() -> None:
+    """Reproduce scikit-image's upsampled registration of a 2D and a 1D pair."""
+    with np.load(VENDORED / "phase_cross_correlation.npz") as data:
+        for name in ("2d", "1d"):
+            shift, error, phasediff = phase_cross_correlation(
+                data[f"reference_{name}"],
+                data[f"moving_{name}"],
+                upsample_factor=100,
+                normalization=None,
+            )
+            assert np.array_equal(shift, data[f"shift_{name}"])
+            assert error == data[f"error_{name}"]
+            assert np.array_equal(phasediff, data[f"phasediff_{name}"])
+
+
+def test_gaussian_blur_matches_scikit_image() -> None:
+    """Reproduce scikit-image's blur of a float64 and a uint16 channel stack."""
+    with np.load(VENDORED / "gaussian.npz") as data:
+        for name in ("float", "uint16"):
+            blurred = gaussian_blur(data[f"image_{name}"], 1.5, channel_axis=-1)
+            assert np.array_equal(blurred, data[f"expected_{name}"])
+            assert blurred.dtype == data[f"expected_{name}"].dtype

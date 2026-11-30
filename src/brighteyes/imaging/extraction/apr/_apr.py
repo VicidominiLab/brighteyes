@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING, cast
 
 import numpy as np
 from scipy.ndimage import fourier_shift, shift
-from skimage.filters import gaussian
-from skimage.registration import phase_cross_correlation
 
+from ....common._registration import phase_cross_correlation
+from ....common._signal import gaussian_blur
 from ..._windows import hann_window_2d
 
 if TYPE_CHECKING:
@@ -70,9 +70,7 @@ def ShiftVectors(
     # Low-pass filter dataset
 
     if filter_sigma > 0:
-        dsetW = cast("Callable[..., np.ndarray]", gaussian)(
-            dsetW, sigma=filter_sigma, channel_axis=-1
-        )
+        dsetW = gaussian_blur(dsetW, filter_sigma, channel_axis=-1)
 
     # Calculate shift-vectors
 
@@ -80,10 +78,9 @@ def ShiftVectors(
     error = np.empty((sz[-1], 2))
 
     for i in range(sz[-1]):
-        shift_vec[i, :], error[i, :], _ = cast(
-            "Callable[..., tuple[np.ndarray, np.ndarray, float]]",
-            phase_cross_correlation,
-        )(dsetW[:, :, ref], dsetW[:, :, i], upsample_factor=usf, normalization=None)
+        shift_vec[i, :], error[i, :], _ = phase_cross_correlation(
+            dsetW[:, :, ref], dsetW[:, :, i], upsample_factor=usf, normalization=None
+        )
 
     return shift_vec, error
 

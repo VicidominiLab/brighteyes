@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 # Origin: VicidominiLab/BrightEyes-ISM, src/brighteyes_ism/simulation/detector.py at d799720.
-from typing import Any, Protocol, cast
+from typing import Protocol, cast
 
 import numpy as np
 import torch
 from numpy.typing import NDArray
-from skimage.draw import polygon
 
 from ....common._arrays import rotate_nearest
 from ...convolution import partial_convolution
+from ._polygon import polygon
 
 Array = NDArray[np.int64]
 FloatArray = NDArray[np.float64]
@@ -66,7 +66,7 @@ def hexagon(n: int, radius: float) -> FloatArray:
 
     hex_pinhole = np.zeros((n, n))
 
-    idx = cast("Any", polygon)(x, y, shape=(n, n))
+    idx = polygon(x, y, (n, n))
     hex_pinhole[idx] = 1
 
     return hex_pinhole.T

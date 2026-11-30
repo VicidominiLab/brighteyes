@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
 license-files = [
   "LICENSE",
+  "src/brighteyes/common/LICENSE-scikit-image",
   "src/brighteyes/common/LICENSE-torchvision",
   "src/brighteyes/mcs/reader/LICENSE",
 ]
