@@ -64,7 +64,7 @@ def write_capture(
         if any(np.asarray(array).dtype.hasobject for array in arrays.values()):
             raise ValueError("capture arrays must not contain Python objects")
     directory.mkdir(parents=True, exist_ok=False)
-    # numpy types **kwds as if one of them could be allow_pickle
+    # mypy checks an unpacked dict against allow_pickle: bool too
     np.savez_compressed(directory / "inputs.npz", **cast("dict[str, Any]", inputs))
     np.savez_compressed(directory / "outputs.npz", **cast("dict[str, Any]", outputs))
     metadata = {
