@@ -40,8 +40,10 @@ def test_phase_cross_correlation_matches_scikit_image() -> None:
                 normalization=None,
             )
             assert np.array_equal(shift, data[f"shift_{name}"])
-            assert error == data[f"error_{name}"]
-            assert np.array_equal(phasediff, data[f"phasediff_{name}"])
+            # both come from a near-cancelling subtraction, so their last
+            # digits follow the CPU's FFT summation order
+            np.testing.assert_allclose(error, data[f"error_{name}"], rtol=1e-8)
+            np.testing.assert_allclose(phasediff, data[f"phasediff_{name}"], rtol=1e-8)
 
 
 def test_gaussian_blur_matches_scikit_image() -> None:
