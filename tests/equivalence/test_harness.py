@@ -1,6 +1,8 @@
 import random
+import sys
 from collections import Counter
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import numpy as np
@@ -133,6 +135,32 @@ def test_declared_removal_has_no_new_path(monkeypatch: pytest.MonkeyPatch) -> No
     )
     with pytest.raises(ValueError, match="removed name"):
         new_path("brighteyes_ism.analysis.Tools_lib:low_pass")
+
+
+def test_member_relocation_renames_a_method(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Resolve a static method of an old class to a module-level function."""
+    monkeypatch.setattr(
+        "tests.equivalence._registry.members",
+        {"pkg.old:Holder.method": "pkg.new:function"},
+    )
+    assert new_path("pkg.old:Holder.method") == "pkg.new:function"
+
+
+def test_adapter_wraps_only_the_new_side(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Call the merged function through its adapter and the old one directly."""
+    old, new = ModuleType("sample_old"), ModuleType("sample_new")
+    old.twice = lambda x: 2 * x  # type: ignore[attr-defined]
+    new.times = lambda x, k: k * x  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "sample_old", old)
+    monkeypatch.setitem(sys.modules, "sample_new", new)
+    monkeypatch.setattr(
+        "tests.equivalence._registry.paths", {"sample_old:twice": "sample_new:times"}
+    )
+    monkeypatch.setattr(
+        "tests.equivalence._registry.adapters",
+        {"sample_old:twice": lambda new: lambda x: new(x, 2)},
+    )
+    run(Case("sample_old:twice", lambda f: f(3)))
 
 
 def test_compare_rejects_unknown_type() -> None:
