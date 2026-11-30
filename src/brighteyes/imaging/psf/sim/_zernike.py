@@ -55,11 +55,13 @@ def zernike_polynomials(
     Raises
     ------
     ValueError
-        If a mode is negative or an unknown name, or a selected mode is above
-        `mode`.
+        If a mode is negative or an unknown name, a selected mode is above
+        `mode`, or `select` holds a single mode other than `mode`.
     TypeError
         If `size` is not a nonnegative integer or a mode is neither an
         integer nor a string.
+    IndexError
+        If `select` selects no mode.
     """
     orders = validate_inputs(mode, select, size)
     order_max = orders[-1]
@@ -149,12 +151,16 @@ def validate_inputs(
 ) -> list[int]:
     """Return the sorted OSA indices that `mode` and `select` ask for.
 
+    The list is empty when `select` selects no mode.
+
     Raises
     ------
     ValueError
-        If a mode is invalid, or a selected mode is above `mode`.
+        If a mode is invalid, a selected mode is above `mode`, or `select`
+        holds a single mode other than `mode`.
     TypeError
-        If `size` is not a nonnegative integer.
+        If `size` is not a nonnegative integer or a mode is neither an
+        integer nor a string.
     """
     if type(size) is not int or size < 0:
         raise TypeError(
