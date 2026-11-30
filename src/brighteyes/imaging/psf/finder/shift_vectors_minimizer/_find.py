@@ -3,14 +3,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy.optimize import minimize
 
 from brighteyes.imaging.psf.sim import airy_to_hex, det_coords
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping, Sequence
 
 FloatArray = NDArray[np.float64]
 

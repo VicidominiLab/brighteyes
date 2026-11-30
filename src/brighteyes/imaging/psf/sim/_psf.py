@@ -4,9 +4,8 @@
 from __future__ import annotations
 
 import copy as cp
-from collections.abc import Sequence
 from numbers import Number
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import torch
@@ -17,6 +16,9 @@ from zernikepy.zernike_polynomials import lookup_table
 
 from ...convolution import partial_convolution
 from ._detector import custom_detector
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 Array = NDArray[np.float64]
 

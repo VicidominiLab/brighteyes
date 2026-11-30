@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import inspect
 import warnings
+from os import cpu_count
 
 import numpy as np
+from joblib import Parallel, delayed
 from tqdm.auto import tqdm
 
 try:
@@ -44,6 +46,7 @@ class Alignment:
 
     @staticmethod
     def to_numpy_1d(x, dtype=None):
+        """Return `x` as a NumPy array, moving a tensor to the CPU first."""
         if torch is not None and torch.is_tensor(x):
             x = x.detach().cpu().numpy()
         x = np.asarray(x)
@@ -53,6 +56,7 @@ class Alignment:
 
     @staticmethod
     def to_torch_1d(x, dtype=None, device=None):
+        """Return `x` as a torch tensor, cloning an existing tensor."""
         Alignment._require_torch()
         if torch.is_tensor(x):
             tensor = x.detach().clone()
@@ -366,7 +370,6 @@ class Alignment:
                 raise ValueError("mode='binned' requires uniformly spaced t values")
 
             t_start_ns = t_local_ns - 0.5 * dt_ns
-            t_end_ns = t_start_ns + dt_ns
             u0_ns = np.mod(t_start_ns, period_ns)
             u1_ns = u0_ns + dt_ns
             denom = 1 - np.exp(-period_ns / tau_ns)
@@ -410,6 +413,7 @@ class Alignment:
 
     @staticmethod
     def rectangular_IRF(t, dt):
+        """Return a rectangular IRF of half-width `dt` at half the span of `t`."""
         t_ns = Alignment.to_numpy_1d(t, dtype=float)
         dt_ns = float(dt)
         offset_ns = (t_ns.max() - t_ns.min()) / 2
@@ -421,6 +425,7 @@ class Alignment:
     def pad_tensor(
         x: torch.Tensor, pad_left: int, pad_right: int, dim: int, mode: str = "reflect"
     ):
+        """Pad `x` along `dim` with the given padding mode."""
         Alignment._require_torch()
         if pad_left == 0 and pad_right == 0:
             return x
@@ -458,6 +463,7 @@ class Alignment:
 
     @staticmethod
     def median_filter(x: torch.Tensor, window_size=3, dims=None, mode="reflect"):
+        """Apply a moving median filter to `x` along `dims`."""
         Alignment._require_torch()
         if dims is None:
             dims = list(range(x.ndim))
@@ -489,6 +495,7 @@ class Alignment:
         axis: str = "jk",
         fourier: tuple = (False, False),
     ):
+        """Convolve `volume` with `kernel` over the `axis` dimensions by FFT."""
         Alignment._require_torch()
         dim3 = dim1 + dim2
         dim3 = "".join(sorted(set(dim3), key=dim3.index))
@@ -559,6 +566,7 @@ class Alignment:
 
     @staticmethod
     def linear_shift(data, shift_value, cyclic=True):
+        """Shift a histogram by a fractional number of bins."""
         hist = Alignment.to_numpy_1d(data, dtype=float)
         x = np.arange(hist.shape[0], dtype=float) - float(shift_value)
         if not cyclic:
@@ -1282,7 +1290,8 @@ class Alignment:
     ):
         try:
             model = Alignment.to_numpy_1d(model_function(t_ns, *params), dtype=float)
-        except Exception:
+        # a user-supplied model may raise anything; treat it as an invalid fit
+        except Exception:  # noqa: BLE001
             if invalid_fill is None:
                 return None
             return np.full(int(expected_len), float(invalid_fill), dtype=float)
@@ -1361,9 +1370,7 @@ class Alignment:
 
     @staticmethod
     def _prepare_fit_irf(data_hist_norm, irf_hist_norm, initial_dT):
-        """
-        Optionally pre-shift the IRF so the optimizer fits a small residual dT.
-        """
+        """Optionally pre-shift the IRF so the optimizer fits a small residual dT."""
         if initial_dT is not None:
             return irf_hist_norm, initial_dT, None
 
@@ -1875,7 +1882,7 @@ class Alignment:
         hist = np.asarray(hist, dtype=float)
 
         try:
-            fit_res, cov = Alignment.perform_fit_data(
+            fit_res, _cov = Alignment.perform_fit_data(
                 t=t,
                 data=hist,
                 irf=irf,
@@ -1935,12 +1942,7 @@ class Alignment:
         if int(n_jobs) > 0:
             worker_count = int(n_jobs)
         else:
-            try:
-                from os import cpu_count
-
-                worker_count = cpu_count() or 1
-            except Exception:  # pragma: no cover - extremely defensive fallback
-                worker_count = 1
+            worker_count = cpu_count() or 1
 
         target_chunks = max(worker_count * 8, 1)
         return max(1, int(np.ceil(valid_count / target_chunks)))
@@ -2075,28 +2077,28 @@ class Alignment:
             return fit_maps
 
         progress = tqdm if show_progress else (lambda x, **kwargs: x)
-        worker_kwargs = dict(
-            nx=nx,
-            t=t_ns,
-            irf=irf_hist,
-            period=float(period),
-            initial_tau=initial_tau,
-            initial_dT=initial_dT,
-            initial_C=initial_C,
-            mode=mode,
-            fit_type=fit_type,
-            force_C_normalized=resolved_force_C_normalized,
-            model_fn=model_fn,
-            p0=p0_full if model_fn is not None else p0,
-            bounds=bounds,
-            parameter_names=resolved_parameter_names,
-            param_names=None,
-            model_kwargs=model_kwargs,
-            amplitude_param=amplitude_param,
-            delay_param=delay_param,
-            lifetime_param=lifetime_param,
-            catch_exceptions=catch_exceptions,
-        )
+        worker_kwargs = {
+            "nx": nx,
+            "t": t_ns,
+            "irf": irf_hist,
+            "period": float(period),
+            "initial_tau": initial_tau,
+            "initial_dT": initial_dT,
+            "initial_C": initial_C,
+            "mode": mode,
+            "fit_type": fit_type,
+            "force_C_normalized": resolved_force_C_normalized,
+            "model_fn": model_fn,
+            "p0": p0_full if model_fn is not None else p0,
+            "bounds": bounds,
+            "parameter_names": resolved_parameter_names,
+            "param_names": None,
+            "model_kwargs": model_kwargs,
+            "amplitude_param": amplitude_param,
+            "delay_param": delay_param,
+            "lifetime_param": lifetime_param,
+            "catch_exceptions": catch_exceptions,
+        }
 
         if int(n_jobs) == 1:
             results = [
@@ -2106,11 +2108,6 @@ class Alignment:
                 for idx in progress(valid_indices, desc="Fitting pixels")
             ]
         else:
-            try:
-                from joblib import Parallel, delayed
-            except ImportError as exc:  # pragma: no cover - optional dependency
-                raise ImportError("joblib is required when n_jobs is not 1") from exc
-
             chunk_size = Alignment._fit_map_job_chunk_size(
                 valid_indices.size,
                 n_jobs=n_jobs,
@@ -2168,6 +2165,7 @@ class Alignment:
 
     @staticmethod
     def phasor_delay_from_hist(hist, period_ns, harmonic=1):
+        """Return a histogram's phasor, its phase and the delay in ns."""
         hist = Alignment.to_numpy_1d(hist, dtype=float)
         phasor_value = np.fft.fft(hist / hist.sum())[harmonic].conj()
         phase_rad = np.mod(np.angle(phasor_value), 2 * np.pi)
@@ -2176,6 +2174,7 @@ class Alignment:
 
     @staticmethod
     def hist_for_plot(hist):
+        """Return a histogram as a NumPy array for plotting."""
         return Alignment.to_numpy_1d(hist)
 
     @staticmethod
@@ -2303,8 +2302,9 @@ class Alignment:
         show_progress=True,
     ):
         """
-        Apply fractional cyclic shifts to the channel dimension of histogram data
-        and sum all channels, conserving total counts.
+        Shift each channel by a fractional cyclic delay and sum the channels.
+
+        The sum conserves the total counts.
 
         Parameters
         ----------

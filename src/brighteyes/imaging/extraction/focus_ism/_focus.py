@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import multiprocessing
-from collections.abc import Sequence
 from typing import TYPE_CHECKING, cast
 
 import matplotlib.pyplot as plt
@@ -20,6 +19,8 @@ from tqdm import trange
 from .. import apr as APR
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from matplotlib.axes import Axes
     from matplotlib.backend_bases import MouseEvent
     from matplotlib.figure import Figure

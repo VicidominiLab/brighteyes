@@ -27,6 +27,12 @@ try:
 except ImportError:  # pragma: no cover - Python < 3.8 fallback
     PackageNotFoundError = Exception
     version = None
+try:
+    from IPython.display import HTML
+    from IPython.display import display as ipy_display
+except ImportError:
+    HTML = None
+    ipy_display = None
 
 __all__ = [
     "H5DataCalibrator",
@@ -482,7 +488,8 @@ class H5DataCalibrator:
                 continue
             try:
                 value = getattr(metadata, key)
-            except Exception:
+            # a metadata property that fails to compute is left out of the listing
+            except Exception:  # noqa: BLE001, S112
                 continue
             if callable(value):
                 continue
@@ -491,6 +498,7 @@ class H5DataCalibrator:
 
     @staticmethod
     def build_time_axis(metadata, nbin=None, period_ns=None):
+        """Return the bin count, bin width, period and time axis in ns."""
         if nbin is None:
             metadata_nbin = H5DataCalibrator._metadata_first(
                 metadata,
@@ -1216,7 +1224,8 @@ class H5DataCalibrator:
                 period_ns=self.period_ns,
             )
             return nbin, dt_ns, period_ns, t_ns, "ns", []
-        except Exception as exc:
+        # any failure falls back to a bin-index axis, with the error in the messages
+        except Exception as exc:  # noqa: BLE001
             return (
                 int(timebins),
                 np.nan,
@@ -2092,6 +2101,7 @@ class H5DataCalibrator:
         )
 
     def calibrate(self):
+        """Write the calibrated data to the output file and return its path."""
         data_metadata = reader_legacy.metadata_load(str(self.data_path))
         reference_metadata = reader_legacy.metadata_load(str(self.reference_path))
         output_path = self._prepare_output_file()
@@ -2558,7 +2568,8 @@ class H5DataCalibrator:
                                 ),
                                 "irf_type": str(fit_result["irf_source"]),
                             }
-                        except Exception as exc:
+                        # one channel's failed fit is warned about, not fatal
+                        except Exception as exc:  # noqa: BLE001
                             warnings.warn(
                                 (
                                     f"Calibration fit failed for data key {data_key!r}, channel "
@@ -3138,6 +3149,7 @@ class H5OutputBuilder:
 
     @property
     def create_sum(self):
+        """Deprecated alias of `create_sum_channels`."""
         self._warn_deprecated_alias("create_sum", "create_sum_channels")
         return self.create_sum_channels
 
@@ -3148,6 +3160,7 @@ class H5OutputBuilder:
 
     @property
     def create_sum_using_shift(self):
+        """Deprecated alias of `create_sum_channels_with_skew_correction`."""
         self._warn_deprecated_alias(
             "create_sum_using_shift",
             "create_sum_channels_with_skew_correction",
@@ -3164,6 +3177,7 @@ class H5OutputBuilder:
 
     @property
     def create_sum_shifted(self):
+        """Deprecated alias of `create_sum_channels_with_skew_correction`."""
         self._warn_deprecated_alias(
             "create_sum_shifted",
             "create_sum_channels_with_skew_correction",
@@ -3180,6 +3194,7 @@ class H5OutputBuilder:
 
     @property
     def sum_run_id(self):
+        """Deprecated alias of `sum_channels_run_id`."""
         self._warn_deprecated_alias("sum_run_id", "sum_channels_run_id")
         return self.sum_channels_run_id
 
@@ -3190,6 +3205,7 @@ class H5OutputBuilder:
 
     @property
     def sum_using_shift_run_id(self):
+        """Deprecated alias of `sum_channels_with_skew_correction_run_id`."""
         self._warn_deprecated_alias(
             "sum_using_shift_run_id",
             "sum_channels_with_skew_correction_run_id",
@@ -3344,7 +3360,8 @@ class H5OutputBuilder:
     def _read_mcs_metadata(path):
         try:
             return reader_legacy.metadata_load(str(path))
-        except Exception:
+        # a file the legacy reader cannot parse simply has no MCS metadata
+        except Exception:  # noqa: BLE001
             return None
 
     @staticmethod
@@ -3668,12 +3685,15 @@ class H5OutputBuilder:
             if extra_dataset is not None
             else None
         )
-        if primary_info is not None and extra_info is not None:
-            if primary_info["shape"][:-1] != extra_info["shape"][:-1]:
-                raise ValueError(
-                    "SPAD and aux data must share all non-channel dimensions "
-                    f"(got {primary_info['shape']} and {extra_info['shape']})"
-                )
+        if (
+            primary_info is not None
+            and extra_info is not None
+            and primary_info["shape"][:-1] != extra_info["shape"][:-1]
+        ):
+            raise ValueError(
+                "SPAD and aux data must share all non-channel dimensions "
+                f"(got {primary_info['shape']} and {extra_info['shape']})"
+            )
         return primary_info, extra_info
 
     def _resolve_analog_source_info(self, handle):
@@ -5316,7 +5336,7 @@ def show_h5_structure_html(
                 obj[child_key],
                 depth + 1,
             )
-            for child_key in obj.keys()
+            for child_key in obj
         )
         children_block = (
             f"<ul data-depth='{depth + 1}'>{children_html}</ul>"
@@ -5357,9 +5377,7 @@ def show_h5_structure_html(
     # ── build tree ─────────────────────────────────────────────────────────────
     with h5py.File(file_path, "r") as fh:
         root_attrs_html = _render_attrs(fh, "/")
-        children_html = "".join(
-            _render_node(key, fh[key], depth=1) for key in fh.keys()
-        )
+        children_html = "".join(_render_node(key, fh[key], depth=1) for key in fh)
 
     js = textwrap.dedent("""
     <script>
@@ -5563,13 +5581,7 @@ def show_h5_structure_html(
         f"</div>"
     )
 
-    if display_output:
-        try:
-            from IPython.display import HTML
-            from IPython.display import display as ipy_display
-
-            ipy_display(HTML(html_output))
-        except ImportError:
-            pass
+    if display_output and ipy_display is not None:
+        ipy_display(HTML(html_output))
 
     return html_output

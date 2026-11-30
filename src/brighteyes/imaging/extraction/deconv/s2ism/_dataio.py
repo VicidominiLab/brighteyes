@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from importlib import import_module
 from os import PathLike
-from types import ModuleType
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
+    from types import ModuleType
     from typing import Any
 
     import h5py

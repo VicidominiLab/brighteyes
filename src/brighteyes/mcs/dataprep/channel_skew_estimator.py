@@ -149,9 +149,7 @@ def estimate_channel_skew(
     shifts = np.zeros(nch, dtype=float)
     errors = np.full(nch, np.nan, dtype=float)
 
-    # FFT of reference (single column)
     ref_vec = ref[:, 0]
-    F_ref = np.fft.fft(ref_vec)
 
     for i in range(nch):
         sig = data[:, i]

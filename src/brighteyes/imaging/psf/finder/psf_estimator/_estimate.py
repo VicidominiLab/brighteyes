@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -12,13 +12,15 @@ from scipy.special import kl_div as kl
 from scipy.stats import pearsonr as pearson
 
 import brighteyes.imaging.utils as tool
-from brighteyes.imaging._types import Array
 from brighteyes.imaging.extraction.apr import ShiftVectors
 from brighteyes.imaging.psf import sim
 
 from .. import mag_finder as mag
 from .. import misalignment as mis
 from .. import shift_vectors_minimizer as svm
+
+if TYPE_CHECKING:
+    from brighteyes.imaging._types import Array
 
 
 class GridFinder(sim.GridParameters):

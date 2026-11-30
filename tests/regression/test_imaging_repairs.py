@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 import h5py
 import matplotlib.pyplot as plt
 import numpy as np
-import pytest
 
 from brighteyes.imaging import flism
 from brighteyes.imaging.extraction.deconv.ism import MultiImg_RL_FFT
@@ -18,6 +17,7 @@ from brighteyes.imaging.plotting import depth_stack
 from brighteyes.mcs.dataprep import Alignment
 
 if TYPE_CHECKING:
+    import pytest
     from numpy.typing import NDArray
 
 

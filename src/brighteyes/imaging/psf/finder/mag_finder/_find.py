@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 # Origin: VicidominiLab/s2ISM, src/s2ism/mag_finder.py at 10bb5fc.
-from collections.abc import Mapping
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy.optimize import minimize
 from scipy.signal import convolve
 from scipy.special import jv
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 FloatArray = NDArray[np.floating[Any]]
 

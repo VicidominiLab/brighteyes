@@ -5,12 +5,14 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from os import PathLike
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import h5py
 import numpy as np
+
+if TYPE_CHECKING:
+    from os import PathLike
 
 ChannelSelection = int | Literal["sum"] | None
 
@@ -390,7 +392,8 @@ def _dataset_at(handle: h5py.File, path: str) -> h5py.Dataset:
         raise ValueError(f"HDF5 dataset {path!r} not found")
     node = handle[key]
     if not isinstance(node, h5py.Dataset):
-        raise ValueError(f"HDF5 object {path!r} is not a dataset")
+        # callers handle every bad path, missing or not a dataset, as ValueError
+        raise ValueError(f"HDF5 object {path!r} is not a dataset")  # noqa: TRY004
     return node
 
 
