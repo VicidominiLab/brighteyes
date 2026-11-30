@@ -1,7 +1,16 @@
+import numpy as np
+import pytest
 import torch
+from scipy import ndimage
 from torch.fft import fftn, ifftn, ifftshift
 
-from brighteyes.common import partial_convolution
+from brighteyes.common import (
+    bin_pixels,
+    median_filter,
+    pad_tensor,
+    partial_convolution,
+    shift_linear,
+)
 
 
 def _partial_convolution_fft(
@@ -25,6 +34,36 @@ def _partial_convolution_fft(
     return torch.real(conv)
 
 
+def _block_sum(data: np.ndarray, n: int, first: int) -> np.ndarray:
+    moved = np.moveaxis(data, (first, first + 1), (0, 1))
+    rows, columns = moved.shape[0] // n, moved.shape[1] // n
+    total = np.empty((rows, columns, *moved.shape[2:]), dtype=data.dtype)
+    for i in range(rows):
+        for j in range(columns):
+            block = moved[i * n : (i + 1) * n, j * n : (j + 1) * n]
+            total[i, j] = block.sum(axis=(0, 1))
+    return np.moveaxis(total, (0, 1), (first, first + 1))
+
+
+def test_pad_tensor_takes_mode_by_position_and_keyword() -> None:
+    """Reflect a tensor the same way whether the mode is positional or a keyword."""
+    x = torch.arange(30.0).reshape(6, 5)
+    expected = x[[2, 1, 0, 1, 2, 3, 4, 5, 4, 3, 2]]
+    assert torch.equal(pad_tensor(x, 2, 3, 0, "reflect"), expected)
+    assert torch.equal(pad_tensor(x, 2, 3, 0, mode="reflect"), expected)
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_median_filter_keeps_the_dtype(dtype: torch.dtype) -> None:
+    """Filter float32 and float64 tensors as SciPy's mirrored median does."""
+    values = np.random.default_rng(0).normal(size=(9, 7))
+    x = torch.as_tensor(values, dtype=dtype)
+    filtered = median_filter(x, 3, dims=[0])
+    expected = ndimage.median_filter(x.numpy(), size=(3, 1), mode="mirror")
+    assert filtered.dtype == dtype
+    assert np.array_equal(filtered.numpy(), expected)
+
+
 def test_partial_convolution_matches_the_calibration_copy() -> None:
     """Convolve as Alignment.partial_convolution_fft did, transformed inputs included."""
     generator = torch.Generator().manual_seed(0)
@@ -39,3 +78,22 @@ def test_partial_convolution_matches_the_calibration_copy() -> None:
         partial_convolution(volume, kernel_fft, "tc", "t", "t", fourier=(False, True)),
         _partial_convolution_fft(volume, kernel_fft, "tc", "t", "t", (False, True)),
     )
+
+
+def test_shift_linear_wraps_to_the_first_bin() -> None:
+    """Interpolate the first bin between the last and the first on a cyclic shift."""
+    h = np.array([0.0, 1.0, 4.0, 9.0, 16.0])
+    shifted = shift_linear(h, 0.5)
+    assert shifted[0] == (h[4] + h[0]) / 2 == 8
+    np.testing.assert_array_equal(shifted[1:], (h[:-1] + h[1:]) / 2)
+
+
+def test_bin_pixels_sums_whole_blocks() -> None:
+    """Sum every pixel of each block, on spatial axes of different lengths."""
+    rng = np.random.default_rng(0)
+    image = rng.poisson(5.0, size=(7, 10)).astype(float)
+    stack = rng.poisson(5.0, size=(1, 2, 7, 10, 4, 3)).astype(float)
+    for data, first in ((image, 0), (stack, 2)):
+        binned = bin_pixels(data, 3)
+        assert binned is not None
+        assert np.array_equal(binned, _block_sum(data, 3, first))

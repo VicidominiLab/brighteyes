@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING
 import numpy as np
 from scipy.signal import convolve
 
+from .....common import pad_spatial, unpad_spatial
+
 if TYPE_CHECKING:
     from ...._types import Array
 
@@ -24,8 +26,8 @@ def MultiImg_RL_FFT(
 ) -> Array | None:
     """Run Richardson-Lucy deconvolution on multiple images."""
     if pad is not None:
-        h = PadDataset(h, pad)
-        i = PadDataset(i, pad)
+        h = pad_spatial(h, pad)
+        i = pad_spatial(i, pad)
 
     if out == "all":
         sz = [max_iter] + list(i.shape[:-1])
@@ -67,7 +69,7 @@ def MultiImg_RL_FFT(
 
     if pad is not None:
         if out == "last":
-            obj = UnpadDataset(obj, pad)
+            obj = unpad_spatial(obj, pad)
         elif out == "all":
             obj_all = obj_all[:, pad:-pad, pad:-pad, ...]
 
@@ -76,19 +78,3 @@ def MultiImg_RL_FFT(
     elif out == "all":
         return obj_all
     return None
-
-
-def PadDataset(img: Array, pad_width: int) -> Array:
-    """Pad the spatial dimensions of an image dataset."""
-    pad = [[pad_width, pad_width]] * (img.ndim - 1)
-    pad.append([0, 0])
-
-    img_pad = np.pad(img, pad, mode="constant")
-
-    return img_pad
-
-
-def UnpadDataset(img: Array, pad_width: int) -> Array:
-    """Remove padding from the spatial dimensions of an image dataset."""
-    img_unpad = img[pad_width:-pad_width, pad_width:-pad_width, ...]
-    return img_unpad

@@ -8,7 +8,7 @@ _module_moves = {
     (
         "brighteyes_ism.analysis.Deconv_lib",
         "brighteyes.imaging.extraction.deconv.ism",
-    ): ("MultiImg_RL_FFT", "PadDataset", "UnpadDataset"),
+    ): ("MultiImg_RL_FFT",),
     ("brighteyes_ism.analysis.FRC_lib", "brighteyes.imaging.utils"): (
         "FRC",
         "FRC_resolution",
@@ -21,11 +21,7 @@ _module_moves = {
         "timeFRC",
     ),
     ("brighteyes_ism.analysis.Tools_lib", "brighteyes.imaging.utils"): (
-        "CropEdge",
-        "DownSample",
         "GaussMultVar",
-        "Reorder",
-        "UpSample",
         "fingerprint",
         "kl_divergence",
         "sigmoid",
@@ -150,8 +146,32 @@ _module_moves = {
 
 # old module-level names that moved under another name
 _renames = {
+    "birfi.utils:median_filter": "brighteyes.common:median_filter",
+    "birfi.utils:pad_tensor": "brighteyes.common:pad_tensor",
+    "brighteyes_flism.graph_tools:crop_2d": "brighteyes.common:crop_border",
+    "brighteyes_flism.graph_tools:normalize_histogram": (
+        "brighteyes.common:normalize_histogram"
+    ),
+    "brighteyes_flism.tools_phasor:flatten_and_remove_nan": (
+        "brighteyes.common:flatten_finite"
+    ),
+    "brighteyes_flism.tools_phasor:pad_tensor": "brighteyes.common:pad_tensor",
     "brighteyes_flism.tools_phasor:partial_convolution_fft": (
         "brighteyes.common:partial_convolution"
+    ),
+    "brighteyes_flism.tools_phasor:torch_median_filter": (
+        "brighteyes.common:median_filter"
+    ),
+    "brighteyes_ism.analysis.Deconv_lib:PadDataset": "brighteyes.common:pad_spatial",
+    "brighteyes_ism.analysis.Deconv_lib:UnpadDataset": (
+        "brighteyes.common:unpad_spatial"
+    ),
+    "brighteyes_ism.analysis.Tools_lib:CropEdge": "brighteyes.common:crop_edges",
+    "brighteyes_ism.analysis.Tools_lib:DownSample": "brighteyes.common:downsample",
+    "brighteyes_ism.analysis.Tools_lib:Reorder": "brighteyes.common:reorder_axes",
+    "brighteyes_ism.analysis.Tools_lib:UpSample": "brighteyes.common:upsample",
+    "brighteyes_mcs_dataprep.graph:normalize_histogram": (
+        "brighteyes.common:normalize_histogram"
     ),
 }
 
@@ -181,12 +201,25 @@ removed: dict[str, str] = {
     "brighteyes_ism.analysis.Tools_lib:point_cloud_from_img": "removed from imaging",
 }
 
+_alignment = "brighteyes_mcs_dataprep.alignment:Alignment"
 members: dict[str, str] = {
-    "brighteyes_mcs_dataprep.alignment:Alignment.partial_convolution_fft": (
-        "brighteyes.common:partial_convolution"
+    f"{_alignment}.centroid": "brighteyes.common:centroid",
+    f"{_alignment}.hist_for_plot": "brighteyes.common:as_numpy",
+    f"{_alignment}.linear_shift": "brighteyes.common:shift_linear",
+    f"{_alignment}.median_filter": "brighteyes.common:median_filter",
+    f"{_alignment}.pad_tensor": "brighteyes.common:pad_tensor",
+    f"{_alignment}.partial_convolution_fft": "brighteyes.common:partial_convolution",
+    f"{_alignment}.to_numpy_1d": "brighteyes.common:as_numpy",
+    f"{_alignment}.to_torch_1d": "brighteyes.common:as_tensor",
+}
+retired: dict[str, str] = {
+    "brighteyes_flism.tools_phasor:linear_shift": (
+        "wraps to bin 0 instead of clamping at the last bin"
+    ),
+    "brighteyes_flism.tools_phasor:sum_adjacent_pixel": (
+        "sums every pixel of each block, not only the diagonal"
     ),
 }
-retired: dict[str, str] = {}
 
 
 def _keyword(

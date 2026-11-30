@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import ScalarFormatter
+
+from ...common import normalize_histogram
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -15,23 +17,12 @@ if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
 __all__ = [
-    "normalize_histogram",
     "plot_calibration_fit_traces",
     "plot_calibration_lifetime_summary",
     "plot_calibration_shift_summary",
     "plot_lifetime_histogram",
     "weighted_lifetime_stats",
 ]
-
-
-def normalize_histogram(histogram: ArrayLike) -> np.ndarray:
-    """Return a unit-sum copy of a histogram, or zeros when it cannot be normalized."""
-    histogram = np.asarray(histogram, dtype=float)
-    total = np.sum(histogram)
-    if not np.isfinite(total) or total <= 0:
-        return np.zeros_like(histogram, dtype=float)
-    # numpy types the division of an array by a scalar sum as Any
-    return cast("np.ndarray", histogram / total)
 
 
 def weighted_lifetime_stats(

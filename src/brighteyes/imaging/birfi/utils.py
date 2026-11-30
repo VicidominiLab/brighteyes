@@ -4,50 +4,24 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
-
-from brighteyes.mcs.dataprep import Alignment
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
     from numpy.typing import NDArray
 
-PaddingMode = Literal["reflect", "replicate", "constant"]
 FitParameters = Mapping[str, float | torch.Tensor]
 
 __all__ = [
     "estimate_lifetime",
     "generate_truncated_exponential",
-    "median_filter",
-    "pad_tensor",
     "plot_dataset",
 ]
-
-
-def pad_tensor(
-    x: torch.Tensor,
-    pad_left: int,
-    pad_right: int,
-    dim: int,
-    mode: PaddingMode = "reflect",
-) -> torch.Tensor:
-    """Pad a tensor along one dimension."""
-    return Alignment.pad_tensor(x, pad_left, pad_right, dim, mode)
-
-
-def median_filter(
-    x: torch.Tensor,
-    window_size: int | Sequence[int] = 3,
-    dims: Sequence[int] | None = None,
-    mode: PaddingMode = "reflect",
-) -> torch.Tensor:
-    """Apply a median filter along selected dimensions."""
-    return Alignment.median_filter(x, window_size, dims, mode)
 
 
 def generate_truncated_exponential(

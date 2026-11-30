@@ -18,6 +18,7 @@ import numpy as np
 
 from brighteyes.mcs.reader import reader_legacy
 
+from ...common import shift_linear
 from .alignment import Alignment
 from .channel_skew_estimator import estimate_channel_skew
 from .h5_file_hash import channel_fingerprint_file_hash_attrs
@@ -937,7 +938,7 @@ class H5DataCalibrator:
             if not np.isfinite(hist).all() or np.sum(hist) <= 0:
                 continue
             aligned[:, channel_position] = Alignment._normalize_histogram_1d(
-                Alignment.linear_shift(hist, correction_delay, cyclic=True),
+                shift_linear(hist, correction_delay, cyclic=True),
                 name=output_name,
             )
         return aligned

@@ -83,6 +83,36 @@ says otherwise.
 | `birfi.utils.partial_convolution` | `partial_convolution` |
 | `brighteyes_flism.tools_phasor.partial_convolution_fft` | `partial_convolution` |
 | `Alignment.partial_convolution_fft` | `partial_convolution` |
+| `birfi.utils.pad_tensor`, `brighteyes_flism.tools_phasor.pad_tensor`, `Alignment.pad_tensor` | `pad_tensor` |
+| `birfi.utils.median_filter`, `brighteyes_flism.tools_phasor.torch_median_filter`, `Alignment.median_filter` | `median_filter` |
+| `Deconv_lib.PadDataset` | `pad_spatial` |
+| `Deconv_lib.UnpadDataset` | `unpad_spatial` |
+| `Tools_lib.Reorder` | `reorder_axes` |
+| `Tools_lib.CropEdge` | `crop_edges` |
+| `Tools_lib.DownSample` | `downsample` |
+| `Tools_lib.UpSample` | `upsample` |
+| `brighteyes_flism.graph_tools.crop_2d` | `crop_border` |
+| `brighteyes_flism.graph_tools.normalize_histogram`, `brighteyes_mcs_dataprep.graph.normalize_histogram` | `normalize_histogram` |
+| `brighteyes_flism.tools_phasor.flatten_and_remove_nan` | `flatten_finite` |
+| `Alignment.to_numpy_1d`, `Alignment.hist_for_plot` | `as_numpy` |
+| `Alignment.to_torch_1d` | `as_tensor` |
+| `Alignment.centroid` | `centroid` |
+| `Alignment.linear_shift`, `brighteyes_flism.tools_phasor.linear_shift` | `shift_linear` |
+| `brighteyes_flism.tools_phasor.sum_adjacent_pixel` | `bin_pixels` |
+
+The packages `brighteyes_flism` and `brighteyes_mcs_dataprep` also exported
+some of these names at their top level, such as `centroid`, `linear_shift` and
+`normalize_histogram`. Those names come from `brighteyes.common` as well.
+
+Two of the merged helpers give different numbers from the copy they replace.
+`shift_linear` keeps the body of `Alignment.linear_shift`, which treats the
+histogram as periodic: a bin shifted in across the start interpolates between
+the last bin and the first. FLISM's `linear_shift` interpolated the last bin
+with itself there, so for a fractional shift one bin differs; without
+`cyclic`, FLISM's copy repeated the edge values, where `shift_linear` fills
+them with 0. `bin_pixels` sums every pixel of each block, where
+`sum_adjacent_pixel` added only the pixels on the block's diagonal, and it
+crops each spatial axis to a multiple of the block size by its own length.
 
 ## Choose the device
 
@@ -133,7 +163,8 @@ included.
 - From `Deconv_lib`: `FRC_MultiImg_RL_FFT`, `FRC_MultiImg_RL_FFT_2`,
   `MultiImg_RL_FFT_2`, `PSF_FRC`, `convolution_matrix`, `deconv_RL_FFT`,
   `deconv_Wiener`, `deconv_Wiener_FFT`, `disk2d` and `gauss2d`. The module
-  keeps `MultiImg_RL_FFT`, `PadDataset` and `UnpadDataset`.
+  keeps `MultiImg_RL_FFT`, and `PadDataset` and `UnpadDataset` moved to
+  `brighteyes.common`.
 - From `Tools_lib`: `ArgMaxND`, `FWHM`, `RadialSpectrum`, `check_saturation`,
   `fit_to_gaussian`, `low_pass`, `normalized_absolute_difference` and
   `point_cloud_from_img`.
