@@ -1,8 +1,15 @@
 # Origin: VicidominiLab/BrightEyes-MCS-DataPrep, src/brighteyes_mcs_dataprep/tools_phasor.py at 821248e.
 """Minimal lifetime estimators used by :mod:`brighteyes.mcs.dataprep.alignment`."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, cast
+
 import numpy as np
 from scipy.signal import savgol_filter
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
 
 __all__ = [
     "estimate_lifetime_from_birfi",
@@ -12,15 +19,15 @@ __all__ = [
 
 
 def estimate_lifetime_from_birfi(
-    x,
-    y,
-    window_length=11,
-    polyorder=3,
-    persistence=5,
-    threshold=0.05,
-    axis=0,
-    return_bounds=False,
-):
+    x: ArrayLike,
+    y: ArrayLike,
+    window_length: int = 11,
+    polyorder: int = 3,
+    persistence: int = 5,
+    threshold: float = 0.05,
+    axis: int = 0,
+    return_bounds: bool = False,
+) -> Any:
     """Estimate fluorescence lifetime from the centroid of a detected decay window."""
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
@@ -59,11 +66,11 @@ def estimate_lifetime_from_birfi(
         mode="interp",
     )
 
-    t0 = np.argmin(dy, axis=0)
+    t0: Any = np.argmin(dy, axis=0)
     y_min = np.min(y_2d, axis=0)
     y_range = np.max(y_2d, axis=0) - y_min
-    t1 = np.full(y_2d.shape[1], n_time - 1, dtype=int)
-    tau = np.full(y_2d.shape[1], np.nan, dtype=float)
+    t1: Any = np.full(y_2d.shape[1], n_time - 1, dtype=int)
+    tau: Any = np.full(y_2d.shape[1], np.nan, dtype=float)
 
     for ch in range(y_2d.shape[1]):
         stop = n_time - persistence
@@ -92,14 +99,14 @@ def estimate_lifetime_from_birfi(
 
 
 def estimate_lifetime_from_log(
-    data_hist,
-    t_ns,
-    dt_ns,
-    nbin,
-    period_ns,
-    start_level=0.95,
-    end_level=0.25,
-):
+    data_hist: ArrayLike,
+    t_ns: ArrayLike,
+    dt_ns: float,
+    nbin: int,
+    period_ns: float,
+    start_level: float = 0.95,
+    end_level: float = 0.25,
+) -> tuple[Any, Any, Any, Any, Any]:
     """Estimate lifetime by fitting a log-linear decay section."""
     data_hist = np.asarray(data_hist, dtype=float)
     t_ns = np.asarray(t_ns, dtype=float)
@@ -186,12 +193,12 @@ def estimate_lifetime_from_log(
 
 
 def estimate_lifetime_from_circmean(
-    counts,
-    t0_ns,
-    repetition_rate_MHz=40.0,
-    background_per_bin=0.0,
-    truncate_ns=None,
-):
+    counts: ArrayLike,
+    t0_ns: float,
+    repetition_rate_MHz: float = 40.0,
+    background_per_bin: float = 0.0,
+    truncate_ns: float | None = None,
+) -> float:
     """Estimate lifetime from the circular mean delay after ``t0_ns``."""
     y = np.asarray(counts, dtype=float)
     n = y.size
@@ -211,4 +218,5 @@ def estimate_lifetime_from_circmean(
     if s0 <= 0:
         return np.nan
 
-    return np.sum(w * delay_ns) / s0
+    # numpy types the ratio of two sums as Any
+    return cast("float", np.sum(w * delay_ns) / s0)

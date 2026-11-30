@@ -8,24 +8,25 @@ analysis scripts so those results can be copied or appended without recreating
 the full calibrated file layout by hand.
 """
 
+from __future__ import annotations
+
 import json
 import re
 import shutil
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import h5py
 import numpy as np
 
 from .h5_file_hash import channel_fingerprint_file_hash_attrs
 
-try:
-    from importlib.metadata import PackageNotFoundError, version
-except ImportError:  # pragma: no cover - Python < 3.8 fallback
-    PackageNotFoundError = Exception
-    version = None
-
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping, Sequence
+    from os import PathLike
 
 BRIGHTEYES_H5_DATA_FORMAT_VERSION = "0.0.6"
 BRIGHTEYES_H5_SCHEMA_NAME = "brighteyes_mcs_file"
@@ -62,25 +63,23 @@ class H5OutputProduct:
 
     name: str
     data: object
-    attrs: dict | None = None
+    attrs: dict[str, Any] | None = None
     compression: str | None = "gzip"
     chunks: object = True
 
 
-def _utc_now():
+def _utc_now() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def _package_version():
-    if version is None:
-        return "unknown"
+def _package_version() -> str:
     try:
         return version("brighteyes")
     except PackageNotFoundError:
         return "unknown"
 
 
-def _json_default(value):
+def _json_default(value: object) -> Any:
     if isinstance(value, np.ndarray):
         return value.tolist()
     if isinstance(value, np.generic):
@@ -90,7 +89,7 @@ def _json_default(value):
     raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
-def _attr_value(value):
+def _attr_value(value: object) -> Any:
     """Return an HDF5-compatible attribute value.
 
     h5py attributes cannot store arbitrary Python containers directly. Lists,
@@ -107,7 +106,7 @@ def _attr_value(value):
     return value
 
 
-def _render_templates(value, run_id, run_path):
+def _render_templates(value: Any, run_id: str, run_path: str) -> Any:
     """Replace run placeholders inside attrs, metadata, and product names."""
     if isinstance(value, str):
         return value.replace("{run_id}", run_id).replace("{run_path}", run_path)
@@ -125,7 +124,9 @@ def _render_templates(value, run_id, run_path):
     return value
 
 
-def _render_product(product, run_id, run_path):
+def _render_product(
+    product: H5OutputProduct, run_id: str, run_path: str
+) -> H5OutputProduct:
     return H5OutputProduct(
         name=_render_templates(product.name, run_id, run_path),
         data=product.data,
@@ -135,7 +136,9 @@ def _render_product(product, run_id, run_path):
     )
 
 
-def write_attrs(node, attrs):
+def write_attrs(
+    node: h5py.Group | h5py.Dataset, attrs: Mapping[str, Any] | None
+) -> None:
     """Write HDF5 attrs, encoding structured Python values as JSON strings."""
     if not attrs:
         return
@@ -143,14 +146,14 @@ def write_attrs(node, attrs):
         node.attrs[str(key)] = _attr_value(value)
 
 
-def _normalize_output_key(output_key=BRIGHTEYES_H5_OUTPUT_PATH):
+def _normalize_output_key(output_key: str = BRIGHTEYES_H5_OUTPUT_PATH) -> str:
     key = str(output_key).strip("/")
     if not key:
         raise ValueError("output_key must not be empty")
     return key
 
 
-def _normalize_run_id(run_id):
+def _normalize_run_id(run_id: object) -> str:
     run_id = str(run_id).strip("/")
     if not run_id:
         raise ValueError("run_id must not be empty")
@@ -159,14 +162,16 @@ def _normalize_run_id(run_id):
     return run_id
 
 
-def _default_output_path(source_path, suffix):
+def _default_output_path(source_path: str | PathLike[Any], suffix: str) -> Path:
     source_path = Path(source_path)
     return source_path.with_name(
         f"{source_path.stem}{suffix}{source_path.suffix or '.h5'}"
     )
 
 
-def ensure_output_group(handle, output_key=BRIGHTEYES_H5_OUTPUT_PATH):
+def ensure_output_group(
+    handle: h5py.File, output_key: str = BRIGHTEYES_H5_OUTPUT_PATH
+) -> h5py.Group:
     """Return ``/output`` and ensure its small default-index attrs exist."""
     group = handle.require_group(_normalize_output_key(output_key))
     for key, value in OUTPUT_DEFAULT_ATTRS.items():
@@ -175,7 +180,9 @@ def ensure_output_group(handle, output_key=BRIGHTEYES_H5_OUTPUT_PATH):
     return group
 
 
-def resolve_output_run_id(output_group, run_id, output_key_overwrite=False):
+def resolve_output_run_id(
+    output_group: h5py.Group, run_id: object, output_key_overwrite: bool = False
+) -> str:
     """
     Resolve a run id under ``output_group``.
 
@@ -208,7 +215,9 @@ def resolve_output_run_id(output_group, run_id, output_key_overwrite=False):
         next_index += 1
 
 
-def _normalize_products(products):
+def _normalize_products(
+    products: dict[str, object] | Iterable[object],
+) -> list[H5OutputProduct]:
     """Normalize the required product collection for ``/products``.
 
     The public writer accepts either explicit ``H5OutputProduct`` objects or a
@@ -248,7 +257,9 @@ def _normalize_products(products):
     return normalized
 
 
-def _normalize_collection(collection):
+def _normalize_collection(
+    collection: dict[str, Any] | Iterable[H5OutputProduct] | None,
+) -> list[H5OutputProduct]:
     """Normalize optional collections such as axes and intermediates."""
     if collection is None:
         return []
@@ -262,9 +273,9 @@ def _normalize_collection(collection):
     return list(collection)
 
 
-def _dataset_kwargs(product, array):
+def _dataset_kwargs(product: H5OutputProduct, array: np.ndarray) -> dict[str, Any]:
     """Build creation kwargs while avoiding compression for scalar datasets."""
-    kwargs = {"data": array}
+    kwargs: dict[str, Any] = {"data": array}
     if np.shape(array) != ():
         if product.chunks is not None:
             kwargs["chunks"] = product.chunks
@@ -273,7 +284,9 @@ def _dataset_kwargs(product, array):
     return kwargs
 
 
-def _write_dataset(group, product, attrs=None):
+def _write_dataset(
+    group: h5py.Group, product: H5OutputProduct, attrs: Mapping[str, Any] | None = None
+) -> h5py.Dataset:
     """Create one dataset and attach common attrs before product-specific attrs."""
     name = str(product.name).strip("/")
     if "/" in name:
@@ -287,12 +300,18 @@ def _write_dataset(group, product, attrs=None):
     return dataset
 
 
-def _write_dataset_collection(group, collection, common_attrs=None):
+def _write_dataset_collection(
+    group: h5py.Group,
+    collection: dict[str, Any] | Iterable[H5OutputProduct] | None,
+    common_attrs: Mapping[str, Any] | None = None,
+) -> None:
     for product in _normalize_collection(collection):
         _write_dataset(group, product, attrs=common_attrs)
 
 
-def _select_default_product(products, default_product):
+def _select_default_product(
+    products: Sequence[H5OutputProduct], default_product: object
+) -> H5OutputProduct:
     """Return the product selected by ``default_product`` or the first product."""
     if default_product is None:
         return products[0]
@@ -309,7 +328,9 @@ def _select_default_product(products, default_product):
     )
 
 
-def _prepare_target_file(source_path, output_path, mode):
+def _prepare_target_file(
+    source_path: str | PathLike[Any], output_path: str | PathLike[Any] | None, mode: str
+) -> Path:
     """Return the HDF5 file path to open for the requested write mode."""
     source_path = Path(source_path)
     if mode == "append":
@@ -349,7 +370,7 @@ def _prepare_target_file(source_path, output_path, mode):
     raise ValueError(f"mode must be one of {allowed}; got {mode!r}")
 
 
-def _root_attrs(source_path, mode):
+def _root_attrs(source_path: str | PathLike[Any], mode: str) -> dict[str, Any]:
     """Root attrs that mark a file as containing current-schema outputs."""
     attrs = {
         "contains_output": True,
@@ -367,31 +388,31 @@ def _root_attrs(source_path, mode):
     return attrs
 
 
-def _source_file_hash_attrs(source_path):
+def _source_file_hash_attrs(source_path: str | PathLike[Any]) -> dict[str, Any]:
     with h5py.File(source_path, "r") as handle:
         return channel_fingerprint_file_hash_attrs(handle, prefix="source_file")
 
 
 def write_h5_output_run(
-    source_path,
-    run_id,
-    products,
+    source_path: str | PathLike[Any],
+    run_id: object,
+    products: dict[str, object] | Iterable[object],
     *,
-    mode="append",
-    output_path=None,
-    output_key_overwrite=False,
-    output_type="image_tool",
-    tool_name="",
-    algorithm_name="",
-    parameters=None,
-    metadata=None,
-    axes=None,
-    inputs=None,
-    attrs=None,
-    intermediates=None,
-    set_default=False,
-    default_product=None,
-):
+    mode: str = "append",
+    output_path: str | PathLike[Any] | None = None,
+    output_key_overwrite: bool = False,
+    output_type: str = "image_tool",
+    tool_name: str = "",
+    algorithm_name: str = "",
+    parameters: Mapping[str, Any] | None = None,
+    metadata: Mapping[str, Any] | None = None,
+    axes: dict[str, Any] | Iterable[H5OutputProduct] | None = None,
+    inputs: Mapping[str, Any] | None = None,
+    attrs: Mapping[str, Any] | None = None,
+    intermediates: dict[str, Any] | Iterable[H5OutputProduct] | None = None,
+    set_default: bool = False,
+    default_product: object = None,
+) -> tuple[str, str]:
     """Write one current-schema BrightEyes analysis run under ``/output``.
 
     Parameters
@@ -460,7 +481,7 @@ def write_h5_output_run(
             _render_product(product, actual_run_id, actual_run_path)
             for product in products
         ]
-        rendered_intermediates = None
+        rendered_intermediates: list[H5OutputProduct] | None = None
         if intermediates is not None:
             rendered_intermediates = [
                 _render_product(product, actual_run_id, actual_run_path)

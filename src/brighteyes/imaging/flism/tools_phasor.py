@@ -300,11 +300,8 @@ def estimate_lifetime_from_log(
     end_level: float = 0.25,
 ) -> tuple[Any, Any, Any, Any, Any]:
     """Estimate lifetime by fitting the logarithm of a decay segment."""
-    return cast(
-        "tuple[Any, Any, Any, Any, Any]",
-        dataprep_phasor.estimate_lifetime_from_log(
-            data_hist, t_ns, dt_ns, nbin, period_ns, start_level, end_level
-        ),
+    return dataprep_phasor.estimate_lifetime_from_log(
+        data_hist, t_ns, dt_ns, nbin, period_ns, start_level, end_level
     )
 
 
@@ -316,11 +313,8 @@ def estimate_lifetime_from_circmean(
     truncate_ns: float | None = None,
 ) -> float:
     """Estimate lifetime from the weighted circular mean of photon counts."""
-    return cast(
-        "float",
-        dataprep_phasor.estimate_lifetime_from_circmean(
-            counts, t0_ns, repetition_rate_MHz, background_per_bin, truncate_ns
-        ),
+    return dataprep_phasor.estimate_lifetime_from_circmean(
+        counts, t0_ns, repetition_rate_MHz, background_per_bin, truncate_ns
     )
 
 

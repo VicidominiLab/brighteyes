@@ -9,7 +9,9 @@ import textwrap
 import warnings
 from datetime import UTC, datetime
 from html import escape
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, SupportsFloat, SupportsIndex, cast
 
 import h5py
 import numpy as np
@@ -22,11 +24,11 @@ from .channel_skew_estimator import estimate_channel_skew
 from .h5_file_hash import channel_fingerprint_file_hash_attrs
 from .h5_output_writers import ensure_output_group
 
-try:
-    from importlib.metadata import PackageNotFoundError, version
-except ImportError:  # pragma: no cover - Python < 3.8 fallback
-    PackageNotFoundError = Exception
-    version = None
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from os import PathLike
+
+    from numpy.typing import ArrayLike
 
 __all__ = [
     "H5DataCalibrator",
@@ -79,10 +81,10 @@ DATASET_KEY_ALIASES = {
 }
 
 
-def _dataset_key_candidates(key):
+def _dataset_key_candidates(key: Any) -> tuple[str, ...]:
     normalized = str(key).strip("/")
     aliases = DATASET_KEY_ALIASES.get(normalized, (normalized,))
-    candidates = []
+    candidates: list[str] = []
     for candidate in (normalized, *aliases):
         candidate = str(candidate).strip("/")
         if candidate and candidate not in candidates:
@@ -157,7 +159,7 @@ class H5DataCalibrator:
         data.
     eps : float, default ``1e-8``
         Numerical stability constant passed to the fitting routines.
-    regularization : float, default ``0``
+    regularization : int, default ``0``
         Regularization strength used during IRF estimation.
     clean_irf : bool, default ``False``
         If ``True`` and ``reference_type="irf"``, apply
@@ -207,46 +209,46 @@ class H5DataCalibrator:
 
     def __init__(
         self,
-        data_path,
-        reference_path,
-        data_key=DEFAULT_DATA_KEY,
-        reference_key=None,
-        reference_type=DEFAULT_REFERENCE_TYPE,
-        tau_ref=DEFAULT_TAU_REF,
-        fit_mode=DEFAULT_FIT_MODE,
-        fit_type=DEFAULT_FIT_TYPE,
-        C_ref=DEFAULT_C_REF,
-        output_path=None,
-        overwrite=DEFAULT_OVERWRITE,
-        channels=None,
-        calibration_key="calibration",
-        period_ns=None,
-        initial_tau=None,
-        initial_dT=None,
-        initial_C=None,
-        force_C_normalized=False,
-        model_fn=None,
-        p0=None,
-        bounds=None,
-        parameter_names=None,
-        param_names=None,
-        model_kwargs=None,
-        amplitude_param="C",
-        delay_param="dT",
-        lifetime_param="tau",
-        irf_iterations=DEFAULT_IRF_ITERATIONS,
-        eps=1e-8,
-        regularization=DEFAULT_REGULARIZATION,
-        clean_irf=DEFAULT_CLEAN_IRF,
-        irf_corrections_type=DEFAULT_IRF_CORRECTIONS_TYPE,
-        channel_skew_type=DEFAULT_CHANNEL_SKEW_TYPE,
-        channel_skew_source=DEFAULT_CHANNEL_SKEW_SOURCE,
-        channel_skew_fit_reference_channel=DEFAULT_CHANNEL_SKEW_FIT_REFERENCE_CHANNEL,
-        channel_skew_fit_upsampling=DEFAULT_CHANNEL_SKEW_FIT_UPSAMPLING,
-        channel_skew_fit_apodize=DEFAULT_CHANNEL_SKEW_FIT_APODIZE,
-        create_output=True,
-        output_options=None,
-    ):
+        data_path: str | PathLike[Any],
+        reference_path: str | PathLike[Any],
+        data_key: str | Path | Iterable[str] | None = DEFAULT_DATA_KEY,
+        reference_key: str | Path | Iterable[str] | dict[str, Any] | None = None,
+        reference_type: str = DEFAULT_REFERENCE_TYPE,
+        tau_ref: SupportsFloat | str | None = DEFAULT_TAU_REF,
+        fit_mode: str = DEFAULT_FIT_MODE,
+        fit_type: str = DEFAULT_FIT_TYPE,
+        C_ref: SupportsFloat = DEFAULT_C_REF,
+        output_path: str | PathLike[Any] | None = None,
+        overwrite: bool = DEFAULT_OVERWRITE,
+        channels: Iterable[SupportsIndex] | None = None,
+        calibration_key: str = "calibration",
+        period_ns: float | None = None,
+        initial_tau: float | None = None,
+        initial_dT: float | None = None,
+        initial_C: float | None = None,
+        force_C_normalized: bool = False,
+        model_fn: Callable[..., Any] | None = None,
+        p0: Any = None,
+        bounds: Any = None,
+        parameter_names: Iterable[str] | None = None,
+        param_names: Iterable[str] | None = None,
+        model_kwargs: Mapping[str, Any] | None = None,
+        amplitude_param: str = "C",
+        delay_param: str = "dT",
+        lifetime_param: str = "tau",
+        irf_iterations: int = DEFAULT_IRF_ITERATIONS,
+        eps: float = 1e-8,
+        regularization: int = DEFAULT_REGULARIZATION,
+        clean_irf: bool = DEFAULT_CLEAN_IRF,
+        irf_corrections_type: str = DEFAULT_IRF_CORRECTIONS_TYPE,
+        channel_skew_type: str = DEFAULT_CHANNEL_SKEW_TYPE,
+        channel_skew_source: str | np.ndarray = DEFAULT_CHANNEL_SKEW_SOURCE,
+        channel_skew_fit_reference_channel: int = DEFAULT_CHANNEL_SKEW_FIT_REFERENCE_CHANNEL,
+        channel_skew_fit_upsampling: int = DEFAULT_CHANNEL_SKEW_FIT_UPSAMPLING,
+        channel_skew_fit_apodize: bool = DEFAULT_CHANNEL_SKEW_FIT_APODIZE,
+        create_output: bool = True,
+        output_options: Mapping[str, Any] | None = None,
+    ) -> None:
         self.data_path = Path(data_path)
         self.reference_path = Path(reference_path)
         self.data_keys = self._normalize_key_sequence(data_key, "data_key")
@@ -320,7 +322,7 @@ class H5DataCalibrator:
             raise ValueError("channel_skew_fit_upsampling must be a positive integer")
 
     @staticmethod
-    def _normalize_irf_corrections_type(irf_corrections_type):
+    def _normalize_irf_corrections_type(irf_corrections_type: str) -> str:
         normalized = str(irf_corrections_type).strip().lower()
         aliases = {
             "median": "median",
@@ -342,7 +344,7 @@ class H5DataCalibrator:
         return aliases[normalized]
 
     @staticmethod
-    def _normalize_channel_skew_type(channel_skew_type):
+    def _normalize_channel_skew_type(channel_skew_type: str) -> str:
         normalized = str(channel_skew_type).strip().lower()
         if normalized != "phase_cross_correlation":
             raise NotImplementedError(
@@ -351,7 +353,9 @@ class H5DataCalibrator:
         return "phase_cross_correlation"
 
     @staticmethod
-    def _normalize_channel_skew_source(channel_skew_source):
+    def _normalize_channel_skew_source(
+        channel_skew_source: str | np.ndarray,
+    ) -> str | np.ndarray:
         if isinstance(channel_skew_source, np.ndarray):
             source_array = np.asarray(channel_skew_source, dtype=float)
             if source_array.ndim != 1:
@@ -368,7 +372,9 @@ class H5DataCalibrator:
         return normalized
 
     @classmethod
-    def _normalize_key_sequence(cls, keys, param_name):
+    def _normalize_key_sequence(
+        cls, keys: str | Path | Iterable[str] | None, param_name: str
+    ) -> list[str]:
         if keys is None:
             keys = cls.DEFAULT_DATA_KEYS
 
@@ -390,7 +396,10 @@ class H5DataCalibrator:
         return normalized
 
     @staticmethod
-    def _normalize_reference_keys(reference_key, data_keys):
+    def _normalize_reference_keys(
+        reference_key: str | Path | Iterable[str] | dict[str, Any] | None,
+        data_keys: Sequence[str],
+    ) -> dict[str, str]:
         if reference_key is None:
             return {data_key: data_key for data_key in data_keys}
 
@@ -426,7 +435,7 @@ class H5DataCalibrator:
         }
 
     @staticmethod
-    def _normalize_reference_type(reference_type):
+    def _normalize_reference_type(reference_type: str) -> str:
         normalized = str(reference_type).strip().lower()
         aliases = {
             "reference": "ref",
@@ -441,12 +450,12 @@ class H5DataCalibrator:
             raise ValueError("reference_type must be 'ref' or 'irf'")
         return normalized
 
-    def _default_output_path(self):
+    def _default_output_path(self) -> Path:
         suffix = self.data_path.suffix or ".h5"
         return self.data_path.with_name(f"{self.data_path.stem}_calib{suffix}")
 
     @staticmethod
-    def _metadata_get(metadata, key, default=None):
+    def _metadata_get(metadata: Any, key: str, default: Any = None) -> Any:
         if metadata is None:
             return default
         if isinstance(metadata, dict):
@@ -459,7 +468,7 @@ class H5DataCalibrator:
         return getattr(metadata, key, default)
 
     @staticmethod
-    def _metadata_items(metadata):
+    def _metadata_items(metadata: Any) -> list[tuple[str, Any]]:
         if metadata is None:
             return []
         if isinstance(metadata, dict):
@@ -491,7 +500,9 @@ class H5DataCalibrator:
         return items
 
     @staticmethod
-    def build_time_axis(metadata, nbin=None, period_ns=None):
+    def build_time_axis(
+        metadata: Any, nbin: int | None = None, period_ns: float | None = None
+    ) -> tuple[int, float, float, np.ndarray]:
         """Return the bin count, bin width, period and time axis in ns."""
         if nbin is None:
             metadata_nbin = H5DataCalibrator._metadata_first(
@@ -556,7 +567,7 @@ class H5DataCalibrator:
         return nbin, dt_ns, period_ns, t_ns
 
     @staticmethod
-    def _open_dataset(handle, key=None):
+    def _open_dataset(handle: h5py.File, key: str | None = None) -> h5py.Dataset:
         if key is not None:
             candidates = _dataset_key_candidates(key)
         else:
@@ -594,7 +605,7 @@ class H5DataCalibrator:
         )
 
     @staticmethod
-    def _validate_dataset_layout(dataset, name):
+    def _validate_dataset_layout(dataset: h5py.Dataset, name: str) -> None:
         if dataset.ndim not in {6, 8}:
             raise ValueError(
                 f"{name} dataset must be 6D or 8D with time and channel as the final axes, "
@@ -606,7 +617,9 @@ class H5DataCalibrator:
             )
 
     @staticmethod
-    def _resolve_channels(channels, channel_count):
+    def _resolve_channels(
+        channels: Iterable[SupportsIndex] | None, channel_count: int
+    ) -> list[int]:
         if channels is None:
             return list(range(int(channel_count)))
 
@@ -624,7 +637,9 @@ class H5DataCalibrator:
         return resolved
 
     @staticmethod
-    def _resolve_reference_channel_map(data_dataset, reference_dataset):
+    def _resolve_reference_channel_map(
+        data_dataset: h5py.Dataset, reference_dataset: h5py.Dataset
+    ) -> dict[int, int]:
         data_channel_count = int(data_dataset.shape[-1])
         reference_channel_count = int(reference_dataset.shape[-1])
 
@@ -639,7 +654,9 @@ class H5DataCalibrator:
         )
 
     @staticmethod
-    def _sum_histogram_for_channel(dataset, channel_index):
+    def _sum_histogram_for_channel(
+        dataset: h5py.Dataset, channel_index: int
+    ) -> np.ndarray:
         nbin = int(dataset.shape[-2])
         histogram = np.zeros(nbin, dtype=np.float64)
         prefix_shape = tuple(int(size) for size in dataset.shape[:2])
@@ -655,7 +672,7 @@ class H5DataCalibrator:
         return histogram
 
     @staticmethod
-    def _sum_dataset_over_non_channel_axes(dataset):
+    def _sum_dataset_over_non_channel_axes(dataset: h5py.Dataset) -> np.ndarray:
         channel_count = int(dataset.shape[-1])
         fingerprint = np.zeros(channel_count, dtype=np.float64)
         prefix_shape = tuple(int(size) for size in dataset.shape[:2])
@@ -671,7 +688,9 @@ class H5DataCalibrator:
         return fingerprint
 
     @staticmethod
-    def _normalize_stack_to_fingerprint(stack, fingerprint):
+    def _normalize_stack_to_fingerprint(
+        stack: ArrayLike, fingerprint: ArrayLike
+    ) -> np.ndarray:
         stack = np.asarray(stack, dtype=np.float64)
         fingerprint = np.asarray(fingerprint, dtype=np.float64)
 
@@ -684,7 +703,7 @@ class H5DataCalibrator:
             )
 
         column_sums = np.sum(stack, axis=0, keepdims=True)
-        weighted = np.divide(
+        weighted: np.ndarray = np.divide(
             stack,
             column_sums,
             out=np.zeros_like(stack, dtype=np.float64),
@@ -700,7 +719,7 @@ class H5DataCalibrator:
         return weighted
 
     @staticmethod
-    def _prepare_attr_value(value):
+    def _prepare_attr_value(value: Any) -> Any:
         if value is None:
             return "None"
         if isinstance(value, Path):
@@ -724,19 +743,23 @@ class H5DataCalibrator:
         return str(value)
 
     @classmethod
-    def _set_group_attrs(cls, group, attrs):
+    def _set_group_attrs(
+        cls, group: h5py.Group | h5py.Dataset, attrs: Mapping[str, Any]
+    ) -> None:
         for key, value in attrs.items():
             group.attrs[str(key)] = cls._prepare_attr_value(value)
 
     @classmethod
-    def _write_metadata_group(cls, parent_group, group_name, metadata):
+    def _write_metadata_group(
+        cls, parent_group: h5py.Group, group_name: str, metadata: Any
+    ) -> h5py.Group:
         metadata_group = parent_group.create_group(group_name)
         for key, value in cls._metadata_items(metadata):
             metadata_group.attrs[str(key)] = cls._prepare_attr_value(value)
         return metadata_group
 
     @staticmethod
-    def _replace_dataset(group, name, data):
+    def _replace_dataset(group: h5py.Group, name: str, data: ArrayLike) -> h5py.Dataset:
         if name in group:
             del group[name]
         array = np.asarray(data)
@@ -746,14 +769,20 @@ class H5DataCalibrator:
         return group.create_dataset(name, data=array, **kwargs)
 
     @classmethod
-    def _replace_dataset_with_attrs(cls, group, name, data, attrs=None):
+    def _replace_dataset_with_attrs(
+        cls,
+        group: h5py.Group,
+        name: str,
+        data: ArrayLike,
+        attrs: Mapping[str, Any] | None = None,
+    ) -> h5py.Dataset:
         dataset = cls._replace_dataset(group, name, data)
         if attrs:
             cls._set_group_attrs(dataset, attrs)
         return dataset
 
     @staticmethod
-    def _format_tau_ref_input(tau_ref):
+    def _format_tau_ref_input(tau_ref: Any) -> str | float:
         if tau_ref is None:
             return "None"
         if isinstance(tau_ref, str):
@@ -764,7 +793,7 @@ class H5DataCalibrator:
             return str(tau_ref)
 
     @staticmethod
-    def _format_tau_ref_input_ns(tau_ref):
+    def _format_tau_ref_input_ns(tau_ref: Any) -> float:
         try:
             value = float(tau_ref)
         except (TypeError, ValueError):
@@ -772,22 +801,20 @@ class H5DataCalibrator:
         return value if np.isfinite(value) else np.nan
 
     @staticmethod
-    def _package_version():
-        if version is None:
-            return "unknown"
+    def _package_version() -> str:
         try:
             return version("brighteyes")
         except PackageNotFoundError:
             return "unknown"
 
     @staticmethod
-    def _utc_now():
+    def _utc_now() -> str:
         return (
             datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
         )
 
     @staticmethod
-    def _std_from_variance(variance):
+    def _std_from_variance(variance: Any) -> float:
         try:
             variance = float(variance)
         except (TypeError, ValueError):
@@ -799,14 +826,14 @@ class H5DataCalibrator:
     @classmethod
     def _parameter_error_payload(
         cls,
-        covariance,
-        dt_ns,
-        parameter_names=None,
-        amplitude_param="C",
-        delay_param="dT",
-        lifetime_param="tau",
-    ):
-        errors = {
+        covariance: ArrayLike,
+        dt_ns: float,
+        parameter_names: Iterable[str] | None = None,
+        amplitude_param: str = "C",
+        delay_param: str = "dT",
+        lifetime_param: str = "tau",
+    ) -> dict[str, Any]:
+        errors: dict[str, Any] = {
             "amplitude_err": np.nan,
             "tau_err_ns": np.nan,
             "fitted_delay_err_bins": np.nan,
@@ -839,7 +866,7 @@ class H5DataCalibrator:
         return errors
 
     @staticmethod
-    def _residual_error(measured_trace, fitted_trace):
+    def _residual_error(measured_trace: ArrayLike, fitted_trace: ArrayLike) -> float:
         try:
             data_norm = Alignment._normalize_histogram_1d(
                 measured_trace,
@@ -861,8 +888,8 @@ class H5DataCalibrator:
 
     @staticmethod
     def _compute_irf_correction_delays(
-        fit_delay_in_bins, irf_corrections_type, data_key
-    ):
+        fit_delay_in_bins: ArrayLike, irf_corrections_type: str, data_key: str
+    ) -> np.ndarray:
         fit_delay_in_bins = np.asarray(fit_delay_in_bins, dtype=float)
         correction_delay = np.full_like(fit_delay_in_bins, np.nan, dtype=float)
         finite_fit = np.isfinite(fit_delay_in_bins)
@@ -888,7 +915,9 @@ class H5DataCalibrator:
         return correction_delay
 
     @staticmethod
-    def _realign_histogram_stack(stack, correction_delay_in_bins, output_name):
+    def _realign_histogram_stack(
+        stack: ArrayLike, correction_delay_in_bins: ArrayLike, output_name: str
+    ) -> np.ndarray:
         stack = np.asarray(stack, dtype=float)
         correction_delay_in_bins = np.asarray(correction_delay_in_bins, dtype=float)
         if stack.ndim != 2:
@@ -916,13 +945,13 @@ class H5DataCalibrator:
 
     @staticmethod
     def _empty_fit_payload(
-        nbin,
-        reference_type,
-        measured_trace_histogram,
-        reference_trace_histogram,
-        irf_type,
-        parameter_names=None,
-    ):
+        nbin: int,
+        reference_type: str,
+        measured_trace_histogram: ArrayLike,
+        reference_trace_histogram: ArrayLike,
+        irf_type: str,
+        parameter_names: Sequence[str] | None = None,
+    ) -> dict[str, Any]:
         if parameter_names is None:
             parameter_names = ["C", "dT", "tau"]
         param_count = len(parameter_names)
@@ -949,7 +978,7 @@ class H5DataCalibrator:
         }
         return payload
 
-    def _prepare_output_file(self):
+    def _prepare_output_file(self) -> Path:
         if self.output_path.resolve() == self.data_path.resolve():
             raise ValueError("output_path must be different from data_path")
         if self.output_path.exists():
@@ -959,44 +988,48 @@ class H5DataCalibrator:
         return self.output_path
 
     @classmethod
-    def _copy_attrs(cls, target, attrs):
+    def _copy_attrs(
+        cls, target: h5py.Group | h5py.Dataset, attrs: Mapping[str, Any]
+    ) -> None:
         for key, value in attrs.items():
             target.attrs[str(key)] = cls._prepare_attr_value(value)
 
     @staticmethod
-    def _safe_float(value, default=np.nan):
+    def _safe_float(value: Any, default: float = np.nan) -> float:
         try:
-            value = float(value)
+            number = float(value)
         except (TypeError, ValueError):
             return default
-        if not np.isfinite(value):
+        if not np.isfinite(number):
             return default
-        return value
+        return number
 
     @staticmethod
-    def _safe_int(value, default=0):
+    def _safe_int(value: Any, default: int = 0) -> int:
         try:
             return int(value)
         except (TypeError, ValueError):
             return default
 
     @classmethod
-    def _metadata_float(cls, metadata, key, default=np.nan):
+    def _metadata_float(cls, metadata: Any, key: str, default: float = np.nan) -> float:
         return cls._safe_float(cls._metadata_get(metadata, key, default), default)
 
     @classmethod
-    def _metadata_int(cls, metadata, key, default=0):
+    def _metadata_int(cls, metadata: Any, key: str, default: int = 0) -> int:
         return cls._safe_int(cls._metadata_get(metadata, key, default), default)
 
     @classmethod
-    def _metadata_bool(cls, metadata, key, default=False):
+    def _metadata_bool(cls, metadata: Any, key: str, default: bool = False) -> bool:
         value = cls._metadata_get(metadata, key, default)
         if isinstance(value, str):
             return value.strip().lower() in {"1", "true", "yes", "on"}
         return bool(value)
 
     @classmethod
-    def _metadata_first(cls, metadata, keys, default=None):
+    def _metadata_first(
+        cls, metadata: Any, keys: Iterable[str], default: Any = None
+    ) -> Any:
         for key in keys:
             value = cls._metadata_get(metadata, key, None)
             if value is not None:
@@ -1004,7 +1037,9 @@ class H5DataCalibrator:
         return default
 
     @classmethod
-    def _metadata_float_first(cls, metadata, keys, default=np.nan):
+    def _metadata_float_first(
+        cls, metadata: Any, keys: Iterable[str], default: float = np.nan
+    ) -> float:
         for key in keys:
             value = cls._safe_float(cls._metadata_get(metadata, key, np.nan), np.nan)
             if np.isfinite(value):
@@ -1012,7 +1047,9 @@ class H5DataCalibrator:
         return default
 
     @classmethod
-    def _metadata_int_first(cls, metadata, keys, default=0):
+    def _metadata_int_first(
+        cls, metadata: Any, keys: Iterable[str], default: int = 0
+    ) -> int:
         for key in keys:
             value = cls._metadata_get(metadata, key, None)
             if value is None:
@@ -1024,7 +1061,9 @@ class H5DataCalibrator:
         return default
 
     @classmethod
-    def _metadata_bool_first(cls, metadata, keys, default=False):
+    def _metadata_bool_first(
+        cls, metadata: Any, keys: Iterable[str], default: bool = False
+    ) -> bool:
         for key in keys:
             value = cls._metadata_get(metadata, key, None)
             if value is None:
@@ -1035,7 +1074,7 @@ class H5DataCalibrator:
         return bool(default)
 
     @staticmethod
-    def _pixel_spacing(range_um, count):
+    def _pixel_spacing(range_um: float, count: int) -> float:
         range_um = H5DataCalibrator._safe_float(range_um)
         count = H5DataCalibrator._safe_int(count, 0)
         if not np.isfinite(range_um) or count <= 0:
@@ -1045,7 +1084,9 @@ class H5DataCalibrator:
         return float(range_um) / float(count - 1)
 
     @classmethod
-    def _index_axis_values(cls, count, spacing, units):
+    def _index_axis_values(
+        cls, count: int, spacing: float, units: str
+    ) -> tuple[np.ndarray, str]:
         count = int(count)
         spacing = cls._safe_float(spacing)
         if count <= 0:
@@ -1055,7 +1096,9 @@ class H5DataCalibrator:
         return np.arange(count, dtype=np.float64), "index"
 
     @classmethod
-    def _spatial_axis_values(cls, count, range_um, offset_um):
+    def _spatial_axis_values(
+        cls, count: int, range_um: float, offset_um: float
+    ) -> tuple[np.ndarray, str]:
         count = int(count)
         range_um = cls._safe_float(range_um)
         offset_um = cls._safe_float(offset_um, 0.0)
@@ -1077,7 +1120,7 @@ class H5DataCalibrator:
         return np.arange(count, dtype=np.float64), "index"
 
     @classmethod
-    def _calibrated_offset_um(cls, metadata, axis):
+    def _calibrated_offset_um(cls, metadata: Any, axis: str) -> float:
         offset_um = cls._metadata_float_first(
             metadata,
             (f"offset_{axis}_um", f"{axis}_offset_um"),
@@ -1092,7 +1135,13 @@ class H5DataCalibrator:
         return np.nan
 
     @classmethod
-    def _create_dataset_with_attrs(cls, group, name, data, attrs):
+    def _create_dataset_with_attrs(
+        cls,
+        group: h5py.Group,
+        name: str,
+        data: ArrayLike,
+        attrs: Mapping[str, Any],
+    ) -> h5py.Dataset:
         if name in group:
             del group[name]
         dataset = group.create_dataset(name, data=np.asarray(data))
@@ -1100,7 +1149,7 @@ class H5DataCalibrator:
         return dataset
 
     @staticmethod
-    def _canonical_data_path_for_product(product_name):
+    def _canonical_data_path_for_product(product_name: str) -> str:
         if product_name == "spad":
             return "/raw/spad"
         if product_name == "aux":
@@ -1110,7 +1159,7 @@ class H5DataCalibrator:
         return f"/raw/{str(product_name).strip('/')}"
 
     @staticmethod
-    def _analog_adc_calibration_attrs(channel_count):
+    def _analog_adc_calibration_attrs(channel_count: int) -> dict[str, Any]:
         channel_count = max(0, int(channel_count))
         channel_nan_values = [float("nan")] * channel_count
         return {
@@ -1126,14 +1175,14 @@ class H5DataCalibrator:
     @classmethod
     def _copy_payload_dataset(
         cls,
-        source_handle,
-        data_group,
-        source_key,
-        target_name,
-        attrs,
+        source_handle: h5py.File,
+        data_group: h5py.Group,
+        source_key: str,
+        target_name: str,
+        attrs: Mapping[str, Any],
         *,
-        required=False,
-    ):
+        required: bool = False,
+    ) -> h5py.Dataset | None:
         try:
             source_dataset = cls._open_dataset(source_handle, source_key)
         except KeyError:
@@ -1162,7 +1211,9 @@ class H5DataCalibrator:
         return target_dataset
 
     @classmethod
-    def _copy_legacy_groups(cls, source_handle, data_group):
+    def _copy_legacy_groups(
+        cls, source_handle: h5py.File, data_group: h5py.Group
+    ) -> h5py.Group:
         legacy_group = data_group.require_group("legacy")
         cls._set_group_attrs(
             legacy_group,
@@ -1210,7 +1261,9 @@ class H5DataCalibrator:
         legacy_group.attrs["source_group_paths_json"] = json.dumps(copied_paths)
         return legacy_group
 
-    def _safe_time_axis(self, metadata, timebins):
+    def _safe_time_axis(
+        self, metadata: Any, timebins: int
+    ) -> tuple[int, float, float, np.ndarray, str, list[str]]:
         try:
             nbin, dt_ns, period_ns, t_ns = self.build_time_axis(
                 metadata,
@@ -1231,13 +1284,13 @@ class H5DataCalibrator:
 
     def _write_data_metadata_and_axes(
         self,
-        output_handle,
-        data_group,
-        data_metadata,
-        primary_dataset,
-        extra_dataset=None,
-        analog_dataset=None,
-    ):
+        output_handle: h5py.File,
+        data_group: h5py.Group,
+        data_metadata: Any,
+        primary_dataset: h5py.Dataset,
+        extra_dataset: h5py.Dataset | None = None,
+        analog_dataset: h5py.Dataset | None = None,
+    ) -> None:
         metadata_group = data_group.require_group("metadata")
         axes_group = data_group.require_group("axes")
 
@@ -1651,7 +1704,9 @@ class H5DataCalibrator:
                 },
             )
 
-    def _initialize_schema_005(self, output_handle, data_handle, data_metadata):
+    def _initialize_schema_005(
+        self, output_handle: h5py.File, data_handle: h5py.File, data_metadata: Any
+    ) -> None:
         self._set_group_attrs(
             output_handle,
             {
@@ -1852,7 +1907,7 @@ class H5DataCalibrator:
         )
 
     @staticmethod
-    def _calibration_product_name(data_key):
+    def _calibration_product_name(data_key: str) -> str:
         normalized = str(data_key).strip("/")
         product_map = {
             "data": "spad",
@@ -1867,7 +1922,7 @@ class H5DataCalibrator:
         return normalized.replace("/", "_")
 
     @staticmethod
-    def _source_axes_for_dataset(dataset):
+    def _source_axes_for_dataset(dataset: h5py.Dataset) -> str:
         if dataset.ndim == 6:
             return "repetition,z,y,x,time_bin,channel"
         if dataset.ndim == 8:
@@ -1877,7 +1932,7 @@ class H5DataCalibrator:
         return ",".join(f"axis_{index}" for index in range(dataset.ndim))
 
     @staticmethod
-    def _source_reduction_axes_for_dataset(dataset):
+    def _source_reduction_axes_for_dataset(dataset: h5py.Dataset) -> str:
         if dataset.ndim == 6:
             return "repetition,z,y,x"
         if dataset.ndim == 8:
@@ -1885,30 +1940,34 @@ class H5DataCalibrator:
         return ",".join(f"axis_{index}" for index in range(max(dataset.ndim - 2, 0)))
 
     @staticmethod
-    def _subpixel_scan_mode_for_dataset(dataset):
+    def _subpixel_scan_mode_for_dataset(dataset: h5py.Dataset) -> str:
         return "circular" if dataset.ndim == 8 else "none"
 
     @staticmethod
-    def _source_fifo_for_product(product_name):
+    def _source_fifo_for_product(product_name: str) -> str:
         if product_name == "spad":
             return "FIFO"
         if product_name == "aux":
             return "FIFO_extra"
         return ""
 
-    def _get_target_group(self, calibration_group, product_name):
+    def _get_target_group(
+        self, calibration_group: h5py.Group, product_name: str
+    ) -> h5py.Group:
         results_group = calibration_group.require_group("results")
         if product_name in results_group:
             del results_group[product_name]
         return results_group.create_group(product_name)
 
     @staticmethod
-    def _channel_skew_source_attr_value(channel_skew_source):
+    def _channel_skew_source_attr_value(channel_skew_source: str | np.ndarray) -> str:
         if isinstance(channel_skew_source, np.ndarray):
             return "ext"
         return str(channel_skew_source)
 
-    def _resolve_channel_skew_reference_position(self, channel_index, data_key):
+    def _resolve_channel_skew_reference_position(
+        self, channel_index: ArrayLike, data_key: str
+    ) -> tuple[int, int]:
         channel_index = np.asarray(channel_index, dtype=int)
         matches = np.flatnonzero(
             channel_index == self.channel_skew_fit_reference_channel
@@ -1930,7 +1989,9 @@ class H5DataCalibrator:
             f"channel_index for data key {data_key!r}"
         )
 
-    def _validate_channel_skew_configuration(self, channel_index, data_key):
+    def _validate_channel_skew_configuration(
+        self, channel_index: ArrayLike, data_key: str
+    ) -> None:
         channel_index = np.asarray(channel_index, dtype=int)
         source = self.channel_skew_source
 
@@ -1955,8 +2016,8 @@ class H5DataCalibrator:
 
     @staticmethod
     def _validate_channel_skew_source_histogram(
-        calib, channel_count, data_key, source_name
-    ):
+        calib: ArrayLike, channel_count: int, data_key: str, source_name: str
+    ) -> np.ndarray:
         calib = np.asarray(calib, dtype=float)
         if calib.ndim != 2 or calib.shape[1] != channel_count:
             raise ValueError(
@@ -1965,7 +2026,9 @@ class H5DataCalibrator:
             )
         return calib
 
-    def _run_shift_vectors(self, calib, reference_position, data_key):
+    def _run_shift_vectors(
+        self, calib: np.ndarray, reference_position: int, data_key: str
+    ) -> tuple[np.ndarray, np.ndarray]:
         reference_hist = calib[:, reference_position : reference_position + 1]
         shifts_1d, errors_1d, _ = estimate_channel_skew(
             calib,
@@ -1989,8 +2052,12 @@ class H5DataCalibrator:
         return shifts, errors
 
     def _compute_channel_skew(
-        self, channel_index, source_histograms, data_key, channel_skew_cache
-    ):
+        self,
+        channel_index: ArrayLike,
+        source_histograms: Mapping[str, ArrayLike],
+        data_key: str,
+        channel_skew_cache: Mapping[str, Mapping[str, Any]],
+    ) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
         channel_index = np.asarray(channel_index, dtype=int)
         channel_count = len(channel_index)
         source = self.channel_skew_source
@@ -2094,7 +2161,7 @@ class H5DataCalibrator:
             },
         )
 
-    def calibrate(self):
+    def calibrate(self) -> str:
         """Write the calibrated data to the output file and return its path."""
         data_metadata = reader_legacy.metadata_load(str(self.data_path))
         reference_metadata = reader_legacy.metadata_load(str(self.reference_path))
@@ -2234,7 +2301,7 @@ class H5DataCalibrator:
             ]
             if primary_positions:
                 ordered_data_keys.insert(0, ordered_data_keys.pop(primary_positions[0]))
-            channel_skew_cache = {}
+            channel_skew_cache: dict[str, dict[str, Any]] = {}
             calibrated_products = []
             reference_product_map = {}
             source_reduction_axes_seen = []
@@ -3026,41 +3093,41 @@ class H5OutputBuilder:
 
     def __init__(
         self,
-        data_path,
-        output_path=None,
+        data_path: str | PathLike[Any],
+        output_path: str | PathLike[Any] | None = None,
         *,
-        in_place=False,
-        overwrite=True,
-        output_key=DEFAULT_OUTPUT_KEY,
-        spad_data_key=None,
-        aux_data_key=None,
-        primary_data_key=None,
-        extra_data_key=None,
-        create_virtual_channels=True,
-        create_sum_channels=True,
-        create_sum=None,
-        create_sum_channels_with_skew_correction=True,
-        create_sum_using_shift=None,
-        create_sum_shifted=None,
-        sum_channels_run_id=DEFAULT_SUM_CHANNELS_RUN_ID,
-        sum_run_id=None,
-        sum_channels_with_skew_correction_run_id=DEFAULT_SUM_CHANNELS_WITH_SKEW_CORRECTION_RUN_ID,
-        sum_using_shift_run_id=None,
-        channels=None,
-        aux_channels=None,
-        extra_channels=None,
-        include_aux_sum=None,
-        include_extra_sum=True,
-        include_aux_shifted_sum=None,
-        include_extra_shifted_sum=True,
-        require_shifted_sum=False,
-        shifted_sum_backend="auto",
-        shifted_sum_chunk_size=None,
-        shifted_sum_reverse_shifts=True,
-        shifted_sum_show_progress=False,
-        compression="gzip",
-        max_block_bytes=DEFAULT_MAX_BLOCK_BYTES,
-    ):
+        in_place: bool = False,
+        overwrite: bool = True,
+        output_key: str = DEFAULT_OUTPUT_KEY,
+        spad_data_key: str | None = None,
+        aux_data_key: str | None = None,
+        primary_data_key: str | None = None,
+        extra_data_key: str | None = None,
+        create_virtual_channels: bool = True,
+        create_sum_channels: bool = True,
+        create_sum: bool | None = None,
+        create_sum_channels_with_skew_correction: bool = True,
+        create_sum_using_shift: bool | None = None,
+        create_sum_shifted: bool | None = None,
+        sum_channels_run_id: str = DEFAULT_SUM_CHANNELS_RUN_ID,
+        sum_run_id: str | None = None,
+        sum_channels_with_skew_correction_run_id: str = DEFAULT_SUM_CHANNELS_WITH_SKEW_CORRECTION_RUN_ID,
+        sum_using_shift_run_id: str | None = None,
+        channels: Iterable[SupportsIndex] | None = None,
+        aux_channels: Iterable[SupportsIndex] | None = None,
+        extra_channels: Iterable[SupportsIndex] | None = None,
+        include_aux_sum: bool | None = None,
+        include_extra_sum: bool = True,
+        include_aux_shifted_sum: bool | None = None,
+        include_extra_shifted_sum: bool = True,
+        require_shifted_sum: bool = False,
+        shifted_sum_backend: str = "auto",
+        shifted_sum_chunk_size: int | None = None,
+        shifted_sum_reverse_shifts: bool = True,
+        shifted_sum_show_progress: bool = False,
+        compression: str | int | None = "gzip",
+        max_block_bytes: int = DEFAULT_MAX_BLOCK_BYTES,
+    ) -> None:
         self.data_path = Path(data_path)
         self.output_path = Path(output_path) if output_path is not None else None
         self.in_place = bool(in_place)
@@ -3124,14 +3191,14 @@ class H5OutputBuilder:
             raise ValueError("max_block_bytes must be positive")
 
     @staticmethod
-    def _override_if_not_none(value, *overrides):
+    def _override_if_not_none(value: Any, *overrides: Any) -> Any:
         for override in overrides:
             if override is not None:
                 value = override
         return value
 
     @staticmethod
-    def _warn_deprecated_alias(alias, canonical):
+    def _warn_deprecated_alias(alias: str, canonical: str) -> None:
         warnings.warn(
             (
                 f"H5OutputBuilder parameter '{alias}' is deprecated; "
@@ -3142,18 +3209,18 @@ class H5OutputBuilder:
         )
 
     @property
-    def create_sum(self):
+    def create_sum(self) -> bool:
         """Deprecated alias of `create_sum_channels`."""
         self._warn_deprecated_alias("create_sum", "create_sum_channels")
         return self.create_sum_channels
 
     @create_sum.setter
-    def create_sum(self, value):
+    def create_sum(self, value: bool) -> None:
         self._warn_deprecated_alias("create_sum", "create_sum_channels")
         self.create_sum_channels = bool(value)
 
     @property
-    def create_sum_using_shift(self):
+    def create_sum_using_shift(self) -> bool:
         """Deprecated alias of `create_sum_channels_with_skew_correction`."""
         self._warn_deprecated_alias(
             "create_sum_using_shift",
@@ -3162,7 +3229,7 @@ class H5OutputBuilder:
         return self.create_sum_channels_with_skew_correction
 
     @create_sum_using_shift.setter
-    def create_sum_using_shift(self, value):
+    def create_sum_using_shift(self, value: bool) -> None:
         self._warn_deprecated_alias(
             "create_sum_using_shift",
             "create_sum_channels_with_skew_correction",
@@ -3170,7 +3237,7 @@ class H5OutputBuilder:
         self.create_sum_channels_with_skew_correction = bool(value)
 
     @property
-    def create_sum_shifted(self):
+    def create_sum_shifted(self) -> bool:
         """Deprecated alias of `create_sum_channels_with_skew_correction`."""
         self._warn_deprecated_alias(
             "create_sum_shifted",
@@ -3179,7 +3246,7 @@ class H5OutputBuilder:
         return self.create_sum_channels_with_skew_correction
 
     @create_sum_shifted.setter
-    def create_sum_shifted(self, value):
+    def create_sum_shifted(self, value: bool) -> None:
         self._warn_deprecated_alias(
             "create_sum_shifted",
             "create_sum_channels_with_skew_correction",
@@ -3187,18 +3254,18 @@ class H5OutputBuilder:
         self.create_sum_channels_with_skew_correction = bool(value)
 
     @property
-    def sum_run_id(self):
+    def sum_run_id(self) -> str:
         """Deprecated alias of `sum_channels_run_id`."""
         self._warn_deprecated_alias("sum_run_id", "sum_channels_run_id")
         return self.sum_channels_run_id
 
     @sum_run_id.setter
-    def sum_run_id(self, value):
+    def sum_run_id(self, value: str) -> None:
         self._warn_deprecated_alias("sum_run_id", "sum_channels_run_id")
         self.sum_channels_run_id = str(value)
 
     @property
-    def sum_using_shift_run_id(self):
+    def sum_using_shift_run_id(self) -> str:
         """Deprecated alias of `sum_channels_with_skew_correction_run_id`."""
         self._warn_deprecated_alias(
             "sum_using_shift_run_id",
@@ -3207,7 +3274,7 @@ class H5OutputBuilder:
         return self.sum_channels_with_skew_correction_run_id
 
     @sum_using_shift_run_id.setter
-    def sum_using_shift_run_id(self, value):
+    def sum_using_shift_run_id(self, value: str) -> None:
         self._warn_deprecated_alias(
             "sum_using_shift_run_id",
             "sum_channels_with_skew_correction_run_id",
@@ -3215,7 +3282,7 @@ class H5OutputBuilder:
         self.sum_channels_with_skew_correction_run_id = str(value)
 
     @staticmethod
-    def _pixel_spacing_from_range(range_um, point_count):
+    def _pixel_spacing_from_range(range_um: float, point_count: int) -> float:
         if not np.isfinite(range_um):
             return np.nan
         point_count = int(point_count)
@@ -3225,29 +3292,31 @@ class H5OutputBuilder:
             return 0.0
         return float(range_um) / float(point_count - 1)
 
-    def _run_path(self, run_id, *parts):
+    def _run_path(self, run_id: str, *parts: str) -> str:
         path_parts = [self.output_key, str(run_id).strip("/")]
         path_parts.extend(str(part).strip("/") for part in parts if part)
         return "/" + "/".join(path_parts)
 
-    def _metadata_path(self, run_id):
+    def _metadata_path(self, run_id: str) -> str:
         return self._run_path(run_id, "metadata")
 
-    def _time_axis_path(self, run_id):
+    def _time_axis_path(self, run_id: str) -> str:
         return self._run_path(run_id, "axes/time_ns")
 
-    def _product_path(self, run_id, product_name):
+    def _product_path(self, run_id: str, product_name: str) -> str:
         return self._run_path(run_id, "products", product_name)
 
     @staticmethod
-    def _trace_collection_defaults():
+    def _trace_collection_defaults() -> dict[str, str]:
         return {
             "default_irf_trace_id": "",
             "default_ref_trace_id": "",
         }
 
     @staticmethod
-    def _register_trace_output(output_group, trace_kind, output_id, output_path):
+    def _register_trace_output(
+        output_group: h5py.Group, trace_kind: str, output_id: str, output_path: str
+    ) -> None:
         default_attrs = {
             SUM_IRF_TRACE_OUTPUT_KIND: "default_irf_trace_id",
             SUM_REFERENCE_TRACE_OUTPUT_KIND: "default_ref_trace_id",
@@ -3259,7 +3328,7 @@ class H5OutputBuilder:
         if not default_id or default_id in {output_id, output_path}:
             output_group.attrs[default_id_attr] = output_path
 
-    def _create_common_run_groups(self, run_group):
+    def _create_common_run_groups(self, run_group: h5py.Group) -> None:
         run_group.create_group("intermediates")
         run_group.create_group("tables")
         provenance_group = run_group.create_group("provenance")
@@ -3275,11 +3344,13 @@ class H5OutputBuilder:
             views_group, {"description": "Optional display-friendly products."}
         )
 
-    def _default_output_path(self):
+    def _default_output_path(self) -> Path:
         suffix = self.data_path.suffix or ".h5"
         return self.data_path.with_name(f"{self.data_path.stem}_output{suffix}")
 
-    def _source_file_hash_attrs(self, handle=None):
+    def _source_file_hash_attrs(
+        self, handle: h5py.File | None = None
+    ) -> dict[str, Any]:
         if handle is not None:
             return channel_fingerprint_file_hash_attrs(handle, prefix="source_file")
         with h5py.File(self.data_path, "r") as source_handle:
@@ -3287,7 +3358,7 @@ class H5OutputBuilder:
                 source_handle, prefix="source_file"
             )
 
-    def _prepare_output_file(self):
+    def _prepare_output_file(self) -> Path:
         if self.in_place or self.output_path is None:
             if (
                 self.output_path is not None
@@ -3315,43 +3386,45 @@ class H5OutputBuilder:
     _spatial_axis_values = staticmethod(H5DataCalibrator._spatial_axis_values)
 
     @classmethod
-    def _set_attrs(cls, node, attrs):
+    def _set_attrs(
+        cls, node: h5py.Group | h5py.Dataset, attrs: Mapping[str, Any]
+    ) -> None:
         H5DataCalibrator._set_group_attrs(node, attrs)
 
     @staticmethod
-    def _safe_float(value, default=np.nan):
+    def _safe_float(value: Any, default: float = np.nan) -> float:
         try:
-            value = float(value)
+            number = float(value)
         except (TypeError, ValueError):
             return default
-        if not np.isfinite(value):
+        if not np.isfinite(number):
             return default
-        return value
+        return number
 
     @staticmethod
-    def _safe_int(value, default=None):
+    def _safe_int(value: Any, default: int | None = None) -> int | None:
         try:
             return int(value)
         except (TypeError, ValueError):
             return default
 
     @staticmethod
-    def _package_version():
-        if version is None:
-            return "unknown"
+    def _package_version() -> str:
         try:
             return version("brighteyes")
         except PackageNotFoundError:
             return "unknown"
 
     @staticmethod
-    def _utc_now():
+    def _utc_now() -> str:
         return (
             datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
         )
 
     @staticmethod
-    def _read_mcs_metadata(path):
+    def _read_mcs_metadata(
+        path: str | PathLike[Any],
+    ) -> reader_legacy.MCSMetadata | None:
         try:
             return reader_legacy.metadata_load(str(path))
         # a file the legacy reader cannot parse simply has no MCS metadata
@@ -3359,7 +3432,7 @@ class H5OutputBuilder:
             return None
 
     @staticmethod
-    def _get_existing_path(handle, candidates):
+    def _get_existing_path(handle: h5py.File, candidates: Iterable[str]) -> str:
         for candidate in candidates:
             key = str(candidate).strip("/")
             if key in handle:
@@ -3367,7 +3440,13 @@ class H5OutputBuilder:
         return ""
 
     @staticmethod
-    def _find_dataset(handle, explicit_key, default_candidates, label, required):
+    def _find_dataset(
+        handle: h5py.File,
+        explicit_key: str | None,
+        default_candidates: Iterable[str],
+        label: str,
+        required: bool,
+    ) -> h5py.Dataset | None:
         candidates = (
             [explicit_key] if explicit_key is not None else list(default_candidates)
         )
@@ -3390,7 +3469,7 @@ class H5OutputBuilder:
         return None
 
     @staticmethod
-    def _validate_channel_last_dataset(dataset, label):
+    def _validate_channel_last_dataset(dataset: h5py.Dataset, label: str) -> None:
         if dataset.ndim not in AXIS_ORDERS:
             raise ValueError(
                 f"{label} dataset must be 6D or 8D with channel as the final axis, "
@@ -3402,7 +3481,9 @@ class H5OutputBuilder:
             )
 
     @staticmethod
-    def _resolve_channels(channels, channel_count, label):
+    def _resolve_channels(
+        channels: Iterable[SupportsIndex] | None, channel_count: int, label: str
+    ) -> list[int]:
         if channels is None:
             return list(range(int(channel_count)))
         resolved = sorted({int(channel) for channel in channels})
@@ -3416,17 +3497,19 @@ class H5OutputBuilder:
         return resolved
 
     @staticmethod
-    def _source_selection_string(ndim, channel_index):
+    def _source_selection_string(ndim: int, channel_index: int) -> str:
         return "[" + ", ".join([":"] * (ndim - 1) + [str(channel_index)]) + "]"
 
     @staticmethod
-    def _channel_indexer(channels, channel_count):
+    def _channel_indexer(
+        channels: Sequence[int], channel_count: int
+    ) -> slice | Sequence[int]:
         if channels == list(range(channel_count)):
             return slice(None)
         return channels
 
     @staticmethod
-    def _default_sum_dtype(source_dtype, channel_count):
+    def _default_sum_dtype(source_dtype: Any, channel_count: int) -> np.dtype[Any]:
         dtype = np.dtype(source_dtype)
         if dtype.kind == "u":
             max_sum = int(np.iinfo(dtype).max) * int(channel_count)
@@ -3440,14 +3523,14 @@ class H5OutputBuilder:
         return np.dtype("float64")
 
     @staticmethod
-    def _time_axis(output_time_bins, time_bin_ns):
+    def _time_axis(output_time_bins: int, time_bin_ns: float) -> tuple[np.ndarray, str]:
         if np.isfinite(time_bin_ns):
             return np.arange(output_time_bins, dtype=np.float64) * float(
                 time_bin_ns
             ), "ns"
         return np.arange(output_time_bins, dtype=np.float64), "bin"
 
-    def _source_info(self, dataset, kind):
+    def _source_info(self, dataset: h5py.Dataset, kind: str) -> dict[str, Any]:
         self._validate_channel_last_dataset(dataset, kind)
         axis_info = AXIS_ORDERS[dataset.ndim]
         channel_axis_paths = {
@@ -3471,7 +3554,9 @@ class H5OutputBuilder:
         }
 
     @staticmethod
-    def _calibration_path_for_source(handle, source_info):
+    def _calibration_path_for_source(
+        handle: h5py.File, source_info: Mapping[str, Any] | None
+    ) -> str:
         if source_info is None:
             return ""
         candidates = [
@@ -3487,7 +3572,9 @@ class H5OutputBuilder:
         return ""
 
     @classmethod
-    def _find_child_dataset(cls, handle, parent_path, candidates):
+    def _find_child_dataset(
+        cls, handle: h5py.File, parent_path: str, candidates: Iterable[str]
+    ) -> tuple[h5py.Dataset | None, str]:
         if not parent_path:
             return None, ""
         parent_key = str(parent_path).strip("/")
@@ -3503,7 +3590,12 @@ class H5OutputBuilder:
                 return dataset, dataset.name
         return None, ""
 
-    def _resolve_channel_skew(self, handle, source_info, selected_channels):
+    def _resolve_channel_skew(
+        self,
+        handle: h5py.File,
+        source_info: Mapping[str, Any],
+        selected_channels: Sequence[int],
+    ) -> tuple[np.ndarray | None, str, str]:
         calibration_path = self._calibration_path_for_source(handle, source_info)
         if not calibration_path:
             return None, "", f"no calibration group found for {source_info['path']}"
@@ -3579,11 +3671,11 @@ class H5OutputBuilder:
 
     def _selected_aligned_trace(
         self,
-        handle,
-        calibration_path,
-        trace_name,
-        selected_channels,
-    ):
+        handle: h5py.File,
+        calibration_path: str,
+        trace_name: str,
+        selected_channels: Sequence[int],
+    ) -> tuple[np.ndarray | None, str, str, str]:
         trace_dataset, trace_path = self._find_child_dataset(
             handle,
             calibration_path,
@@ -3652,7 +3744,9 @@ class H5OutputBuilder:
         positions = [position_by_channel[int(channel)] for channel in selected_channels]
         return trace[:, positions], trace_path, channel_index_path, ""
 
-    def _resolve_source_infos(self, handle):
+    def _resolve_source_infos(
+        self, handle: h5py.File
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         primary_dataset = self._find_dataset(
             handle,
             self.primary_data_key,
@@ -3690,7 +3784,7 @@ class H5OutputBuilder:
             )
         return primary_info, extra_info
 
-    def _resolve_analog_source_info(self, handle):
+    def _resolve_analog_source_info(self, handle: h5py.File) -> dict[str, Any] | None:
         analog_dataset = self._find_dataset(
             handle,
             None,
@@ -3704,7 +3798,9 @@ class H5OutputBuilder:
             else None
         )
 
-    def _timing_attr_source(self, handle, primary_info):
+    def _timing_attr_source(
+        self, handle: h5py.File, primary_info: Mapping[str, Any] | None
+    ) -> tuple[str, Any]:
         for metadata_timing_path in (
             "/raw/metadata/acquisition/timing",
             "/metadata/acquisition/timing",
@@ -3719,8 +3815,13 @@ class H5OutputBuilder:
         return "", {}
 
     def _build_metadata_attrs(
-        self, handle, primary_info, channels, metadata, fallback_time_axis_run_id=None
-    ):
+        self,
+        handle: h5py.File,
+        primary_info: Mapping[str, Any],
+        channels: Sequence[int],
+        metadata: Any,
+        fallback_time_axis_run_id: str | None = None,
+    ) -> dict[str, Any]:
         source_shape = primary_info["shape"]
         nrep, nz, ny, nx = (int(source_shape[i]) for i in range(4))
         circular_repetition_count = (
@@ -3917,7 +4018,15 @@ class H5OutputBuilder:
             "metadata_warnings_json": "[]",
         }
 
-    def _create_axis_dataset(self, axes_group, name, data, units, long_name, axis):
+    def _create_axis_dataset(
+        self,
+        axes_group: h5py.Group,
+        name: str,
+        data: ArrayLike,
+        units: str,
+        long_name: str,
+        axis: str,
+    ) -> h5py.Dataset:
         dataset = axes_group.create_dataset(
             name, data=np.asarray(data, dtype=np.float64)
         )
@@ -3931,7 +4040,9 @@ class H5OutputBuilder:
         )
         return dataset
 
-    def _create_axes(self, run_group, metadata_attrs):
+    def _create_axes(
+        self, run_group: h5py.Group, metadata_attrs: Mapping[str, Any]
+    ) -> h5py.Group:
         axes_group = run_group.create_group("axes")
         nrep = int(metadata_attrs["output_nrep"])
         nz = int(metadata_attrs["output_nz"])
@@ -4006,7 +4117,9 @@ class H5OutputBuilder:
         )
         return axes_group
 
-    def _create_virtual_channel_dataset(self, group, source_info, channel_index):
+    def _create_virtual_channel_dataset(
+        self, group: h5py.Group, source_info: Mapping[str, Any], channel_index: int
+    ) -> None:
         source_dataset = source_info["dataset"]
         name = f"channel_{int(channel_index)}"
         layout = h5py.VirtualLayout(
@@ -4042,7 +4155,9 @@ class H5OutputBuilder:
             },
         )
 
-    def _create_virtual_channel_group(self, parent_group, source_info):
+    def _create_virtual_channel_group(
+        self, parent_group: h5py.Group, source_info: Mapping[str, Any]
+    ) -> None:
         group = parent_group.create_group(source_info["kind"])
         self._set_attrs(
             group,
@@ -4067,8 +4182,12 @@ class H5OutputBuilder:
             self._create_virtual_channel_dataset(group, source_info, channel_index)
 
     def _create_virtual_channels(
-        self, output_group, primary_info, extra_info, analog_info=None
-    ):
+        self,
+        output_group: h5py.Group,
+        primary_info: Mapping[str, Any] | None,
+        extra_info: Mapping[str, Any] | None,
+        analog_info: Mapping[str, Any] | None = None,
+    ) -> None:
         group = output_group.create_group("virtual_channels")
         source_infos = [
             source_info
@@ -4115,7 +4234,12 @@ class H5OutputBuilder:
         for source_info in source_infos:
             self._create_virtual_channel_group(group, source_info)
 
-    def _sum_channels_to_dataset(self, source_dataset, target_dataset, channels):
+    def _sum_channels_to_dataset(
+        self,
+        source_dataset: h5py.Dataset,
+        target_dataset: h5py.Dataset,
+        channels: Sequence[int],
+    ) -> None:
         channel_count = int(source_dataset.shape[-1])
         channel_indexer = self._channel_indexer(channels, channel_count)
         output_shape = source_dataset.shape[:-1]
@@ -4157,8 +4281,12 @@ class H5OutputBuilder:
                 target_dataset[target_selection] = summed
 
     def _sum_channels_with_shifts_to_dataset(
-        self, source_dataset, target_dataset, channels, shifts
-    ):
+        self,
+        source_dataset: h5py.Dataset,
+        target_dataset: h5py.Dataset,
+        channels: Sequence[int],
+        shifts: ArrayLike,
+    ) -> None:
         channel_count = int(source_dataset.shape[-1])
         channel_indexer = self._channel_indexer(channels, channel_count)
         shifts = np.asarray(shifts, dtype=float)
@@ -4215,15 +4343,15 @@ class H5OutputBuilder:
 
     def _create_sum_channels_product(
         self,
-        products_group,
-        name,
-        source_info,
-        channels,
-        metadata_attrs,
-        source_calibration_path,
-        long_name,
-        description,
-    ):
+        products_group: h5py.Group,
+        name: str,
+        source_info: Mapping[str, Any],
+        channels: Sequence[int],
+        metadata_attrs: Mapping[str, Any],
+        source_calibration_path: str,
+        long_name: str,
+        description: str,
+    ) -> h5py.Dataset:
         source_dataset = source_info["dataset"]
         dtype = self._default_sum_dtype(source_dataset.dtype, len(channels))
         kwargs = {
@@ -4259,17 +4387,17 @@ class H5OutputBuilder:
 
     def _create_sum_channels_with_skew_correction_product(
         self,
-        products_group,
-        name,
-        source_info,
-        channels,
-        shifts,
-        channel_skew_path,
-        metadata_attrs,
-        source_calibration_path,
-        long_name,
-        description,
-    ):
+        products_group: h5py.Group,
+        name: str,
+        source_info: Mapping[str, Any],
+        channels: Sequence[int],
+        shifts: ArrayLike,
+        channel_skew_path: str,
+        metadata_attrs: Mapping[str, Any],
+        source_calibration_path: str,
+        long_name: str,
+        description: str,
+    ) -> h5py.Dataset:
         source_dataset = source_info["dataset"]
         kwargs = {
             "shape": source_dataset.shape[:-1],
@@ -4316,19 +4444,19 @@ class H5OutputBuilder:
 
     def _create_common_shifted_calibration_trace(
         self,
-        output_group,
-        handle,
-        output_id,
-        trace_kind,
-        calibration_path,
-        trace_name,
-        channels,
-        shifts,
-        channel_skew_path,
-        metadata_attrs,
-        long_name,
-        description,
-    ):
+        output_group: h5py.Group,
+        handle: h5py.File,
+        output_id: str,
+        trace_kind: str,
+        calibration_path: str,
+        trace_name: str,
+        channels: Sequence[int],
+        shifts: ArrayLike,
+        channel_skew_path: str,
+        metadata_attrs: Mapping[str, Any],
+        long_name: str,
+        description: str,
+    ) -> h5py.Dataset | None:
         trace, trace_path, channel_index_path, error = self._selected_aligned_trace(
             handle,
             calibration_path,
@@ -4340,8 +4468,9 @@ class H5OutputBuilder:
             output_group.attrs[f"{output_id}_skip_reason"] = error
             return None
 
+        # _selected_aligned_trace returns a trace whenever it returns no error
         shifted_sum = Alignment.sum_channel_applying_shifts(
-            trace,
+            cast("np.ndarray", trace),
             shifts,
             axis=(),
             reverse_shifts=self.shifted_sum_reverse_shifts,
@@ -4477,7 +4606,13 @@ class H5OutputBuilder:
         self._register_trace_output(output_group, trace_kind, output_id, dataset.name)
         return dataset
 
-    def _create_sum_channels_run(self, handle, output_group, primary_info, extra_info):
+    def _create_sum_channels_run(
+        self,
+        handle: h5py.File,
+        output_group: h5py.Group,
+        primary_info: Mapping[str, Any],
+        extra_info: Mapping[str, Any] | None,
+    ) -> None:
         metadata = self._read_mcs_metadata(self.data_path)
         channels = self._resolve_channels(
             self.channels, primary_info["channel_count"], "channels"
@@ -4603,7 +4738,8 @@ class H5OutputBuilder:
                 products_group,
                 "aux",
                 extra_info,
-                extra_channels,
+                # extra_channels is always resolved when extra_info is not None
+                cast("list[int]", extra_channels),
                 metadata_attrs,
                 extra_calibration_path,
                 "channel-summed auxiliary digital FIFO counts",
@@ -4617,11 +4753,11 @@ class H5OutputBuilder:
 
     def _create_sum_channels_with_skew_correction_run(
         self,
-        handle,
-        output_group,
-        primary_info,
-        extra_info,
-    ):
+        handle: h5py.File,
+        output_group: h5py.Group,
+        primary_info: Mapping[str, Any],
+        extra_info: Mapping[str, Any] | None,
+    ) -> bool:
         metadata = self._read_mcs_metadata(self.data_path)
         channels = self._resolve_channels(
             self.channels, primary_info["channel_count"], "channels"
@@ -4833,7 +4969,8 @@ class H5OutputBuilder:
                     products_group,
                     "aux",
                     extra_info,
-                    extra_channels,
+                    # extra_channels is always resolved when extra_info is not None
+                    cast("list[int]", extra_channels),
                     extra_shifts,
                     extra_skew_path,
                     metadata_attrs,
@@ -4861,7 +4998,7 @@ class H5OutputBuilder:
             )
         return True
 
-    def build(self):
+    def build(self) -> str:
         """Create or replace the ``/output`` group and return the output path."""
         output_path = self._prepare_output_file()
         with h5py.File(output_path, "a") as handle:
@@ -4901,7 +5038,11 @@ class H5OutputBuilder:
             default_run_path = ""
             if self.create_sum_channels:
                 self._create_sum_channels_run(
-                    handle, output_group, primary_info, extra_info
+                    handle,
+                    output_group,
+                    # primary data is required, so found, when a sum run is created
+                    cast("dict[str, Any]", primary_info),
+                    extra_info,
                 )
                 default_product_path = self._product_path(
                     self.sum_channels_run_id, "spad"
@@ -4911,7 +5052,8 @@ class H5OutputBuilder:
                 shifted_created = self._create_sum_channels_with_skew_correction_run(
                     handle,
                     output_group,
-                    primary_info,
+                    # primary data is required, so found, when a sum run is created
+                    cast("dict[str, Any]", primary_info),
                     extra_info,
                 )
                 if shifted_created:
@@ -4929,7 +5071,11 @@ class H5OutputBuilder:
         return str(output_path)
 
 
-def build_h5_output(data_path, output_path=None, **kwargs):
+def build_h5_output(
+    data_path: str | PathLike[Any],
+    output_path: str | PathLike[Any] | None = None,
+    **kwargs: Any,
+) -> str:
     """
     Build the BrightEyes ``/output`` group for an HDF5 file.
 
@@ -4942,44 +5088,52 @@ def build_h5_output(data_path, output_path=None, **kwargs):
     return H5OutputBuilder(data_path, output_path=output_path, **kwargs).build()
 
 
-def add_output_to_h5_file(data_path, output_path=None, **kwargs):
+def add_output_to_h5_file(
+    data_path: str | PathLike[Any],
+    output_path: str | PathLike[Any] | None = None,
+    **kwargs: Any,
+) -> str:
     """Compatibility alias for :func:`build_h5_output`."""
     return build_h5_output(data_path, output_path=output_path, **kwargs)
 
 
 def calibrate_h5_file(
-    data_path,
-    reference_path,
-    data_key=DEFAULT_DATA_KEY,
-    reference_key=DEFAULT_REFERENCE_KEY,
-    reference_type=DEFAULT_REFERENCE_TYPE,
-    tau_ref=DEFAULT_TAU_REF,
-    fit_mode=DEFAULT_FIT_MODE,
-    fit_type=DEFAULT_FIT_TYPE,
-    C_ref=DEFAULT_C_REF,
-    irf_iterations=DEFAULT_IRF_ITERATIONS,
-    regularization=DEFAULT_REGULARIZATION,
-    clean_irf=DEFAULT_CLEAN_IRF,
-    irf_corrections_type=DEFAULT_IRF_CORRECTIONS_TYPE,
-    channel_skew_type=DEFAULT_CHANNEL_SKEW_TYPE,
-    channel_skew_source=DEFAULT_CHANNEL_SKEW_SOURCE,
-    channel_skew_fit_reference_channel=DEFAULT_CHANNEL_SKEW_FIT_REFERENCE_CHANNEL,
-    channel_skew_fit_upsampling=DEFAULT_CHANNEL_SKEW_FIT_UPSAMPLING,
-    channel_skew_fit_apodize=DEFAULT_CHANNEL_SKEW_FIT_APODIZE,
-    overwrite=DEFAULT_OVERWRITE,
-    model_fn=None,
-    p0=None,
-    bounds=None,
-    parameter_names=None,
-    param_names=None,
-    model_kwargs=None,
-    amplitude_param="C",
-    delay_param="dT",
-    lifetime_param="tau",
-    create_output=True,
-    output_options=None,
-    **kwargs,
-):
+    data_path: str | PathLike[Any],
+    reference_path: str | PathLike[Any],
+    data_key: str | Path | Iterable[str] | None = DEFAULT_DATA_KEY,
+    reference_key: str
+    | Path
+    | Iterable[str]
+    | dict[str, Any]
+    | None = DEFAULT_REFERENCE_KEY,
+    reference_type: str = DEFAULT_REFERENCE_TYPE,
+    tau_ref: SupportsFloat | str | None = DEFAULT_TAU_REF,
+    fit_mode: str = DEFAULT_FIT_MODE,
+    fit_type: str = DEFAULT_FIT_TYPE,
+    C_ref: SupportsFloat = DEFAULT_C_REF,
+    irf_iterations: int = DEFAULT_IRF_ITERATIONS,
+    regularization: int = DEFAULT_REGULARIZATION,
+    clean_irf: bool = DEFAULT_CLEAN_IRF,
+    irf_corrections_type: str = DEFAULT_IRF_CORRECTIONS_TYPE,
+    channel_skew_type: str = DEFAULT_CHANNEL_SKEW_TYPE,
+    channel_skew_source: str | np.ndarray = DEFAULT_CHANNEL_SKEW_SOURCE,
+    channel_skew_fit_reference_channel: int = DEFAULT_CHANNEL_SKEW_FIT_REFERENCE_CHANNEL,
+    channel_skew_fit_upsampling: int = DEFAULT_CHANNEL_SKEW_FIT_UPSAMPLING,
+    channel_skew_fit_apodize: bool = DEFAULT_CHANNEL_SKEW_FIT_APODIZE,
+    overwrite: bool = DEFAULT_OVERWRITE,
+    model_fn: Callable[..., Any] | None = None,
+    p0: Any = None,
+    bounds: Any = None,
+    parameter_names: Iterable[str] | None = None,
+    param_names: Iterable[str] | None = None,
+    model_kwargs: Mapping[str, Any] | None = None,
+    amplitude_param: str = "C",
+    delay_param: str = "dT",
+    lifetime_param: str = "tau",
+    create_output: bool = True,
+    output_options: Mapping[str, Any] | None = None,
+    **kwargs: Any,
+) -> str:
     """
     Calibrate an HDF5 FLIM file against a reference file.
 
@@ -5013,7 +5167,7 @@ def calibrate_h5_file(
         Reference amplitude scaling factor.
     irf_iterations : int, default ``300``
         Number of iterations used when estimating the IRF.
-    regularization : float, default ``0``
+    regularization : int, default ``0``
         Regularization strength used during IRF estimation.
     clean_irf : bool, default ``False``
         If ``True`` and ``reference_type="irf"``, apply
@@ -5108,7 +5262,7 @@ def calibrate_h5_file(
 
 
 def show_h5_structure(
-    file_path,
+    file_path: str | PathLike[Any],
     *,
     include_attrs: bool = True,
     attrs_inline: bool = False,
@@ -5138,13 +5292,15 @@ def show_h5_structure(
     """
     lines: list[str] = []
 
-    def _truncate(value) -> str:
+    def _truncate(value: Any) -> str:
         r = repr(value)
         if len(r) > max_attr_len:
             r = r[: max_attr_len - 3] + "..."
         return r
 
-    def _append_attrs(node, indent: str, node_name: str = "") -> None:
+    def _append_attrs(
+        node: h5py.Group | h5py.Dataset, indent: str, node_name: str = ""
+    ) -> None:
         if not include_attrs:
             return
         items = list(node.attrs.items())
@@ -5158,7 +5314,11 @@ def show_h5_structure(
             for k, v in items:
                 lines.append(f"{indent}@{k} = {_truncate(v)}")
 
-    def _visit(name: str, obj, siblings_remaining: bool = False) -> None:
+    def _visit(
+        name: str,
+        obj: h5py.Group | h5py.Dataset,
+        siblings_remaining: bool = False,
+    ) -> None:
         depth = name.count("/") if name else 0
         if max_depth is not None and depth > max_depth:
             return
@@ -5219,7 +5379,7 @@ _WIDGET_COUNTER = 0
 
 
 def show_h5_structure_html(
-    file_path,
+    file_path: str | PathLike[Any],
     *,
     include_attrs: bool = True,
     attrs_inline: bool = True,
@@ -5256,7 +5416,7 @@ def show_h5_structure_html(
 
     # ── helpers ────────────────────────────────────────────────────────────────
 
-    def _fmt_value(value) -> str:
+    def _fmt_value(value: Any) -> str:
         r = repr(value)
         if len(r) > max_attr_len:
             r = r[: max_attr_len - 3] + "..."
@@ -5268,7 +5428,7 @@ def show_h5_structure_html(
             )
         return r_esc
 
-    def _render_attrs(node, node_name: str) -> str:
+    def _render_attrs(node: h5py.Group | h5py.Dataset, node_name: str) -> str:
         if not include_attrs or len(node.attrs) == 0:
             return ""
         items = list(node.attrs.items())
@@ -5302,7 +5462,7 @@ def show_h5_structure_html(
         full_path = "/" if not path else path if path.startswith("/") else f"/{path}"
         return f"<span class='h5-full-path'>{escape(full_path)}</span>"
 
-    def _render_node(name: str, obj, depth: int) -> str:
+    def _render_node(name: str, obj: h5py.Group | h5py.Dataset, depth: int) -> str:
         node_name = name.split("/")[-1] if name else "/"
         full_path_html = _render_full_path(name)
 
