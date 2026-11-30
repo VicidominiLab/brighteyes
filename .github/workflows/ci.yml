@@ -123,7 +123,7 @@ jobs:
       - name: Rerun the capture from the fixed source with the reference packages
         if: ${{ !cancelled() }}
         run: |
-          uv sync --locked --extra imaging --group dev --group reference
+          uv sync --locked --group dev --group reference
           uv run --no-sync pytest tests/regression/test_capture.py
 
       - name: Upload numerical comparison diagnostics
