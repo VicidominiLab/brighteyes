@@ -6,9 +6,9 @@ from typing import Any
 import numpy as np
 import pytest
 
+from brighteyes.common import phasor_delay
 from brighteyes.imaging.flism import FlimData, calculate_phasor
 from brighteyes.imaging.flism.tools_phasor import calculate_irf_correction
-from brighteyes.mcs.dataprep import Alignment
 
 from ..equivalence._inputs import (
     decay_histogram,
@@ -66,9 +66,7 @@ def test_phasor_delay_matches_the_original(reference: dict[str, np.ndarray]) -> 
     """Reproduce the phasor, phase and delay of a decay at harmonics 1 to 3."""
     decay = periodic_decay(tau_ns=2.5, delay_ns=6.0, counts=4000.0)[1]
     for harmonic in (1, 2, 3):
-        phasor, phase, delay = Alignment.phasor_delay_from_hist(
-            decay, PERIOD_NS, harmonic=harmonic
-        )
+        phasor, phase, delay = phasor_delay(decay, PERIOD_NS, harmonic=harmonic)
         _assert_phasors(phasor, reference[f"phasor_delay_{harmonic}_phasor"])
         _assert_phasors(phase, reference[f"phasor_delay_{harmonic}_phase"])
         _assert_phasors(delay, reference[f"phasor_delay_{harmonic}_delay"])

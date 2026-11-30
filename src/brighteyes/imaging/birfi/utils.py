@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 import matplotlib.pyplot as plt
@@ -18,23 +18,8 @@ if TYPE_CHECKING:
 FitParameters = Mapping[str, float | torch.Tensor]
 
 __all__ = [
-    "estimate_lifetime",
-    "generate_truncated_exponential",
     "plot_dataset",
 ]
-
-
-def generate_truncated_exponential(
-    t: torch.Tensor | np.ndarray[Any, Any] | Sequence[float], params: FitParameters
-) -> torch.Tensor:
-    """Generate a truncated exponential curve."""
-    A, k, C, t0 = params["A"], params["k"], params["C"], params["t0"]
-
-    t = torch.as_tensor(t)
-
-    y = torch.where(t >= t0, A * torch.exp(-(t - t0) * k) + C, torch.ones_like(t) * C)
-
-    return y
 
 
 def plot_dataset(
@@ -83,20 +68,3 @@ def plot_dataset(
     fig.tight_layout()
 
     return fig, ax
-
-
-def estimate_lifetime(
-    x: torch.Tensor, y: torch.Tensor, t0: int | torch.Tensor, t1: int | torch.Tensor
-) -> torch.Tensor:
-    """Estimate lifetime from the signal centroid."""
-    x = torch.as_tensor(x[t0 : t1 + 1], dtype=torch.float32)
-    x = x - x.min()  # shift to start at 0
-
-    # Baseline subtraction and clamping
-    y = torch.as_tensor(y[t0 : t1 + 1], dtype=torch.float32)
-    y_clamped = torch.clamp(y - y.min(), min=0.0)  # subtract baseline and clamp to zero
-
-    # Centroid-based lifetime estimation
-    tau = torch.sum(x * y_clamped) / torch.sum(y_clamped)
-
-    return tau

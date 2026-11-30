@@ -6,7 +6,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
-from numpy.linalg import inv
 from scipy.special import kl_div as kullback_leibler
 from scipy.special import rel_entr
 
@@ -68,18 +67,3 @@ def kl_divergence(
         kl[n] = kl_iter.sum(axis=(-2, -1))
 
     return kl
-
-
-def GaussMultVar(X: FloatArray, Y: FloatArray, M1: FloatArray, M2: FloatArray) -> Array:
-    """Evaluate a two-dimensional multivariate Gaussian."""
-    S = np.asarray([X, Y])
-    S = np.moveaxis(S, 0, 2) - M1
-
-    A = inv(M2)
-
-    B = np.einsum("ij, lmj -> ilm", A, S)
-    C = np.einsum("ijk, kij -> ij", S, B)
-
-    g = np.exp(-0.5 * C)
-
-    return cast("np.ndarray", g)

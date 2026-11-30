@@ -3,12 +3,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.optimize import least_squares
 
+from brighteyes.common import fit_gaussian_2d
 from brighteyes.imaging.extraction.apr import ShiftVectors
 
 from ..shift_vectors_minimizer import find_parameters, rotation_matrix
@@ -18,70 +18,6 @@ if TYPE_CHECKING:
 
 FloatArray = NDArray[np.float64]
 IntArray = NDArray[np.int64]
-
-
-def gaussian_2d(
-    params: FloatArray, x: FloatArray | IntArray, y: FloatArray | IntArray
-) -> FloatArray:
-    """Evaluate a two-dimensional Gaussian."""
-    a, x0, y0, sigma, b = params
-    return cast(
-        "np.ndarray",
-        a * np.exp(-((x - x0) ** 2 + (y - y0) ** 2) / (2 * sigma**2)) + b,
-    )
-
-
-def residuals(
-    params: FloatArray,
-    x: FloatArray | IntArray,
-    y: FloatArray | IntArray,
-    data: FloatArray,
-) -> FloatArray:
-    """Return residuals between a Gaussian model and measured data."""
-    model = gaussian_2d(params, x, y)
-    return (model - data).ravel()
-
-
-def gaussian_fit(
-    image: FloatArray,
-) -> tuple[np.float64, np.float64, FloatArray, FloatArray] | None:
-    """Fit a two-dimensional Gaussian to an image."""
-    image = image / image.max()  # Normalize
-
-    h, w = image.shape
-    y, x = np.mgrid[0:h, 0:w]
-
-    # Initial guess
-    a0 = image.max() - image.min()
-    x0_0 = (w - 1) / 2
-    y0_0 = (h - 1) / 2
-    sigma0 = min(h, w) / 4
-    b0 = image.min()
-    p0 = [a0, x0_0, y0_0, sigma0, b0]
-
-    # Parameter bounds
-    bounds = (
-        [0, 0, 0, 0.5, 0],  # lower bounds
-        [image.max(), w, h, w, image.min()],  # upper bounds
-    )
-
-    result = least_squares(
-        residuals,
-        p0,
-        args=(x, y, image),
-        bounds=bounds,
-        method="trf",
-        loss="cauchy",
-        f_scale=0.1,  # sensitivity to outliers
-    )
-
-    gfit = gaussian_2d(result.x, x, y)
-
-    if result.success:
-        _, x0, y0, _, _ = result.x
-        return x0 - x0_0, y0 - y0_0, result.x, gfit
-    else:
-        return None  # fitting failed
 
 
 def find_misalignment(
@@ -96,7 +32,7 @@ def find_misalignment(
 
     fingerprint: FloatArray = dset.sum(axis_to_sum).reshape(nch, nch)
 
-    gauss = gaussian_fit(fingerprint)
+    gauss = fit_gaussian_2d(fingerprint)
 
     if gauss is None:
         print("\n Warning: Fitting not successful. Using no tip and no tilt.\n")

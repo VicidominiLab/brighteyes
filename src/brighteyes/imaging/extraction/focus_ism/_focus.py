@@ -14,6 +14,7 @@ from matplotlib.backend_bases import MouseButton
 from matplotlib.patches import Rectangle
 from matplotlib.widgets import RectangleSelector
 
+from ....common import normalized_gaussian_2d
 from .. import apr as APR
 from ._r2 import r2_score
 
@@ -93,19 +94,15 @@ def fingerprint_model(xdata: Array, A: float, sigma: float, BKG: float = 0) -> A
     return cast("Array", A * np.exp(-((x) ** 2 + (y) ** 2) / (2 * sigma**2)) + BKG)
 
 
-def gaussian(x: Array, y: Array, x0: float, y0: float, A: float, sigma: float) -> Array:
-    """Evaluate a normalized two-dimensional Gaussian."""
-    gauss = np.exp(-((x - x0) ** 2 + (y - y0) ** 2) / (2 * sigma**2))
-    return cast("Array", A * gauss / np.sum(gauss))
-
-
 def gaussian_model(xdata: Array, sigma_A: float, B: float, sigma_B: float) -> Array:
     """Evaluate the two-component Gaussian model."""
     x = xdata[0, :]
     y = xdata[1, :]
     # sigma_A = 1.3*( 0.83 / np.sqrt(2*np.log(2)) )
     A = 1 - B
-    return gaussian(x, y, 0, 0, A, sigma_A) + gaussian(x, y, 0, 0, B, sigma_B)
+    return normalized_gaussian_2d(x, y, 0, 0, A, sigma_A) + normalized_gaussian_2d(
+        x, y, 0, 0, B, sigma_B
+    )
 
 
 # %%
@@ -195,8 +192,8 @@ def pixel_fit_2(
             sigma_B = 0
             return bkg, sig, sigma_B, 0
 
-        sig = N * gaussian(X, Y, 0, 0, A, sigma_A).ravel()
-        bkg = N * gaussian(X, Y, 0, 0, B, sigma_B).ravel()
+        sig = N * normalized_gaussian_2d(X, Y, 0, 0, A, sigma_A).ravel()
+        bkg = N * normalized_gaussian_2d(X, Y, 0, 0, B, sigma_B).ravel()
 
         r2 = r2_score(F * N, sig + bkg)
     else:
@@ -245,8 +242,8 @@ def pixel_fit_1(
         A = 1 - cast("float", popt[0])
         B = cast("float", popt[0])
 
-        sig = N * gaussian(X, Y, 0, 0, A, sigma_A).ravel()
-        bkg = N * gaussian(X, Y, 0, 0, B, sigma_B).ravel()
+        sig = N * normalized_gaussian_2d(X, Y, 0, 0, A, sigma_A).ravel()
+        bkg = N * normalized_gaussian_2d(X, Y, 0, 0, B, sigma_B).ravel()
 
         r2 = r2_score(F * N, sig + bkg)
     else:
