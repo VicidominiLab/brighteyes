@@ -8,10 +8,12 @@ change its imports, because the functions and classes kept their names,
 arguments and defaults. The exceptions are the few functions listed under
 [Removed functions](#removed-functions).
 
-Install the imaging extra, which also installs the MCS support:
+A plain install gives the imaging and the MCS support together. The `imaging`
+and `mcs` extras that earlier versions of brighteyes needed are gone, so drop
+them from your install commands and requirements:
 
 ```text
-pip install brighteyes[imaging]
+pip install brighteyes
 ```
 
 ## Change the imports

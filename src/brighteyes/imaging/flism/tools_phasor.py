@@ -11,6 +11,7 @@ import h5py
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
+import torch
 from matplotlib import colors
 from matplotlib.colors import hsv_to_rgb
 from matplotlib.pyplot import gca
@@ -18,6 +19,7 @@ from matplotlib_scalebar.scalebar import ScaleBar
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 from numpy.typing import NDArray
 from scipy.ndimage import median_filter, shift
+from torch.fft import fftn
 
 from brighteyes.mcs.dataprep import Alignment
 from brighteyes.mcs.dataprep import tools_phasor as dataprep_phasor
@@ -38,14 +40,6 @@ try:
     import brighteyes.imaging.plotting as gra
 except ImportError:  # pragma: no cover - optional dependency
     gra = None
-try:
-    torch: Any
-    fftn: Any
-    import torch
-    from torch.fft import fftn
-except ImportError:  # pragma: no cover - optional dependency
-    torch = None
-    fftn = None
 
 __all__ = [
     "align_decays",
@@ -141,11 +135,6 @@ def sum_adjacent_pixel(data: Array, n: int = 4) -> Array | None:
     return None
 
 
-def _require_torch() -> None:
-    """Raise when a required MCS tensor operation is unavailable."""
-    Alignment._require_torch()
-
-
 def periodic_single_exponential_model(
     t: ArrayLike, C: float, tau: float, period: float
 ) -> FloatArray:
@@ -207,8 +196,6 @@ def richardson_lucy_deconvolution(
     regularization: int = 3,
 ) -> Any:
     """Estimate the instrument response with Richardson-Lucy deconvolution."""
-    _require_torch()
-
     if not torch.is_tensor(ref_data):
         ref_data = torch.as_tensor(ref_data)
 

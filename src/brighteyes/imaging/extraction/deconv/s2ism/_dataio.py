@@ -20,13 +20,7 @@ Pathish = str | PathLike[str]
 
 
 def _mcs_reader() -> ModuleType:
-    try:
-        return import_module("brighteyes.mcs.reader")
-    except ModuleNotFoundError as exc:
-        raise ModuleNotFoundError(
-            "s2ism MCS loading requires 'brighteyes-mcs-reader'. "
-            "Install it with 'pip install brighteyes-mcs-reader'."
-        ) from exc
+    return import_module("brighteyes.mcs.reader")
 
 
 def is_mcs_file(path: Pathish) -> bool:

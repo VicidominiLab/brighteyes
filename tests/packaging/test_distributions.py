@@ -1,7 +1,9 @@
 """Check that distributions contain imaging code and packaged measurements."""
 
+import email
 import hashlib
 import json
+import re
 import subprocess
 import tarfile
 import zipfile
@@ -52,3 +54,23 @@ def test_distributions_include_imaging_without_deferred_modules(tmp_path: Path) 
         assert "src/brighteyes/imaging/plotting/_images.py" in names
         assert "src/brighteyes/imaging/psf/sim/_psf.py" in names
         assert "src/brighteyes/mcs/reader/reader.py" in names
+
+
+def test_wheel_requires_torch_without_extras(tmp_path: Path) -> None:
+    """Require torch unconditionally and declare no extras in the wheel."""
+    root = Path(__file__).resolve().parents[2]
+    subprocess.run(
+        ["uv", "build", "--wheel", "--out-dir", str(tmp_path)],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    with zipfile.ZipFile(next(tmp_path.glob("*.whl"))) as archive:
+        name = next(
+            name for name in archive.namelist() if name.endswith(".dist-info/METADATA")
+        )
+        metadata = email.message_from_bytes(archive.read(name))
+    requirements = metadata.get_all("Requires-Dist", [])
+    assert any(re.fullmatch(r"torch\b[^;]*", line) for line in requirements)
+    assert metadata.get_all("Provides-Extra") is None
