@@ -1,7 +1,6 @@
 """Array utilities and Fourier ring correlation."""
 
 from ._arrays import (
-    GaussMultVar,
     fingerprint,
     kl_divergence,
 )
@@ -17,7 +16,6 @@ from ._frc import (
 __all__ = [
     "FRC",
     "FRC_resolution",
-    "GaussMultVar",
     "fingerprint",
     "fixed_threshold",
     "kl_divergence",

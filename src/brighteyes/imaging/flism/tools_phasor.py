@@ -18,16 +18,19 @@ from matplotlib.pyplot import gca
 from matplotlib_scalebar.scalebar import ScaleBar
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 from numpy.typing import NDArray
-from scipy import ndimage
 from scipy.ndimage import shift
 from torch.fft import fftn
 
-from brighteyes.mcs.dataprep import tools_phasor as dataprep_phasor
-
 from ...common import (
+    centered_periodic_exponential,
     flatten_finite,
     phase_cross_correlation,
+    phasor,
+    phasor_to_polar,
+    polar_to_complex,
     richardson_lucy,
+    tau_m,
+    tau_phi,
 )
 
 if TYPE_CHECKING:
@@ -51,30 +54,15 @@ __all__ = [
     "apply_lifetime_equalizer",
     "build_lifetime_equalizer",
     "calculate_irf_correction",
-    "calculate_m_phi_tau_phi_tau_m",
     "calculate_phasor",
-    "calculate_phasor_on_img",
     "calculate_phasor_on_img_ch",
     "calculate_phasor_on_img_pixels",
-    "calculate_tau_m",
-    "calculate_tau_phi",
     "calibrate_phasor",
     "cmap2d",
-    "correct_phasor",
-    "correction_phasor",
     "equalized_lifetime_tick_values",
     "estimate_irf",
-    "estimate_lifetime_from_birfi",
-    "estimate_lifetime_from_circmean",
-    "estimate_lifetime_from_log",
     "find_shifts_irf_data",
     "find_temporal_shifts",
-    "g0s0_to_m_phi",
-    "m_phi_to_complex",
-    "m_phi_to_g0s0",
-    "median_phasors",
-    "periodic_single_exponential_model",
-    "phasor",
     "phasor_h5",
     "plot_flim_image",
     "plot_funny_single_phasor",
@@ -84,41 +72,7 @@ __all__ = [
     "richardson_lucy_deconvolution",
     "show_flim_equalized",
     "show_lifetime_histogram",
-    "threshold_phasor",
 ]
-
-
-def correct_phasor(
-    phasor_data: ComplexArray | complex | None,
-    laser_phasor: complex,
-    coeff: complex = 1.0,
-    laser_correction: bool = True,
-) -> ComplexArray | complex:
-    """Apply laser and scale corrections to phasor values."""
-    if phasor_data is None:
-        raise (ValueError("call before calculate_phasor_on_img_ch(...)"))
-
-    if laser_correction:
-        return cast(
-            "ComplexArray | complex",
-            phasor_data * coeff * np.exp(1j * (-np.angle(laser_phasor))),
-        )
-    else:
-        return phasor_data * coeff
-
-
-def periodic_single_exponential_model(
-    t: ArrayLike, C: float, tau: float, period: float
-) -> FloatArray:
-    """Evaluate a periodic single-exponential decay."""
-    t = np.asarray(t, dtype=float)
-    offset = (t.max() - t.min()) / 2
-    return cast(
-        "FloatArray",
-        C
-        * (np.heaviside(t - offset, 1) + 1 / (np.exp(period / tau) - 1))
-        * np.exp((-t + offset) / tau),
-    )
 
 
 def richardson_lucy_deconvolution(
@@ -137,7 +91,7 @@ def richardson_lucy_deconvolution(
 
     ref_data = ref_data.to(dtype=torch.float64)
     kernel = torch.as_tensor(
-        periodic_single_exponential_model(t, C_R, tau_R, T),
+        centered_periodic_exponential(t, C_R, tau_R, T),
         dtype=ref_data.dtype,
         device=ref_data.device,
     )
@@ -175,50 +129,6 @@ def estimate_irf(
 # ---------------------------------------------------------------------------
 # Lifetime estimators
 # ---------------------------------------------------------------------------
-def estimate_lifetime_from_birfi(
-    x: ArrayLike,
-    y: ArrayLike,
-    window_length: int = 11,
-    polyorder: int = 3,
-    persistence: int = 5,
-    threshold: float = 0.05,
-    axis: int = 0,
-    return_bounds: bool = False,
-) -> Any:
-    """Estimate lifetime from the centroid of a detected decay window."""
-    return dataprep_phasor.estimate_lifetime_from_birfi(
-        x, y, window_length, polyorder, persistence, threshold, axis, return_bounds
-    )
-
-
-def estimate_lifetime_from_log(
-    data_hist: ArrayLike,
-    t_ns: ArrayLike,
-    dt_ns: float,
-    nbin: int,
-    period_ns: float,
-    start_level: float = 0.95,
-    end_level: float = 0.25,
-) -> tuple[Any, Any, Any, Any, Any]:
-    """Estimate lifetime by fitting the logarithm of a decay segment."""
-    return dataprep_phasor.estimate_lifetime_from_log(
-        data_hist, t_ns, dt_ns, nbin, period_ns, start_level, end_level
-    )
-
-
-def estimate_lifetime_from_circmean(
-    counts: ArrayLike,
-    t0_ns: float,
-    repetition_rate_MHz: float = 40.0,
-    background_per_bin: float = 0.0,
-    truncate_ns: float | None = None,
-) -> float:
-    """Estimate lifetime from the weighted circular mean of photon counts."""
-    return dataprep_phasor.estimate_lifetime_from_circmean(
-        counts, t0_ns, repetition_rate_MHz, background_per_bin, truncate_ns
-    )
-
-
 # ---------------------------------------------------------------------------
 # Phasor analysis and visualization
 # ---------------------------------------------------------------------------
@@ -236,35 +146,6 @@ def plot_universal_circle(ax: Any = None) -> None:
     ax.plot(g, s, "--")
     ax.plot([-1.1, 1.1], [0, 0], "--k")
     ax.plot([0, 0], [-1.1, 1.1], "--k")
-
-
-def g0s0_to_m_phi(g0: Any, s0: Any) -> tuple[Any, Any]:
-    """Convert Cartesian phasor coordinates into modulus and phase."""
-    phi = np.arctan2(s0, g0)
-    m = np.sqrt(s0**2 + g0**2)
-    return m, phi
-
-
-def m_phi_to_g0s0(m: Any, phi: Any) -> tuple[Any, Any]:
-    """Convert modulus and phase into Cartesian phasor coordinates."""
-    g0 = np.cos(phi) * m
-    s0 = np.sin(phi) * m
-    return g0, s0
-
-
-def phasor(
-    data: Array, threshold: float = 0, harmonic: int = 1, time_axis: int = -1
-) -> ComplexArray | complex:
-    """Calculate a phasor from one or more decay histograms."""
-    dset = data.copy()
-    flux = dset.sum(time_axis)
-    if time_axis != -1:
-        dset = np.swapaxes(dset, time_axis, -1)
-    transform = np.fft.fft(dset, axis=time_axis)[..., harmonic].conj()
-    if transform.ndim == dset.ndim:
-        transform = np.swapaxes(transform, -1, time_axis)
-
-    return np.where(flux < threshold, np.nan + 1j * np.nan, transform / flux)
 
 
 def calculate_phasor(
@@ -304,54 +185,6 @@ def calculate_phasor(
         return cast("ComplexArray", out)
     else:
         raise ValueError("Wrong input dimension")
-
-
-def calculate_tau_phi(
-    g0_or_complex: Array, s0: Array | None = None, dfd_freq: float = 41.48e6
-) -> Any:
-    """Calculate lifetime from phasor phase."""
-    if s0 is None:
-        phi = np.angle(g0_or_complex)
-    else:
-        g0 = g0_or_complex
-        phi = np.arctan2(s0, g0)
-
-    tau_phi = np.tan(phi) / (2 * np.pi * dfd_freq)
-
-    return tau_phi
-
-
-def calculate_tau_m(
-    g0_or_complex: Array, s0: Array | None = None, dfd_freq: float = 41.48e6
-) -> Any:
-    """Calculate lifetime from phasor modulation."""
-    if s0 is None:
-        m = np.abs(g0_or_complex)
-    else:
-        g0 = g0_or_complex
-        m = np.sqrt(s0**2 + g0**2)
-
-    tau_m = np.sqrt((1.0 / (m**2)) - 1) / (2 * np.pi * dfd_freq)
-
-    return tau_m
-
-
-def calculate_m_phi_tau_phi_tau_m(
-    g0_or_complex: Array, s0: Array | None = None, dfd_freq: float = 41.48e6
-) -> tuple[Any, Any, Any, Any]:
-    """Calculate phasor magnitude, phase, and both lifetime estimates."""
-    if s0 is None:
-        phi = np.angle(g0_or_complex)
-        m = np.abs(g0_or_complex)
-    else:
-        g0 = g0_or_complex
-        phi = np.arctan2(s0, g0)
-        m = np.sqrt(s0**2 + g0**2)
-
-    tau_phi = np.tan(phi) / (2 * np.pi * dfd_freq)
-    tau_m = np.sqrt((1.0 / (m**2)) - 1) / (2 * np.pi * dfd_freq)
-
-    return phi, m, tau_phi, tau_m
 
 
 def calculate_phasor_on_img_ch(
@@ -423,39 +256,6 @@ def phasor_h5(data_path: str, data_input: Array, harmonic: int = 1) -> Any:
         return h5_dataset_phasor_pix
 
 
-def calculate_phasor_on_img(
-    data_input: Array, threshold: float = 1, harmonic: int = 1
-) -> Any:
-    """Calculate phasors for each pixel in an image stack."""
-    data_input_shape = data_input.shape
-    if len(data_input_shape) <= 3:
-        raise ValueError("data_input must have 3 or more dimensions")
-    elif len(data_input_shape) >= 6:
-        raise ValueError("use calculate_phasor_on_img_ch() instead")
-
-    if len(data_input_shape) == 3:
-        data_input = data_input[None, None, :, :, :]
-    elif len(data_input_shape) == 4:
-        data_input = data_input[None, :, :, :, :]
-
-    out = np.zeros(data_input.shape)
-
-    for rr in np.arange(data_input.shape[-5]):
-        for zz in np.arange(data_input.shape[-4]):
-            for yy in np.arange(data_input.shape[-3]):
-                for xx in np.arange(data_input.shape[-2]):
-                    out[rr, zz, yy, xx] = phasor(
-                        data_input[rr, zz, yy, xx, :], threshold, harmonic
-                    )
-
-    if len(data_input_shape) == 3:
-        out = out[0, 0, :, :, :]
-    elif len(data_input_shape) == 4:
-        out = out[0, :, :, :, :]
-
-    return out
-
-
 def calculate_phasor_on_img_pixels(
     data_path: str,
     data_input: Array,
@@ -519,7 +319,7 @@ def plot_tau(list_value: Any = None, dfd_freq: float = 41.48e6, ax: Any = None) 
         y0 = np.sin(np.arctan(2 * np.pi * i * dfd_freq))
         x = [0, x0]
         y = [0, y0]
-        g0s0_to_m_phi(x0, y0)
+        phasor_to_polar(x0, y0)
 
         ttt = y0 / x0
         x0 = 1 / (1 + ttt**2)
@@ -527,7 +327,7 @@ def plot_tau(list_value: Any = None, dfd_freq: float = 41.48e6, ax: Any = None) 
         x = [0, x0]
         y = [0, y0]
 
-        g0s0_to_m_phi(x0, y0)
+        phasor_to_polar(x0, y0)
         ax.plot(x, y, ".k")
 
         gamma = np.arctan2(y0, x0 - 0.5)
@@ -894,43 +694,6 @@ def cmap2d(intensity: Array, lifetime: Array, params: dict[str, Any]) -> FloatAr
     return RGB
 
 
-def correction_phasor(laser: Array, laser_irf: Array) -> Any:
-    """Calculate the phasor correction between laser histograms."""
-    phasor_laser = phasor(laser)
-    phasor_laser_irf = phasor(laser_irf)
-
-    angle_laser = np.angle(phasor_laser)
-    angle_laser_irf = np.angle(phasor_laser_irf)
-
-    return np.exp(-1j * (angle_laser - angle_laser_irf))
-
-
-def threshold_intensity(intensity_map: Array, threshold: float = 0.15) -> Array:
-    """Return intensity values above a fraction of the maximum."""
-    max_counts = intensity_map.max()
-    idx = intensity_map > threshold * max_counts
-    thresholded_intensity = intensity_map[idx]
-    return cast("Array", thresholded_intensity)
-
-
-def threshold_phasor(
-    intensity_map: Array, phasor_map: Array, threshold: float = 0.15
-) -> Array:
-    """Return phasor values whose intensity exceeds a relative threshold."""
-    max_counts = intensity_map.max()
-    idx = intensity_map > threshold * max_counts
-    thresholded_phasor = phasor_map[idx].ravel()
-
-    return cast("Array", thresholded_phasor)
-
-
-def median_phasors(phasor_map: Array, window: int = 3) -> Array:
-    """Apply a median filter to a phasor map."""
-    filtered_phasors = ndimage.median_filter(phasor_map, size=window)
-
-    return cast("Array", filtered_phasors)
-
-
 def calculate_irf_correction(hist_irf: Array, n_bins: int) -> Any:
     """Calculate the phase correction in histogram bins."""
     phasors_irf = calculate_phasor(hist_irf)
@@ -938,11 +701,6 @@ def calculate_irf_correction(hist_irf: Array, n_bins: int) -> Any:
     correction_term = (angle_irf / (2 * np.pi)) * n_bins
 
     return correction_term
-
-
-def m_phi_to_complex(m: Any, phi: Any) -> Any:
-    """Convert phasor magnitude and phase to a complex value."""
-    return m * np.exp(-1j * phi)
 
 
 def find_shifts_irf_data(data_reference: Array, data: Array) -> FloatArray:
@@ -1030,7 +788,7 @@ def calibrate_phasor(
         nch = data_hist_irf.shape[-1]
         m_phi_calibration = np.zeros((nch, 2))
         for i in range(nch):
-            m_phi_calibration[i] = g0s0_to_m_phi(
+            m_phi_calibration[i] = phasor_to_polar(
                 np.real(phasor_calibration[i]), np.imag(phasor_calibration[i])
             )
 
@@ -1053,7 +811,7 @@ def calibrate_phasor(
 
         phasor_irf = np.zeros((nch), dtype=complex)
         for i in range(nch):
-            phasor_irf[i] = m_phi_to_complex(m_irf, phi_irf[i])
+            phasor_irf[i] = polar_to_complex(m_irf, phi_irf[i])
 
         phasor_data_pixels = phasor(data_aligned[:, :, :, ch])
         phasor_corrected = phasor_data_pixels / phasor_irf[ch]
@@ -1069,7 +827,7 @@ def calibrate_phasor(
 
         data_hist_irf_shift_sum = data_aligned_reference.sum((0, 1, -1))
         phasor_calibration_sum = cast("complex", phasor(data_hist_irf_shift_sum))
-        m_phi_calibration_sum = g0s0_to_m_phi(
+        m_phi_calibration_sum = phasor_to_polar(
             np.real(phasor_calibration_sum), np.imag(phasor_calibration_sum)
         )
         laser_Hz = laser_MHz * 1e6
@@ -1090,7 +848,7 @@ def calibrate_phasor(
         if np.real(phasor_calibration_sum) < 0 and np.imag(phasor_calibration_sum) < 0:
             phi_irf_sum = np.abs(m_phi_calibration_sum[-1] - phi_ref)
 
-        phasor_irf_sum = m_phi_to_complex(m_irf_sum, phi_irf_sum)
+        phasor_irf_sum = polar_to_complex(m_irf_sum, phi_irf_sum)
 
         data_aligned_3D = np.sum(data_aligned_final, axis=-1)
 
@@ -1108,18 +866,18 @@ def show_lifetime_histogram(
 ) -> None:
     """Plot a histogram of pixel lifetimes."""
     if method == "tau_phi":
-        tau_phi = calculate_tau_phi(
+        lifetime = tau_phi(
             np.real(phasors_calibrated), np.imag(phasors_calibrated), dfd_freq=dfd_freq
         )
-        tau_data = 1e9 * tau_phi.flatten()
+        tau_data = 1e9 * lifetime.flatten()
         plt.figure()
         plt.hist(tau_data, range=interval, bins=bin_number)
 
     if method == "tau_m":
-        tau_m = calculate_tau_m(
+        lifetime = tau_m(
             np.real(phasors_calibrated), np.imag(phasors_calibrated), dfd_freq=dfd_freq
         )
-        tau_data = 1e9 * tau_m.flatten()
+        tau_data = 1e9 * lifetime.flatten()
         plt.figure()
         plt.hist(tau_data, range=interval, bins=bin_number)
 
@@ -1140,7 +898,7 @@ def plot_flim_image(
 
     if method == "tau_phi":
         data_histograms = data_4D.sum((-2, -1))
-        tau_phi = calculate_tau_phi(
+        lifetime = tau_phi(
             np.real(phasors_calibrated), np.imag(phasors_calibrated), dfd_freq=dfd_freq
         )
         fig = plt.figure(figsize=(9, 6))
@@ -1157,7 +915,7 @@ def plot_flim_image(
         )
         gra.show_flim(
             data_histograms,
-            tau_phi * 1e9,
+            lifetime * 1e9,
             pxsize=pxsize,
             pxdwelltime=pxdwelltime,
             lifetime_bounds=lifetime_bounds,
@@ -1168,7 +926,7 @@ def plot_flim_image(
 
     if method == "tau_m":
         data_histograms = data_4D.sum((-2, -1))
-        tau_m = calculate_tau_m(
+        lifetime = tau_m(
             np.real(phasors_calibrated), np.imag(phasors_calibrated), dfd_freq=dfd_freq
         )
         fig = plt.figure(figsize=(9, 6))
@@ -1185,7 +943,7 @@ def plot_flim_image(
         )
         gra.show_flim(
             data_histograms,
-            tau_m * 1e9,
+            lifetime * 1e9,
             pxsize=pxsize,
             pxdwelltime=pxdwelltime,
             lifetime_bounds=lifetime_bounds,

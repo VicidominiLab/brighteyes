@@ -25,14 +25,14 @@ from ...common import (
     as_numpy,
     as_tensor,
     centroid,
+    curve_fit_circular,
+    estimate_lifetime_from_circular_mean,
+    estimate_lifetime_from_decay_window,
+    estimate_lifetime_from_log_fit,
+    periodic_exponential_decay,
     richardson_lucy,
     select_device,
     shift_linear,
-)
-from .tools_phasor import (
-    estimate_lifetime_from_birfi,
-    estimate_lifetime_from_circmean,
-    estimate_lifetime_from_log,
 )
 
 if TYPE_CHECKING:
@@ -131,289 +131,6 @@ class Alignment:
         )
 
     @staticmethod
-    def _normalize_circular_params(
-        circular_params: dict[int, float]
-        | Iterable[int | tuple[int, float | None]]
-        | None,
-        n_params: int,
-        lb: np.ndarray,
-        ub: np.ndarray,
-        p0: np.ndarray,
-    ) -> dict[int, dict[str, float]]:
-        if circular_params is None:
-            return {}
-
-        circular_items: Iterable[Any]
-        if isinstance(circular_params, dict):
-            circular_items = circular_params.items()
-        else:
-            circular_items = circular_params
-
-        normalized: dict[int, dict[str, float]] = {}
-        for item in circular_items:
-            if isinstance(item, tuple) and len(item) == 2:
-                idx, period = item
-            else:
-                idx, period = item, None
-
-            idx = int(idx)
-            if idx < 0 or idx >= n_params:
-                raise IndexError(f"circular parameter index out of range: {idx}")
-
-            if period is None:
-                if np.isfinite(lb[idx]) and np.isfinite(ub[idx]):
-                    period = ub[idx] - lb[idx]
-                else:
-                    raise ValueError(
-                        f"missing circular period for parameter {idx}; provide it explicitly "
-                        "or use finite bounds so it can be inferred"
-                    )
-
-            if float(period) <= 0:
-                raise ValueError(
-                    f"circular period must be positive for parameter {idx}"
-                )
-
-            if np.isfinite(lb[idx]) and np.isfinite(ub[idx]):
-                center = 0.5 * (lb[idx] + ub[idx])
-            else:
-                center = float(p0[idx])
-
-            normalized[idx] = {"period": float(period), "center": float(center)}
-
-        return normalized
-
-    @staticmethod
-    def curve_fit_circular(
-        f: Callable[..., Any],
-        xdata: ArrayLike,
-        ydata: ArrayLike,
-        p0: ArrayLike | None = None,
-        sigma: ArrayLike | None = None,
-        absolute_sigma: bool = False,
-        bounds: Sequence[ArrayLike] = (-np.inf, np.inf),
-        circular_curve_period: SupportsFloat | None = None,
-        circular_curve_center: SupportsFloat = 0.0,
-        circular_params: dict[int, float]
-        | Iterable[int | tuple[int, float | None]]
-        | None = None,
-        maxfev: int | None = None,
-        method: str = "trf",
-        **kwargs: Any,
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """
-        ``curve_fit``-like helper aware of circular data and circular parameters.
-
-        Parameters
-        ----------
-        f : callable
-            Model function ``f(xdata, *params)``.
-        xdata, ydata : array-like
-            Input coordinates and observations.
-        p0, sigma, absolute_sigma, bounds, maxfev :
-            Same meaning as in ``scipy.optimize.curve_fit``.
-        circular_curve_period : float, optional
-            If provided, residuals are wrapped onto a circle with this period.
-        circular_curve_center : float, default 0.0
-            Center of the wrapped residual interval.
-        circular_params : dict or iterable, optional
-            Circular parameters. A dict maps ``param_index -> period``. If an
-            iterable is used, each item can be either ``index`` or
-            ``(index, period)``. When only the index is given, the period is
-            inferred from finite bounds.
-
-        Returns
-        -------
-        popt, pcov : ndarray
-            Best-fit parameters and covariance, like ``curve_fit``.
-        """
-        xdata = np.asarray(xdata)
-        ydata = as_numpy(ydata, dtype=float)
-
-        if p0 is None:
-            raise ValueError("curve_fit_circular requires an explicit p0")
-        p0 = as_numpy(p0, dtype=float)
-
-        n_params = len(p0)
-
-        lb, ub = bounds
-        lb = np.broadcast_to(np.asarray(lb, dtype=float), (n_params,)).copy()
-        ub = np.broadcast_to(np.asarray(ub, dtype=float), (n_params,)).copy()
-
-        circular_params = Alignment._normalize_circular_params(
-            circular_params, n_params, lb, ub, p0
-        )
-
-        if sigma is None:
-            sigma_array = None
-        else:
-            sigma_array = np.asarray(sigma, dtype=float)
-
-        def wrap_params(params: ArrayLike) -> np.ndarray:
-            params_wrapped = np.asarray(params, dtype=float).copy()
-            for idx, spec in circular_params.items():
-                params_wrapped[idx] = Alignment._wrap_to_period(
-                    params_wrapped[idx],
-                    period=spec["period"],
-                    center=spec["center"],
-                )
-            return params_wrapped
-
-        def residuals(params: ArrayLike) -> np.ndarray:
-            params_eval = wrap_params(params)
-            y_model = as_numpy(f(xdata, *params_eval), dtype=float)
-            resid = y_model - ydata
-            if circular_curve_period is not None:
-                resid = Alignment._wrap_to_period(
-                    resid,
-                    period=circular_curve_period,
-                    center=circular_curve_center,
-                )
-            if sigma_array is not None:
-                resid = resid / sigma_array
-            # _wrap_to_period is typed as Any, so is the residual
-            return cast("np.ndarray", resid)
-
-        p0_internal = p0.copy()
-        for idx, spec in circular_params.items():
-            p0_internal[idx] = Alignment._wrap_to_period(
-                p0_internal[idx],
-                period=spec["period"],
-                center=spec["center"],
-            )
-
-        for idx in range(n_params):
-            if np.isfinite(lb[idx]) and p0_internal[idx] < lb[idx]:
-                p0_internal[idx] = lb[idx]
-            if np.isfinite(ub[idx]) and p0_internal[idx] > ub[idx]:
-                p0_internal[idx] = ub[idx]
-
-        max_nfev = maxfev if maxfev is not None else kwargs.pop("max_nfev", None)
-        result = scipy_optimize.least_squares(
-            residuals,
-            p0_internal,
-            bounds=(lb, ub),
-            method=method,
-            max_nfev=max_nfev,
-            **kwargs,
-        )
-
-        if not result.success:
-            raise RuntimeError(f"circular curve fit failed: {result.message}")
-
-        popt = wrap_params(result.x)
-
-        _, s, vt = np.linalg.svd(result.jac, full_matrices=False)
-        threshold = (
-            np.finfo(float).eps * max(result.jac.shape) * s[0] if s.size else 0.0
-        )
-        s = s[s > threshold]
-        vt = vt[: s.size]
-        pcov = (
-            np.dot(vt.T / (s**2), vt)
-            if s.size
-            else np.full((n_params, n_params), np.inf)
-        )
-
-        if not absolute_sigma and sigma_array is not None:
-            dof = max(0, len(ydata) - n_params)
-            if dof > 0:
-                cost = 2.0 * result.cost
-                pcov *= cost / dof
-
-        return popt, pcov
-
-    @staticmethod
-    def model_data(
-        t: np.ndarray,
-        C: float,
-        tau: float,
-        period: float,
-        shift_bins: float = 0.0,
-        mode: str = "binned",
-    ) -> np.ndarray:
-        """
-        Periodic mono-exponential decay model.
-
-        Units:
-        - ``t`` and ``period`` are in nanoseconds.
-        - ``tau`` is in nanoseconds.
-        - ``C`` is the model amplitude.
-        - ``shift_bins`` is applied in histogram-bin units.
-        - ``mode`` selects either the center-sampled or bin-integrated model.
-        """
-        t_ns = as_numpy(t, dtype=float)
-        C_norm = float(C)
-        tau_ns = float(tau)
-        period_ns = float(period)
-        mode = str(mode).lower()
-        shift_ns = float(shift_bins * (period_ns / len(t_ns)))
-
-        # Center the decay on the middle bin before applying the sub-bin shift.
-        t_local_ns = t_ns - shift_ns - period_ns - (period_ns / 2)
-
-        if mode == "binned":
-            if len(t_ns) < 2:
-                raise ValueError("mode='binned' requires at least two time samples")
-
-            dt_ns = float(t_ns[1] - t_ns[0])
-            if not np.allclose(np.diff(t_ns), dt_ns):
-                raise ValueError("mode='binned' requires uniformly spaced t values")
-
-            t_start_ns = t_local_ns - 0.5 * dt_ns
-            u0_ns = np.mod(t_start_ns, period_ns)
-            u1_ns = u0_ns + dt_ns
-            denom = 1 - np.exp(-period_ns / tau_ns)
-
-            model_hist = np.empty_like(t_ns, dtype=float)
-            same_period = u1_ns <= period_ns
-
-            model_hist[same_period] = (
-                tau_ns
-                * (
-                    np.exp(-u0_ns[same_period] / tau_ns)
-                    - np.exp(-u1_ns[same_period] / tau_ns)
-                )
-                / denom
-            )
-
-            if np.any(~same_period):
-                wrapped_u1_ns = u1_ns[~same_period] - period_ns
-                first_leg = (
-                    tau_ns
-                    * (
-                        np.exp(-u0_ns[~same_period] / tau_ns)
-                        - np.exp(-period_ns / tau_ns)
-                    )
-                    / denom
-                )
-                second_leg = tau_ns * (1.0 - np.exp(-wrapped_u1_ns / tau_ns)) / denom
-                model_hist[~same_period] = first_leg + second_leg
-        elif mode == "sampled":
-            model_hist = np.exp(-(np.mod(t_local_ns, period_ns)) / tau_ns) / (
-                1 - np.exp(-period_ns / tau_ns)
-            )
-        else:
-            raise ValueError(
-                f"Unsupported model_data mode: {mode}. Supported sampled, binned"
-            )
-
-        model_hist = C_norm * model_hist / model_hist.sum()
-
-        # numpy types the ratio of an array and its sum as Any
-        return cast("np.ndarray", model_hist)
-
-    @staticmethod
-    def rectangular_IRF(t: ArrayLike, dt: SupportsFloat) -> np.ndarray:
-        """Return a rectangular IRF of half-width `dt` around `(max(t) - min(t)) / 2`."""
-        t_ns = as_numpy(t, dtype=float)
-        dt_ns = float(dt)
-        offset_ns = (t_ns.max() - t_ns.min()) / 2
-        return np.where(
-            (t_ns >= offset_ns - dt_ns) & (t_ns <= offset_ns + dt_ns), 1.0, 0.0
-        )
-
-    @staticmethod
     def IRF_from_data_deconvolution(
         ref_data: ArrayLike,
         t: ArrayLike,
@@ -440,7 +157,7 @@ class Alignment:
         period_ns = float(period)
 
         kernel = as_tensor(
-            Alignment.model_data(
+            periodic_exponential_decay(
                 t=t_ns, C=C_ref, tau=tau_reference_ns, period=period_ns
             )
         )
@@ -655,7 +372,7 @@ class Alignment:
                 # tau_ref_mode is None only when tau_ref is a number
                 tau_reference_ns = float(cast("SupportsFloat", tau_ref))
             elif tau_ref_mode in {"log", "estimate_lifetime_from_log"}:
-                tau_ref_result = estimate_lifetime_from_log(
+                tau_ref_result = estimate_lifetime_from_log_fit(
                     data_hist=ref_hist,
                     t_ns=t_ns,
                     dt_ns=dt_ns,
@@ -666,13 +383,13 @@ class Alignment:
             elif tau_ref_mode in {"circmean", "estimate_lifetime_from_circmean"}:
                 repetition_rate_MHz = 1e3 / period_ns
                 t0_ns = float((int(np.argmax(ref_hist)) + 0.5) * dt_ns)
-                tau_reference_ns = estimate_lifetime_from_circmean(
+                tau_reference_ns = estimate_lifetime_from_circular_mean(
                     ref_hist,
                     t0_ns=t0_ns,
                     repetition_rate_MHz=repetition_rate_MHz,
                 )
             elif tau_ref_mode in {"birfi", "estimate_lifetime_from_birfi"}:
-                tau_reference_ns = estimate_lifetime_from_birfi(t_ns, ref_hist)
+                tau_reference_ns = estimate_lifetime_from_decay_window(t_ns, ref_hist)
             else:
                 try:
                     # None selects the log estimator above, so tau_ref is not None
@@ -1447,7 +1164,7 @@ class Alignment:
         circular_curve_period: float | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
         if fit_type == "curve_fit_circular":
-            return Alignment.curve_fit_circular(
+            return curve_fit_circular(
                 model_function,
                 t_ns,
                 data_hist_norm,
@@ -2095,42 +1812,6 @@ class Alignment:
                 )
 
         return fit_maps
-
-    @staticmethod
-    def fit_maps_to_stack(
-        fit_maps: Mapping[str, Any], names: Sequence[str] | None = None
-    ) -> tuple[np.ndarray, list[str]]:
-        """Return a stack and name list from a fit-map dictionary."""
-        if names is None:
-            if "parameter_names" in fit_maps:
-                parameter_names = list(fit_maps["parameter_names"])
-                names = parameter_names + [
-                    f"{name}_err"
-                    for name in parameter_names
-                    if f"{name}_err" in fit_maps
-                ]
-            elif "param_names" in fit_maps:
-                param_names = list(fit_maps["param_names"])
-                names = param_names + [
-                    f"{name}_err" for name in param_names if f"{name}_err" in fit_maps
-                ]
-            else:
-                names = ("C", "dT", "tau", "C_err", "dT_err", "tau_err")
-        names = list(names)
-        return np.stack(
-            [np.asarray(fit_maps[name], dtype=float) for name in names], axis=0
-        ), names
-
-    @staticmethod
-    def phasor_delay_from_hist(
-        hist: ArrayLike, period_ns: float, harmonic: int = 1
-    ) -> tuple[Any, Any, Any]:
-        """Return a histogram's phasor, its phase and the delay in ns."""
-        hist = as_numpy(hist, dtype=float)
-        phasor_value = np.fft.fft(hist / hist.sum())[harmonic].conj()
-        phase_rad = np.mod(np.angle(phasor_value), 2 * np.pi)
-        delay_ns = phase_rad / (2 * np.pi) * period_ns
-        return phasor_value, phase_rad, delay_ns
 
     @staticmethod
     def _shift_sum_indices_and_weights(

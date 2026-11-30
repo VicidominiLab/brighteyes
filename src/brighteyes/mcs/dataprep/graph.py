@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import ScalarFormatter
 
-from ...common import normalize_histogram
+from ...common import normalize_histogram, weighted_lifetime_statistics
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -21,33 +21,7 @@ __all__ = [
     "plot_calibration_lifetime_summary",
     "plot_calibration_shift_summary",
     "plot_lifetime_histogram",
-    "weighted_lifetime_stats",
 ]
-
-
-def weighted_lifetime_stats(
-    lifetime: ArrayLike, weights: ArrayLike | None = None
-) -> tuple[float, float]:
-    """Return weighted mean and RMS for finite lifetime values."""
-    lifetime = np.asarray(lifetime, dtype=float).ravel()
-    mask = np.isfinite(lifetime)
-    if weights is None:
-        values = lifetime[mask]
-        if values.size == 0:
-            return np.nan, np.nan
-        return float(np.mean(values)), float(np.std(values))
-
-    weight_values = np.asarray(weights, dtype=float).ravel()
-    if weight_values.size != lifetime.size:
-        raise ValueError("weights must match lifetime size")
-    mask &= np.isfinite(weight_values) & (weight_values > 0)
-    values = lifetime[mask]
-    weight_values = weight_values[mask]
-    if values.size == 0 or np.sum(weight_values) <= 0:
-        return np.nan, np.nan
-    mean = float(np.average(values, weights=weight_values))
-    variance = float(np.average((values - mean) ** 2, weights=weight_values))
-    return mean, float(np.sqrt(max(variance, 0.0)))
 
 
 def _format_histogram_axis(
@@ -192,7 +166,7 @@ def plot_lifetime_histogram(
         ax.fill_betweenx(centers, hist, step="mid", facecolor=color, alpha=0.6)
 
     if gaussian and values.size > 1:
-        mean, rms = weighted_lifetime_stats(values, weights=weights)
+        mean, rms = weighted_lifetime_statistics(values, weights=weights)
         if np.isfinite(mean) and np.isfinite(rms) and rms > 0:
             curve = np.exp(-0.5 * ((centers - mean) / rms) ** 2)
             if np.sum(curve) > 0:
