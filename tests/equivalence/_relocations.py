@@ -152,6 +152,7 @@ _renames = {
     "brighteyes_flism.graph_tools:normalize_histogram": (
         "brighteyes.common:normalize_histogram"
     ),
+    "brighteyes_flism.tools_phasor:fourier_shift": "brighteyes.common:shift_fourier",
     "brighteyes_flism.tools_phasor:flatten_and_remove_nan": (
         "brighteyes.common:flatten_finite"
     ),

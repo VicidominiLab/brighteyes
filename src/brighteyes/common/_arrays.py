@@ -208,6 +208,25 @@ def shift_linear(
     )
 
 
+def shift_fourier(data: NDArray[Any], shift_angle: float = 0.0) -> NDArray[np.float64]:
+    """Shift histograms by a phase ramp on their Fourier transform.
+
+    The transform runs along the last axis, and the result is the modulus of
+    the inverse transform. A 1D histogram of `n` bins moves cyclically by
+    `-shift_angle * n` bins. With more dimensions the ramp follows the index
+    of the first axis.
+    """
+    fft_hists = np.fft.fft(data)
+    if len(data.shape) == 1:
+        w = np.arange(data.shape[0])
+    elif len(data.shape) > 1:
+        w = np.asarray([np.arange(data.shape[0])] * data.shape[1]).T
+    return cast(
+        "NDArray[np.float64]",
+        np.abs(np.fft.ifft(fft_hists * np.exp(1j * 2 * np.pi * shift_angle * w))),
+    )
+
+
 def bin_pixels(data: NDArray[Any], n: int = 4) -> NDArray[Any] | None:
     """Sum the pixels of each `n` by `n` block of the two spatial axes.
 

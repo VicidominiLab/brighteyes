@@ -10,6 +10,7 @@ from brighteyes.common import (
     median_filter,
     pad_tensor,
     partial_convolution,
+    shift_fourier,
     shift_linear,
 )
 
@@ -96,6 +97,14 @@ def test_shift_linear_wraps_to_the_first_bin() -> None:
     shifted = shift_linear(h, 0.5)
     assert shifted[0] == (h[4] + h[0]) / 2 == 8
     np.testing.assert_array_equal(shifted[1:], (h[:-1] + h[1:]) / 2)
+
+
+def test_shift_fourier_shifts_a_1d_histogram() -> None:
+    """Roll a 1D histogram by a whole number of bins."""
+    h = np.exp(-np.arange(16) / 3.0)
+    np.testing.assert_allclose(
+        shift_fourier(h, -2 / h.size), np.roll(h, 2), rtol=0, atol=1e-12
+    )
 
 
 def test_bin_pixels_sums_whole_blocks() -> None:
