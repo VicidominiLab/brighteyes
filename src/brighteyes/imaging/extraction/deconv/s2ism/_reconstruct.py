@@ -12,7 +12,6 @@ import numpy as np
 import torch
 import torch.nn.functional as torchpad
 from torch.fft import rfftn
-from tqdm import tqdm
 
 from ....convolution import partial_convolution_rfft
 from ....psf.finder import psf_estimator as svr
@@ -282,10 +281,6 @@ def max_likelihood_reconstruction(
     flag = True
 
     # Iterative reconstruction process
-    if stop != "auto":
-        total = max_iter
-    else:
-        total = None
     cont = 0
 
     padding = [h.size(d) for d in flip_ax]
@@ -318,8 +313,6 @@ def max_likelihood_reconstruction(
             else:
                 raise
 
-    pbar = tqdm(total=total, desc="Progress", position=0)
-
     while flag:
         O_new = amd_update_fft(data_check, O, h_fft, ht_fft, b)
         pre_flag, flag, counts[:, k], diff[:, k] = amd_stop(
@@ -336,8 +329,6 @@ def max_likelihood_reconstruction(
         O = O_new.clone()
 
         k += 1
-        pbar.update(1)
-    pbar.close()
 
     if check_x:
         if rep_to_save == "last":

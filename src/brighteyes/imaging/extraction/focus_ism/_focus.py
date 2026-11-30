@@ -13,9 +13,8 @@ from joblib import Parallel, delayed
 from matplotlib.backend_bases import MouseButton
 from matplotlib.patches import Rectangle
 from matplotlib.widgets import RectangleSelector
-from sklearn.metrics import r2_score
-from tqdm import trange
 
+from ....common._fitting import r2_score
 from .. import apr as APR
 
 if TYPE_CHECKING:
@@ -199,7 +198,7 @@ def pixel_fit_2(
         sig = N * gaussian(X, Y, 0, 0, A, sigma_A).ravel()
         bkg = N * gaussian(X, Y, 0, 0, B, sigma_B).ravel()
 
-        r2 = cast("float", r2_score(F * N, sig + bkg))
+        r2 = r2_score(F * N, sig + bkg)
     else:
         bkg = F
         sig = np.zeros(F.shape)
@@ -249,7 +248,7 @@ def pixel_fit_1(
         sig = N * gaussian(X, Y, 0, 0, A, sigma_A).ravel()
         bkg = N * gaussian(X, Y, 0, 0, B, sigma_B).ravel()
 
-        r2 = cast("float", r2_score(F * N, sig + bkg))
+        r2 = r2_score(F * N, sig + bkg)
     else:
         bkg = F
         sig = np.zeros(F.shape)
@@ -328,13 +327,13 @@ def focusISM(
                     sigma_B_bound=sigma_B_bound,
                     threshold=threshold,
                 )
-                for i in trange(sz[0] * sz[1])
+                for i in range(sz[0] * sz[1])
             ),
         )
     else:
         results = []
         print("Focus-ISM:")
-        for i in trange(sz[0] * sz[1]):
+        for i in range(sz[0] * sz[1]):
             results.append(
                 pixel_fit_2(
                     img_reshaped[i, :],

@@ -10,8 +10,8 @@ import scipy.fft as ft
 
 # Origin: VicidominiLab/BrightEyes-ISM, src/brighteyes_ism/analysis/FRC_lib.py at d799720.
 from scipy.optimize import curve_fit
-from statsmodels.nonparametric.smoothers_lowess import lowess
 
+from ...common._signal import lowess
 from .._windows import hann_window_2d
 
 if TYPE_CHECKING:
@@ -32,8 +32,7 @@ def smooth(x: Array, y: Array) -> tuple[Array, Array]:
     x_interp = np.linspace(x[0], x[-1], num=100 * len(x))
     y_interp = np.interp(x_interp, x, y)
 
-    filtered = lowess(y_interp, x_interp, is_sorted=True, frac=0.05, it=0)
-    return x_interp, filtered[:, 1]
+    return x_interp, lowess(y_interp, x_interp, 0.05)
 
 
 def hann2d(*args: int) -> NDArray[np.float64]:

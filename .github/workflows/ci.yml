@@ -93,6 +93,12 @@ jobs:
         id: regressions
         run: uv run --no-sync pytest tests/datasets tests/regression
 
+      # the fixtures were captured on Windows, and the step runs even when the
+      # reference tests above fail, so both results show
+      - name: Compare the vendored code with its captured fixtures
+        if: success() || steps.regressions.outcome == 'failure'
+        run: uv run --no-sync pytest tests/common tests/imaging
+
       - name: Repeat the failing numerical stages for diagnosis
         if: failure() && steps.regressions.outcome == 'failure'
         env:
@@ -111,6 +117,14 @@ jobs:
         run: |
           uv run --no-sync python scripts/probe_birfi_cpu.py imaging-diagnostics/mkl-avx2/probe
           uv run --no-sync pytest tests/regression/test_deconv3.py "tests/regression/test_examples.py::test_example_matches_saved_cpu_result[birfi-simulation]" -q
+
+      # last, because it installs the libraries BrightEyes dropped, which the
+      # fixed source still imports
+      - name: Rerun the capture from the fixed source with the reference packages
+        if: ${{ !cancelled() }}
+        run: |
+          uv sync --locked --extra imaging --group dev --group reference
+          uv run --no-sync pytest tests/regression/test_capture.py
 
       - name: Upload numerical comparison diagnostics
         if: always()

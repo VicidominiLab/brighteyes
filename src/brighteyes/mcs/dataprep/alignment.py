@@ -17,7 +17,6 @@ from typing import (
 
 import numpy as np
 from joblib import Parallel, delayed
-from tqdm.auto import tqdm
 
 try:
     from scipy import optimize as scipy_optimize
@@ -2143,7 +2142,8 @@ class Alignment:
         ``valid_mask`` are applied before fitting so low-information pixels can
         be skipped cheaply. With ``n_jobs != 1``, pixels are submitted to joblib
         in chunks instead of one job per pixel; override ``job_chunk_size`` when
-        a specific chunk size is needed.
+        a specific chunk size is needed. `show_progress` is ignored; no
+        progress bar is shown.
 
         When ``force_C_normalized`` is left as ``None``, the historical default
         is kept for the built-in single-exponential model (``C`` fixed to 1)
@@ -2227,9 +2227,6 @@ class Alignment:
         if valid_indices.size == 0:
             return fit_maps
 
-        progress: Callable[..., Any] = (
-            tqdm if show_progress else (lambda x, **kwargs: x)
-        )
         worker_kwargs: dict[str, Any] = {
             "nx": nx,
             "t": t_ns,
@@ -2258,7 +2255,7 @@ class Alignment:
                 Alignment._fit_map_one_pixel(
                     int(idx), data_2d[int(idx)], **worker_kwargs
                 )
-                for idx in progress(valid_indices, desc="Fitting pixels")
+                for idx in valid_indices
             ]
         else:
             chunk_size = Alignment._fit_map_job_chunk_size(
@@ -2276,7 +2273,7 @@ class Alignment:
                     data_2d[chunk],
                     **worker_kwargs,
                 )
-                for chunk in progress(index_chunks, desc="Fitting pixel chunks")
+                for chunk in index_chunks
             )
             results = [row for chunk_result in results for row in chunk_result]
 
@@ -2425,7 +2422,6 @@ class Alignment:
         flat: np.ndarray,
         n_bins: int,
         shifts: np.ndarray,
-        show_progress: bool,
         chunk_size: int | None = None,
     ) -> np.ndarray:
         Alignment._require_torch()
@@ -2444,13 +2440,7 @@ class Alignment:
         weights = torch.as_tensor(weights_np, dtype=dtype, device=device)
         out = np.empty((batch_size, n_bins), dtype=float)
 
-        progress: Callable[..., Any] = (
-            tqdm if show_progress else (lambda x, **kwargs: x)
-        )
-        for start in progress(
-            range(0, batch_size, chunk_size),
-            desc="Summing shifted histogram chunks",
-        ):
+        for start in range(0, batch_size, chunk_size):
             stop = min(start + chunk_size, batch_size)
             chunk = torch.as_tensor(
                 flat[start:stop].reshape(stop - start, flat_width),
@@ -2510,7 +2500,7 @@ class Alignment:
             the CPU backend.
 
         show_progress : bool, default True
-            If ``True``, show a ``tqdm`` progress bar for GPU chunks.
+            Ignored; no progress bar is shown.
 
         Method
         ------
@@ -2568,7 +2558,6 @@ class Alignment:
                 flat,
                 n_bins,
                 shifts,
-                show_progress=show_progress,
                 chunk_size=chunk_size,
             )
         else:

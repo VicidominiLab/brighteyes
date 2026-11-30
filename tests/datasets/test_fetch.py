@@ -118,7 +118,6 @@ def test_fetch_remote_entry_uses_pooch(
             "known_hash": CHECKSUM,
             "fname": "measurement.bin",
             "path": pooch.os_cache("brighteyes"),
-            "progressbar": True,
             "processor": None,
         }
     ]

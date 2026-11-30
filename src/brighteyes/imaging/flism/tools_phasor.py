@@ -18,11 +18,11 @@ from matplotlib_scalebar.scalebar import ScaleBar
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 from numpy.typing import NDArray
 from scipy.ndimage import median_filter, shift
-from skimage.registration import phase_cross_correlation
-from tqdm.auto import tqdm
 
 from brighteyes.mcs.dataprep import Alignment
 from brighteyes.mcs.dataprep import tools_phasor as dataprep_phasor
+
+from ...common._registration import phase_cross_correlation
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -553,9 +553,9 @@ def calculate_phasor_on_img(
 
     out = np.zeros(data_input.shape)
 
-    for rr in tqdm(np.arange(data_input.shape[-5])):
-        for zz in tqdm(np.arange(data_input.shape[-4])):
-            for yy in tqdm(np.arange(data_input.shape[-3])):
+    for rr in np.arange(data_input.shape[-5]):
+        for zz in np.arange(data_input.shape[-4]):
+            for yy in np.arange(data_input.shape[-3]):
                 for xx in np.arange(data_input.shape[-2]):
                     out[rr, zz, yy, xx] = phasor(
                         data_input[rr, zz, yy, xx, :], threshold, harmonic
@@ -1089,7 +1089,7 @@ def find_shifts_irf_data(data_reference: Array, data: Array) -> FloatArray:
 
     shift_vec = np.empty(nch)
     for i in range(nch):
-        shift_vec[i], *_ = cast("Any", phase_cross_correlation)(
+        shift_vec[i], *_ = phase_cross_correlation(
             data_hist_irf[:, i],
             data_hist_input[:, i],
             upsample_factor=100,
@@ -1107,7 +1107,7 @@ def find_temporal_shifts(data_4D: Array) -> FloatArray:
     shift_vec = np.empty(nch)
 
     for i in range(nch):
-        shift_vec[i], *_ = cast("Any", phase_cross_correlation)(
+        shift_vec[i], *_ = phase_cross_correlation(
             data_hist[:, 12], data_hist[:, i], upsample_factor=100, normalization=None
         )
 

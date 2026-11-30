@@ -8,7 +8,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from tqdm import tqdm
 
 FloatArray = NDArray[np.float64]
 
@@ -98,7 +97,7 @@ def functionPhTub(tub: tubSettings) -> FloatArray:
         tub.xz_dimension
     )
 
-    for i in tqdm(range(tub.n_filament)):
+    for i in range(tub.n_filament):
         currIntensity: Any
         currIntensity = tub.intensity_filament[0] + (
             tub.intensity_filament[1] - tub.intensity_filament[0]

@@ -56,7 +56,6 @@ _OPTIONAL_DEPENDENCIES = {
     "matplotlib",
     "scipy",
     "torch",
-    "tqdm",
 }
 
 _ALIGNMENT_METHODS = {

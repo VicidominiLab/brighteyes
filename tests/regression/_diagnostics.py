@@ -4,7 +4,7 @@ import hashlib
 import json
 import platform
 import re
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, Final
 
@@ -27,6 +27,14 @@ array_tolerances: Final[dict[str, tuple[float, float]]] = {
 }
 
 
+def installed_version(name: str) -> str | None:
+    """Return a distribution's version, or None when it is not installed."""
+    try:
+        return version(name)
+    except PackageNotFoundError:
+        return None
+
+
 def record_environment(directory: Path) -> None:
     """Record numerical versions, CPU capabilities and active thread pools."""
     directory.mkdir(parents=True, exist_ok=True)
@@ -40,14 +48,11 @@ def record_environment(directory: Path) -> None:
         "machine": platform.machine(),
         "processor": platform.processor(),
         "packages": {
-            name: version(name)
+            name: installed_version(name)
             for name in (
                 "numpy",
                 "scipy",
                 "torch",
-                "scikit-image",
-                "scikit-learn",
-                "statsmodels",
                 "psf-generator",
                 "zernikepy",
                 "h5py",

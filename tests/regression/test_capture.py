@@ -6,6 +6,7 @@ import runpy
 import subprocess
 import tempfile
 from collections.abc import Generator
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -86,6 +87,10 @@ def test_capture_reference_survives_replaced_pr_history(
     )
 
 
+@pytest.mark.skipif(
+    find_spec("brighteyes_ism") is None,
+    reason="the fixed source imports libraries only the reference group installs",
+)
 def test_capture_uses_reference_source_with_relative_cache(
     checkout_tmp_path: Path,
 ) -> None:
