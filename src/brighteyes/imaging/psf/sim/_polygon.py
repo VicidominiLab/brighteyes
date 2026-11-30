@@ -41,7 +41,6 @@ def polygon(
         )
     )
 
-    # vertex i relative to each pixel centre, and vertex i - 1 before it
     x0 = c - cc[:, None]
     y0 = r - rr[:, None]
     x1 = np.roll(x0, 1, axis=1)
