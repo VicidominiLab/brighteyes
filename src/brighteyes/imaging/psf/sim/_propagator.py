@@ -39,7 +39,8 @@ class VectorialCartesianPropagator:
     wavelength
         Wavelength in the immersion medium, in the length unit of `fov`.
     fov
-        Side of the square field of view.
+        Side of the square field of view, sampled by `n_pix_psf` points from
+        `-fov / 2` to `fov / 2`, both included.
     defocus_min, defocus_max, n_defocus
         Axial planes to compute, evenly spaced between the two limits.
     apod_factor
@@ -83,8 +84,6 @@ class VectorialCartesianPropagator:
 
         k = 2 * torch.pi / wavelength
         self.s_max = torch.tensor(na / n_i0)
-
-        # zoom factor that sets the pixel size of the chirp-z transform
         self.zoom_factor = 2 * self.s_max * fov / wavelength / (n_pix_pupil - 1)
 
         self.s_x = torch.linspace(-1, 1, n_pix_pupil).to(device)
