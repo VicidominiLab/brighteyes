@@ -7,10 +7,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from _diagnostics import assert_reference
-from _examples import execute
 
 from brighteyes import datasets
+
+from ._diagnostics import assert_reference
+from ._examples import execute
 
 data_dir = Path(__file__).parents[1] / "data"
 manifest = json.loads((data_dir / "manifest.json").read_text("utf-8"))

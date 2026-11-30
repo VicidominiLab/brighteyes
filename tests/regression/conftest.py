@@ -12,8 +12,9 @@ import matplotlib
 import numpy as np
 import pytest
 import torch
-from _diagnostics import assert_reference, record_environment
 from threadpoolctl import threadpool_limits
+
+from ._diagnostics import assert_reference, record_environment
 
 matplotlib.use("Agg")
 

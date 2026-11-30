@@ -495,7 +495,8 @@ def ShowDataset(
         ax[idx].set_ylim(ylims)
         ax[idx].axis("off")
 
-    if isinstance(pxsize, numbers.Number):
+    # float is listed because type checkers do not see it registered as a Number
+    if isinstance(pxsize, (numbers.Number, float)):
         scalebar = ScaleBar(
             pxsize,
             "um",  # default, extent is calibrated in meters

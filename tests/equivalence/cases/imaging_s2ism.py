@@ -7,16 +7,17 @@ from pathlib import Path
 import h5py
 import numpy as np
 import torch
-from _capture import printed as _printed
-from _inputs import (
+from torch.fft import rfftn
+
+from .._capture import printed as _printed
+from .._inputs import (
     ism_dataset,
     ism_psf,
     mcs_h5_file,
     mcs_legacy_h5_file,
     shifted_spot_dataset,
 )
-from _registry import Case
-from torch.fft import rfftn
+from .._registry import Case
 
 S2ISM = "s2ism.s2ism"
 ESTIMATOR = "s2ism.psf_estimator"

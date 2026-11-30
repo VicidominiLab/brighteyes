@@ -6,7 +6,8 @@ from importlib import import_module
 
 import numpy as np
 import torch
-from _registry import Case
+
+from .._registry import Case
 
 PSF = "brighteyes_ism.simulation.PSF_sim"
 TUBULIN = "brighteyes_ism.simulation.Tubulin_sim"

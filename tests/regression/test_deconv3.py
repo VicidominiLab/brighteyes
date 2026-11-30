@@ -8,10 +8,11 @@ from types import SimpleNamespace
 
 import numpy as np
 import torch
-from _diagnostics import record_focus_inputs
-from _examples import numerical_arrays
 
 from brighteyes import datasets
+
+from ._diagnostics import record_focus_inputs
+from ._examples import numerical_arrays
 
 
 def test_deconv3_matches_saved_notebook_results(

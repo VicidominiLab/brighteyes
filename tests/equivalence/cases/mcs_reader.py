@@ -8,11 +8,12 @@ from typing import Any
 
 import h5py
 import numpy as np
-from _capture import error as _error
-from _capture import printed as _printed
-from _capture import warned as _warned
-from _inputs import mcs_h5_file, mcs_legacy_h5_file, mcs_output_h5_file
-from _registry import Case
+
+from .._capture import error as _error
+from .._capture import printed as _printed
+from .._capture import warned as _warned
+from .._inputs import mcs_h5_file, mcs_legacy_h5_file, mcs_output_h5_file
+from .._registry import Case
 
 READER = "brighteyes_mcs_reader.reader"
 LEGACY = "brighteyes_mcs_reader.reader_legacy"

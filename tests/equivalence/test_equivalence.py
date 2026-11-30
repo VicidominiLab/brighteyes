@@ -1,6 +1,7 @@
 import pytest
-from _registry import Case, run
-from cases import ALL_CASES
+
+from ._registry import Case, run
+from .cases import ALL_CASES
 
 
 @pytest.mark.parametrize(

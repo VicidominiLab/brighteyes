@@ -1,8 +1,9 @@
 """Equivalence cases for `brighteyes_ism.analysis`."""
 
 import numpy as np
-from _inputs import CHANNELS, SIZE, ism_dataset, ism_psf, ism_series
-from _registry import SKIP_GUI, SKIP_PLOT_ONLY, Case
+
+from .._inputs import CHANNELS, SIZE, ism_dataset, ism_psf, ism_series
+from .._registry import SKIP_GUI, SKIP_PLOT_ONLY, Case
 
 APR = "brighteyes_ism.analysis.APR_lib"
 DECONV = "brighteyes_ism.analysis.Deconv_lib"

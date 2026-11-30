@@ -15,7 +15,7 @@ from brighteyes.mcs.dataprep import graph as dataprep_graph
 from . import tools_phasor as flim
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
     from os import PathLike
 
     from numpy.typing import ArrayLike
@@ -522,7 +522,7 @@ def plot_calibration_shift_summary(
 
 def plot_calibration_fit_traces(
     t: ArrayLike,
-    traces: dict[str, FloatArray],
+    traces: Mapping[str, FloatArray | None],
     title: str | None = None,
     ax: Any = None,
     log_scale: bool = True,

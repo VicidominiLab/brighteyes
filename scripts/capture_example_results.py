@@ -11,6 +11,7 @@ import sys
 import tempfile
 from importlib.metadata import version
 from pathlib import Path
+from typing import Any, cast
 from zipfile import ZipFile
 
 import numpy as np
@@ -35,7 +36,7 @@ def crop_spatial(
     ].copy(), selection
 
 
-def file_info(path: Path) -> dict:
+def file_info(path: Path) -> dict[str, Any]:
     """Describe a capture file without recording its local directory."""
     return {
         "filename": path.name,
@@ -48,7 +49,7 @@ def write_capture(
     directory: Path,
     inputs: dict[str, np.ndarray],
     outputs: dict[str, np.ndarray],
-    metadata: dict,
+    metadata: dict[str, Any],
 ) -> None:
     """Write numerical inputs, outputs, and provenance into a new directory.
 
@@ -63,8 +64,9 @@ def write_capture(
         if any(np.asarray(array).dtype.hasobject for array in arrays.values()):
             raise ValueError("capture arrays must not contain Python objects")
     directory.mkdir(parents=True, exist_ok=False)
-    np.savez_compressed(directory / "inputs.npz", **inputs)
-    np.savez_compressed(directory / "outputs.npz", **outputs)
+    # mypy checks an unpacked dict against allow_pickle: bool too
+    np.savez_compressed(directory / "inputs.npz", **cast("dict[str, Any]", inputs))
+    np.savez_compressed(directory / "outputs.npz", **cast("dict[str, Any]", outputs))
     metadata = {
         **metadata,
         "inputs": file_info(directory / "inputs.npz"),

@@ -1,6 +1,7 @@
 import importlib
 import pkgutil
 import sys
+from typing import cast
 
 import pytest
 
@@ -8,7 +9,8 @@ import brighteyes
 
 
 def _raise(name: str) -> None:
-    raise sys.exception()
+    # walk_packages calls this inside its except block, so an exception is active
+    raise cast("BaseException", sys.exception())
 
 
 MODULES = [

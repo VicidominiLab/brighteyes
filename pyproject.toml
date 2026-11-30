@@ -91,35 +91,30 @@ reference = [
 ]
 
 [tool.mypy]
+files = ["src", "tests", "scripts"]
+mypy_path = ["src"]
+explicit_package_bases = true
+disable_error_code = ["import-untyped", "no-untyped-call"]
 strict = true
+warn_unreachable = true
 
+# packages of the reference group, which the CI type check does not install
 [[tool.mypy.overrides]]
-module = [
-    "h5py.*",
-    "matplotlib_scalebar.*",
-    "matplotlib_scalebar.scalebar",
-    "mpl_toolkits.axes_grid1",
-    "mpl_toolkits.axes_grid1.*",
-    "scipy.*",
-    "skimage.*",
-    "sklearn.*",
-    "statsmodels.*",
-    "tqdm.*",
-    "joblib.*",
-    "psf_generator.*",
-    "torchvision.*",
-    "zernikepy.*",
-]
+module = ["brighteyes_mcs_dataprep.*", "IPython.*"]
 ignore_missing_imports = true
 
+# shortcut: areas not typed yet, each removed by the pull request that types it
 [[tool.mypy.overrides]]
 module = [
-    "brighteyes.mcs.dataprep",
-    "brighteyes.mcs.dataprep.*",
     "brighteyes.mcs.reader",
     "brighteyes.mcs.reader.*",
+    "brighteyes.mcs.dataprep",
+    "brighteyes.mcs.dataprep.*",
+    "tests.regression.*",
+    "tests.mcs.*",
+    "tests.equivalence.*",
 ]
-follow_imports = "skip"
+ignore_errors = true
 
 [tool.uv]
 default-groups = ["dev", "lint"]

@@ -9,11 +9,12 @@ from typing import Any
 import h5py
 import numpy as np
 import pandas as pd
-from _capture import error as _error
-from _h5_dump import h5_contents
-from _inputs import mcs_h5_file, periodic_decay
-from _registry import Case
 from matplotlib import pyplot as plt
+
+from .._capture import error as _error
+from .._h5_dump import h5_contents
+from .._inputs import mcs_h5_file, periodic_decay
+from .._registry import Case
 
 WRITERS = "brighteyes_mcs_dataprep.h5_output_writers"
 HASH = "brighteyes_mcs_dataprep.h5_file_hash"

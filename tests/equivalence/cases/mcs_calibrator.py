@@ -10,10 +10,11 @@ from unittest.mock import patch
 
 import h5py
 import numpy as np
-from _capture import error, printed, warned
-from _h5_dump import h5_contents
-from _inputs import mcs_flim_h5_file, mcs_h5_file, mcs_output_h5_file
-from _registry import Case
+
+from .._capture import error, printed, warned
+from .._h5_dump import h5_contents
+from .._inputs import mcs_flim_h5_file, mcs_h5_file, mcs_output_h5_file
+from .._registry import Case
 
 CAL = "brighteyes_mcs_dataprep.h5_data_calibrator"
 CREATED_AT = frozenset({"created_utc", "created_at_iso8601"})

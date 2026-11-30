@@ -5,10 +5,11 @@ from typing import Any
 
 import numpy as np
 import torch
-from _capture import error, warned
-from _inputs import periodic_decay
-from _registry import Case
 from brighteyes_mcs_dataprep.alignment import Alignment as OldAlignment
+
+from .._capture import error, warned
+from .._inputs import periodic_decay
+from .._registry import Case
 
 ALIGN = "brighteyes_mcs_dataprep.alignment:Alignment"
 PERIOD = 25.0
