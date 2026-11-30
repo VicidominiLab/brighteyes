@@ -1,5 +1,8 @@
 """Record moved definitions and intentional removals."""
 
+from collections.abc import Callable
+from typing import Any
+
 _module_moves = {
     (
         "brighteyes_ism.analysis.Deconv_lib",
@@ -171,3 +174,7 @@ removed: dict[str, str] = {
     "brighteyes_ism.analysis.Tools_lib:normalized_absolute_difference": "removed from imaging",
     "brighteyes_ism.analysis.Tools_lib:point_cloud_from_img": "removed from imaging",
 }
+
+members: dict[str, str] = {}
+retired: dict[str, str] = {}
+adapters: dict[str, Callable[[Any], Any]] = {}

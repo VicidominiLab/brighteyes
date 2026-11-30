@@ -1,13 +1,14 @@
 import inspect
 import pkgutil
 import sys
+from collections.abc import Iterable
 from importlib import import_module
 from typing import cast
 
 import pytest
 
 from ._registry import Case, new_path, resolve
-from ._relocations import removed
+from ._relocations import removed, retired
 from .cases import ALL_CASES, ALL_SKIPPED
 
 OLD_PACKAGES = (
@@ -50,17 +51,22 @@ def public_names() -> set[str]:
     return names
 
 
+def _top_level(paths: Iterable[str]) -> set[str]:
+    return {
+        f"{module}:{qualname.partition('.')[0]}"
+        for module, qualname in (path.split(":") for path in paths)
+    }
+
+
 def check_inventory(
     inventory: set[str], cases: list[Case], skipped: dict[str, str]
 ) -> None:
-    """Require coverage or a declared removal for each original definition."""
+    """Require coverage, a removal or a retirement for each original definition."""
     declared = {case.old for case in cases} | skipped.keys()
-    covered = {
-        f"{module}:{qualname.partition('.')[0]}"
-        for module, qualname in (p.split(":") for p in declared)
-    }
+    covered = _top_level(declared)
     assert not covered & removed.keys(), "removed names still registered"
-    covered |= removed.keys()
+    assert not (declared | covered) & retired.keys(), "retired names still registered"
+    covered |= removed.keys() | _top_level(retired.keys())
     missing = sorted(inventory - covered)
     stale = sorted(covered - inventory)
     unresolved = []
@@ -99,3 +105,24 @@ def test_unregistered_public_name_fails() -> None:
     """Report a retained original definition without an equivalence case."""
     with pytest.raises(AssertionError, match="names have no case"):
         check_inventory({"sample.old:uncovered"}, [], {})
+
+
+def test_retired_name_counts_as_covered(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Accept a retired name without cases, as a removed name is accepted."""
+    monkeypatch.setattr("tests.equivalence.test_inventory.removed", {})
+    monkeypatch.setattr(
+        "tests.equivalence.test_inventory.retired",
+        {"sample.old:rewritten": "arithmetic changed in phase 3"},
+    )
+    check_inventory({"sample.old:rewritten"}, [], {})
+
+
+def test_retired_name_cannot_keep_cases(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reject a retired name that still registers an equivalence case."""
+    monkeypatch.setattr(
+        "tests.equivalence.test_inventory.retired",
+        {"sample.old:rewritten": "arithmetic changed in phase 3"},
+    )
+    case = Case("sample.old:rewritten", lambda target: target())
+    with pytest.raises(AssertionError, match="retired names still registered"):
+        check_inventory({"sample.old:rewritten"}, [case], {})
