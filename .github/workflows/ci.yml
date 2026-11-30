@@ -47,8 +47,8 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install the package and its extras
-        run: uv sync --locked --extra imaging --group dev
+      - name: Install the package
+        run: uv sync --locked --group dev
 
       - name: Run the import tests
         run: uv run --no-sync pytest tests/imports
@@ -83,8 +83,8 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install the package and imaging dependencies
-        run: uv sync --locked --extra imaging --group dev
+      - name: Install the package
+        run: uv sync --locked --group dev
 
       - name: Check types
         run: uv run --no-sync mypy

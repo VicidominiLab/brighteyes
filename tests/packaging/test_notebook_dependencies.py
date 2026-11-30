@@ -39,8 +39,6 @@ def test_examples_group_locks_every_notebook_import() -> None:
             "export",
             "--frozen",
             "--no-hashes",
-            "--extra",
-            "imaging",
             "--group",
             "dev",
             "--group",

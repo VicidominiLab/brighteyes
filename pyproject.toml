@@ -22,15 +22,7 @@ authors = [
   { name = "Eli Slenders", email = "eli.slenders@iit.it" },
   { name = "Mattia Donato", email = "mattia.donato@iit.it" },
 ]
-
-[project.urls]
-Homepage = "https://github.com/VicidominiLab/brighteyes"
-Source = "https://github.com/VicidominiLab/brighteyes"
-Issues = "https://github.com/VicidominiLab/brighteyes/issues"
-
-[project.optional-dependencies]
-imaging = [
-    "brighteyes[mcs]",
+dependencies = [
     "h5py>=3.16.0",
     "joblib>=1.6.0",
     "matplotlib>=3.11.2",
@@ -40,14 +32,11 @@ imaging = [
     "scipy>=1.17.1",
     "torch>=2.15.0",
 ]
-mcs = [
-    "h5py>=3.16.0",
-    "joblib>=1.6.0",
-    "matplotlib>=3.11.2",
-    "numpy>=2.4.6",
-    "scipy>=1.17.1",
-    "torch>=2.15.0",
-]
+
+[project.urls]
+Homepage = "https://github.com/VicidominiLab/brighteyes"
+Source = "https://github.com/VicidominiLab/brighteyes"
+Issues = "https://github.com/VicidominiLab/brighteyes/issues"
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
@@ -58,7 +47,6 @@ explicit = true
 torch = { index = "pytorch-cpu" }
 brighteyes-ism = { git = "https://github.com/VicidominiLab/BrightEyes-ISM", rev = "d799720" }
 brighteyes-flism = { git = "https://github.com/VicidominiLab/BrightEyes-FLISM", rev = "85f0d96" }
-brighteyes = { workspace = true }
 brighteyes-mcs-reader = { git = "https://github.com/VicidominiLab/BrightEyes-MCS-Reader", rev = "8b81d62" }
 brighteyes-mcs-dataprep = { git = "https://github.com/VicidominiLab/BrightEyes-MCS-DataPrep", rev = "821248e" }
 s2ism = { git = "https://github.com/VicidominiLab/s2ISM", rev = "10bb5fc" }
