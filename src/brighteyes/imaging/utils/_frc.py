@@ -1,3 +1,4 @@
+# Origin: VicidominiLab/BrightEyes-ISM, src/brighteyes_ism/analysis/FRC_lib.py at d799720.
 """Fourier ring correlation and radial spectrum helpers."""
 
 from __future__ import annotations
@@ -7,15 +8,12 @@ from typing import TYPE_CHECKING
 import matplotlib.pyplot as plt
 import numpy as np
 import scipy.fft as ft
-
-# Origin: VicidominiLab/BrightEyes-ISM, src/brighteyes_ism/analysis/FRC_lib.py at d799720.
 from scipy.optimize import curve_fit
 
-from ...common._signal import lowess
-from .._windows import hann_window_2d
+from ...common import hann_window_2d, radial_profile, smooth
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable
     from typing import Any
 
     from matplotlib.axes import Axes
@@ -27,40 +25,6 @@ if TYPE_CHECKING:
     FloatArray = NDArray[np.float64]
 
 
-def smooth(x: Array, y: Array) -> tuple[Array, Array]:
-    """Smooth a curve with LOWESS interpolation."""
-    x_interp = np.linspace(x[0], x[-1], num=100 * len(x))
-    y_interp = np.interp(x_interp, x, y)
-
-    return x_interp, lowess(y_interp, x_interp, 0.05)
-
-
-def hann2d(*args: int) -> NDArray[np.float64]:
-    """Return a two-dimensional Hann window for a square or rectangular image."""
-    if len(args) > 1:
-        width, height = args
-    else:
-        (width,) = args
-        height = width
-
-    return hann_window_2d((height, width))
-
-
-def radial_profile(data: Array, center: Sequence[float]) -> tuple[Array, Array]:
-    """Calculate the radial profile of a two-dimensional array."""
-    y, x = np.indices(data.shape)
-    r = np.sqrt((x - center[0]) ** 2 + (y - center[1]) ** 2)
-    r = r.astype(int)
-
-    tbin = np.bincount(r.ravel(), np.real(data).ravel()).astype(np.complex128)
-    tbin += 1j * np.bincount(r.ravel(), np.imag(data).ravel())
-
-    nr = np.bincount(r.ravel())
-    radialprofile = tbin
-
-    return radialprofile, nr
-
-
 def FRC(im1: Array, im2: Array) -> Array:
     """Calculate Fourier ring correlation for two images."""
     M, N = np.shape(im1)
@@ -68,8 +32,8 @@ def FRC(im1: Array, im2: Array) -> Array:
     cy = int((M + np.mod(M, 2)) / 2)
     center = [cx, cy]
 
-    im1 = im1 * hann2d(N, M)
-    im2 = im2 * hann2d(N, M)
+    im1 = im1 * hann_window_2d((M, N))
+    im2 = im2 * hann_window_2d((M, N))
 
     ft1 = ft.fftshift(ft.fft2(im1))
     ft2 = ft.fftshift(ft.fft2(im2))

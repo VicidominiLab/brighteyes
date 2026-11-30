@@ -173,8 +173,8 @@ def test_run_resolves_new_path() -> None:
     """Map each old package prefix to its new location."""
     assert new_path("brighteyes_ism.dataio.mcs:x") == "brighteyes.imaging.io.mcs:x"
     assert (
-        new_path("brighteyes_ism.analysis.APR_lib:hann2d")
-        == "brighteyes.imaging.extraction.apr:hann2d"
+        new_path("brighteyes_ism.analysis.APR_lib:APR")
+        == "brighteyes.imaging.extraction.apr:APR"
     )
     assert new_path("brighteyes_flism.tools:x") == "brighteyes.imaging.flism.tools:x"
 
@@ -202,7 +202,7 @@ def test_run_seeds_each_call() -> None:
     """Seed the random generators identically before the old and the new call."""
     run(
         Case(
-            "brighteyes_ism.analysis.Tools_lib:sigmoid",
+            "brighteyes_ism.analysis.Tools_lib:kl_divergence",
             call=lambda f: (
                 f.__qualname__,
                 np.random.rand(3),
@@ -218,7 +218,8 @@ def test_run_detects_a_change() -> None:
     with pytest.raises(AssertionError):
         run(
             Case(
-                "brighteyes_ism.analysis.Tools_lib:sigmoid", call=lambda f: f.__module__
+                "brighteyes_ism.analysis.Tools_lib:kl_divergence",
+                call=lambda f: f.__module__,
             )
         )
 

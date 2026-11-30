@@ -1,6 +1,6 @@
+# Origin: VicidominiLab/BrightEyes-ISM, src/brighteyes_ism/analysis/Tools_lib.py at d799720.
 """Array utilities used by image-scanning microscopy."""
 
-# Origin: VicidominiLab/BrightEyes-ISM, src/brighteyes_ism/analysis/Tools_lib.py at d799720.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
@@ -15,11 +15,6 @@ if TYPE_CHECKING:
 
     Array = NDArray[np.generic]
     FloatArray = NDArray[np.float64]
-
-
-def sigmoid(R: FloatArray, T: float, S: float) -> FloatArray:
-    """Return a circularly symmetric sigmoid."""
-    return 1 / (1 + np.exp((R - T) / S))
 
 
 def fingerprint(dset: Array, volumetric: bool = False) -> Array:
