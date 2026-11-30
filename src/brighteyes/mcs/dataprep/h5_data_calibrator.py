@@ -27,12 +27,6 @@ try:
 except ImportError:  # pragma: no cover - Python < 3.8 fallback
     PackageNotFoundError = Exception
     version = None
-try:
-    from IPython.display import HTML
-    from IPython.display import display as ipy_display
-except ImportError:
-    HTML = None
-    ipy_display = None
 
 __all__ = [
     "H5DataCalibrator",
@@ -5581,7 +5575,14 @@ def show_h5_structure_html(
         f"</div>"
     )
 
-    if display_output and ipy_display is not None:
-        ipy_display(HTML(html_output))
+    if display_output:
+        # IPython is optional and slow to import, so it loads only to display
+        try:
+            from IPython.display import HTML  # noqa: PLC0415
+            from IPython.display import display as ipy_display  # noqa: PLC0415
+
+            ipy_display(HTML(html_output))
+        except ImportError:
+            pass
 
     return html_output

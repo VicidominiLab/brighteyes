@@ -184,7 +184,7 @@ def test_explicit_dataset_path_and_byte_string_attrs(tmp_path):
 
 
 def test_malformed_axes_raise(tmp_path):
-    """Raise `ValueError` when an axis does not match the data."""
+    """Raise `ValueError` when the axis order names no y axis."""
     filename = tmp_path / "bad.h5"
     with h5py.File(filename, "w") as handle:
         handle.attrs["schema_name"] = "brighteyes_mcs_file"

@@ -413,7 +413,7 @@ class Alignment:
 
     @staticmethod
     def rectangular_IRF(t, dt):
-        """Return a rectangular IRF of half-width `dt` at half the span of `t`."""
+        """Return a rectangular IRF of half-width `dt` around `(max(t) - min(t)) / 2`."""
         t_ns = Alignment.to_numpy_1d(t, dtype=float)
         dt_ns = float(dt)
         offset_ns = (t_ns.max() - t_ns.min()) / 2
