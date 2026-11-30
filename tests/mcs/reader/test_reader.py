@@ -17,9 +17,7 @@ h5py = pytest.importorskip("h5py")
 
 
 def _write_h5(path):
-    raw = np.arange(2 * 3 * 4 * 5 * 8 * 2, dtype=np.uint16).reshape(
-        2, 3, 4, 5, 8, 2
-    )
+    raw = np.arange(2 * 3 * 4 * 5 * 8 * 2, dtype=np.uint16).reshape(2, 3, 4, 5, 8, 2)
     output = raw.sum(axis=-1)
     reference = np.arange(8 * 2, dtype=np.float32).reshape(8, 2)
     irf = reference + 100.0
@@ -33,9 +31,7 @@ def _write_h5(path):
         raw_group.attrs["metadata_path"] = "/raw/metadata"
         raw_group.attrs["axes_path"] = "/raw/axes"
         data = raw_group.create_dataset("spad", data=raw)
-        data.attrs["axis_order"] = (
-            "repetition,z,y,x,time_bin,detector_channel"
-        )
+        data.attrs["axis_order"] = "repetition,z,y,x,time_bin,detector_channel"
         data.attrs["source_key"] = "data"
         data.attrs["time_axis_path"] = "/raw/axes/digital_time_ns"
         data.attrs["metadata_path"] = "/raw/metadata"
@@ -71,12 +67,8 @@ def _write_h5(path):
         out = handle.create_group("output")
         out.attrs["default"] = "/output/sum_channels_001/products/spad"
         out.attrs["default_run"] = "/output/sum_channels_001"
-        out.attrs["default_ref_trace_id"] = (
-            "/output/sum_ref_001/products/trace"
-        )
-        out.attrs["default_irf_trace_id"] = (
-            "/output/sum_irf_001/products/trace"
-        )
+        out.attrs["default_ref_trace_id"] = "/output/sum_ref_001/products/trace"
+        out.attrs["default_irf_trace_id"] = "/output/sum_irf_001/products/trace"
 
         run = out.create_group("sum_channels_001")
         run.attrs["output_type"] = "image_tool"
@@ -84,13 +76,9 @@ def _write_h5(path):
         run.create_group("axes").create_dataset(
             "time_ns", data=np.linspace(0.0, 12.5, 8, endpoint=False)
         )
-        product = run.create_group("products").create_dataset(
-            "spad", data=output
-        )
+        product = run.create_group("products").create_dataset("spad", data=output)
         product.attrs["axis_order"] = "repetition,z,y,x,time_bin"
-        product.attrs["time_axis_path"] = (
-            "/output/sum_channels_001/axes/time_ns"
-        )
+        product.attrs["time_axis_path"] = "/output/sum_channels_001/axes/time_ns"
         product.attrs["metadata_path"] = "/output/sum_channels_001/metadata"
 
         for name, kind, trace in (
@@ -103,14 +91,12 @@ def _write_h5(path):
             trace_run.create_group("axes").create_dataset(
                 "time_ns", data=np.linspace(0.0, 12.5, 8, endpoint=False)
             )
-            trace_product = trace_run.create_group(
-                "products"
-            ).create_dataset("trace", data=trace)
+            trace_product = trace_run.create_group("products").create_dataset(
+                "trace", data=trace
+            )
             trace_product.attrs["output_type"] = "trace"
             trace_product.attrs["trace_kind"] = kind
-            trace_product.attrs["time_axis_path"] = (
-                f"/output/{name}/axes/time_ns"
-            )
+            trace_product.attrs["time_axis_path"] = f"/output/{name}/axes/time_ns"
 
     return raw, output, reference.sum(axis=1), irf.sum(axis=1)
 
@@ -138,9 +124,7 @@ def test_read_default_output_signal(tmp_path):
     assert signal.dims == ("Y", "X", "H")
     assert signal.data.shape == (4, 5, 8)
     assert_array_equal(signal.data, output[1, 2])
-    assert_array_equal(
-        signal.coords["H"], np.linspace(0.0, 12.5, 8, endpoint=False)
-    )
+    assert_array_equal(signal.coords["H"], np.linspace(0.0, 12.5, 8, endpoint=False))
     assert signal.attrs["frequency"] == 80.0
     assert signal.attrs["reference_lifetime_ns"] == 2.7
     assert signal.attrs["h5_selection"] == {
@@ -154,9 +138,7 @@ def test_read_raw_channel_index_and_sum(tmp_path):
     filename = tmp_path / "sample.h5"
     raw, _, _, _ = _write_h5(filename)
 
-    signal = read_signal(
-        filename, dataset="/raw/spad", time=-1, depth=-1, channel=1
-    )
+    signal = read_signal(filename, dataset="/raw/spad", time=-1, depth=-1, channel=1)
     assert_array_equal(signal.data, raw[-1, -1, :, :, :, 1])
     assert signal.attrs["h5_selection"] == {
         "time": 1,
@@ -164,9 +146,7 @@ def test_read_raw_channel_index_and_sum(tmp_path):
         "channel": 1,
     }
 
-    signal = read_signal(
-        filename, dataset="/raw/spad", time=1, depth=2, channel="sum"
-    )
+    signal = read_signal(filename, dataset="/raw/spad", time=1, depth=2, channel="sum")
     assert_array_equal(signal.data, raw[1, 2].sum(axis=-1))
     assert signal.attrs["h5_selection"]["channel"] == "sum"
 

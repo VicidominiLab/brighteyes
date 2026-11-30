@@ -26,11 +26,10 @@ Usage example
 
 """
 
-from typing import Optional, Tuple, Dict
 import numpy as np
 
 
-def _validate_histogram(arr: np.ndarray, name: str) -> Tuple[int, int]:
+def _validate_histogram(arr: np.ndarray, name: str) -> tuple[int, int]:
     arr = np.asarray(arr, dtype=float)
     if arr.ndim != 2:
         raise ValueError(f"{name} must be 2D with shape (t, channels), got {arr.shape}")
@@ -68,7 +67,7 @@ def _quadratic_peak_refine(corr: np.ndarray, peak_idx: int) -> float:
     ym = corr[peak_idx]
     yl = corr[left]
     yr = corr[right]
-    denom = (yl - 2 * ym + yr)
+    denom = yl - 2 * ym + yr
     if denom == 0:
         return 0.0
     delta = 0.5 * (yl - yr) / denom
@@ -77,11 +76,11 @@ def _quadratic_peak_refine(corr: np.ndarray, peak_idx: int) -> float:
 
 def estimate_channel_skew(
     data_hist: np.ndarray,
-    reference_hist: Optional[np.ndarray] = None,
-    reference_channel: Optional[int] = None,
+    reference_hist: np.ndarray | None = None,
+    reference_channel: int | None = None,
     upsampling: int = 10,
     apodize: bool = False,
-) -> Tuple[np.ndarray, np.ndarray, Dict]:
+) -> tuple[np.ndarray, np.ndarray, dict]:
     """Estimate per-channel temporal skew (in histogram bins).
 
     Parameters
@@ -131,7 +130,9 @@ def estimate_channel_skew(
     else:
         nbin_r, nch_r = _validate_histogram(reference_hist, "reference_hist")
         if nbin_r != nbin:
-            raise ValueError("data_hist and reference_hist must have same time bins (t)")
+            raise ValueError(
+                "data_hist and reference_hist must have same time bins (t)"
+            )
         ref_array = np.asarray(reference_hist, dtype=float)
         if reference_channel is None:
             ref_pos = int(nch_r // 2)
@@ -173,7 +174,6 @@ def estimate_channel_skew(
     }
 
     return -shifts, errors, meta
-
 
 
 if __name__ == "__main__":

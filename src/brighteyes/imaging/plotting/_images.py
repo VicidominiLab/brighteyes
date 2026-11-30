@@ -91,7 +91,7 @@ def ShowImg(
         if isinstance(clabel, Number):
             clabel_text = f"Counts / {clabel:.0f} " + r"$\mathregular{\mu s}$"
         else:
-            clabel_text = cast(str, clabel)
+            clabel_text = cast("str", clabel)
 
         cbar.ax.text(
             0.6,
@@ -244,7 +244,7 @@ def ShowStack(
     if isinstance(clabel, Number):
         clabel_text = f"Counts / {clabel:.0f} " + r"$\mathregular{\mu s}$"
     else:
-        clabel_text = cast(str, clabel)
+        clabel_text = cast("str", clabel)
 
     y0 = ax[-1, -1].get_position().y0
     y1 = ax[0, 0].get_position().y1
@@ -640,7 +640,7 @@ def ShowFingerprint(
         cbar.ax.text(
             0.6,
             0.5,
-            cast(str, clabel),
+            cast("str", clabel),
             horizontalalignment="center",
             verticalalignment="center",
             rotation="vertical",

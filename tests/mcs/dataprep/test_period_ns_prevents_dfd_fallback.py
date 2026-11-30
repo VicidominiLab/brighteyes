@@ -5,27 +5,31 @@ import h5py
 import numpy as np
 import pytest
 
-from brighteyes.mcs.reader import load_default_output_spad, load_virtual_channel
 from brighteyes.mcs.dataprep.h5_data_calibrator import (
-    DEFAULT_SUM_IRF_TRACE_ID,
     DEFAULT_SUM_CHANNELS_RUN_ID,
     DEFAULT_SUM_CHANNELS_WITH_SKEW_CORRECTION_RUN_ID,
+    DEFAULT_SUM_IRF_TRACE_ID,
     DEFAULT_SUM_REFERENCE_TRACE_ID,
-    H5DataCalibrator,
-    H5OutputBuilder,
     SUM_IRF_TRACE_OUTPUT_KIND,
     SUM_REFERENCE_TRACE_OUTPUT_KIND,
+    H5DataCalibrator,
+    H5OutputBuilder,
 )
+from brighteyes.mcs.reader import load_default_output_spad, load_virtual_channel
 
 
 class BadMetadata:
     @property
     def dfd_freq(self):
-        raise AssertionError("dfd_freq should not be accessed when period_ns is explicit")
+        raise AssertionError(
+            "dfd_freq should not be accessed when period_ns is explicit"
+        )
 
     @property
     def dfd_nbins(self):
-        raise AssertionError("dfd_nbins should not be accessed when period_ns is explicit")
+        raise AssertionError(
+            "dfd_nbins should not be accessed when period_ns is explicit"
+        )
 
 
 def test_build_metadata_attrs_uses_explicit_period_ns_without_dfd_fallback(monkeypatch):
@@ -194,8 +198,14 @@ def test_create_common_shifted_calibration_trace(tmp_path):
         assert dataset.attrs["source_trace_path"] == (
             "/calibration/results/spad/aligned/irf_trace"
         )
-        assert dataset.attrs["metadata_path"] == f"/output/{DEFAULT_SUM_IRF_TRACE_ID}/metadata"
-        assert dataset.attrs["time_axis_path"] == f"/output/{DEFAULT_SUM_IRF_TRACE_ID}/axes/time_ns"
+        assert (
+            dataset.attrs["metadata_path"]
+            == f"/output/{DEFAULT_SUM_IRF_TRACE_ID}/metadata"
+        )
+        assert (
+            dataset.attrs["time_axis_path"]
+            == f"/output/{DEFAULT_SUM_IRF_TRACE_ID}/axes/time_ns"
+        )
 
 
 def test_output_builder_deprecated_aliases_map_to_canonical_names():
@@ -328,7 +338,10 @@ def test_sum_channels_writes_spad_and_aux_products_with_aux_attrs(tmp_path):
             f"/output/{DEFAULT_SUM_CHANNELS_RUN_ID}/axes/time_ns"
         )
         assert json.loads(aux_product.attrs["selected_channels_json"]) == [0]
-        assert aux_product.attrs["channel_aggregation"] == "sum_channels_without_corrections"
+        assert (
+            aux_product.attrs["channel_aggregation"]
+            == "sum_channels_without_corrections"
+        )
 
 
 def test_build_output_defaults_and_summed_irf_reference_products(tmp_path):
@@ -355,7 +368,9 @@ def test_build_output_defaults_and_summed_irf_reference_products(tmp_path):
         calibration_group.create_dataset("channels/index", data=[0, 1])
         calibration_group.create_dataset("timing/channel_skew_bins", data=[0.0, 0.0])
         calibration_group.create_dataset("aligned/irf_trace", data=irf_trace)
-        calibration_group.create_dataset("aligned/reference_trace", data=reference_trace)
+        calibration_group.create_dataset(
+            "aligned/reference_trace", data=reference_trace
+        )
 
     H5OutputBuilder(
         input_path,
@@ -380,9 +395,7 @@ def test_build_output_defaults_and_summed_irf_reference_products(tmp_path):
         assert "default_metadata_path" not in output_group.attrs
         assert "default_axes_path" not in output_group.attrs
 
-        sum_image = h5[
-            f"output/{DEFAULT_SUM_CHANNELS_RUN_ID}/products/spad"
-        ][...]
+        sum_image = h5[f"output/{DEFAULT_SUM_CHANNELS_RUN_ID}/products/spad"][...]
         shifted_image = h5[
             f"output/{DEFAULT_SUM_CHANNELS_WITH_SKEW_CORRECTION_RUN_ID}/products/spad"
         ][...]
@@ -407,7 +420,9 @@ def test_build_output_defaults_and_summed_irf_reference_products(tmp_path):
         )
         assert SUM_IRF_TRACE_OUTPUT_KIND not in h5[products_path]
         assert SUM_REFERENCE_TRACE_OUTPUT_KIND not in h5[products_path]
-        axes_group = h5[f"output/{DEFAULT_SUM_CHANNELS_WITH_SKEW_CORRECTION_RUN_ID}/axes"]
+        axes_group = h5[
+            f"output/{DEFAULT_SUM_CHANNELS_WITH_SKEW_CORRECTION_RUN_ID}/axes"
+        ]
         assert "circular_repetition_index" not in axes_group
         assert "circular_point_index" not in axes_group
 
@@ -466,7 +481,9 @@ def test_circular_output_writes_matching_circular_axes(tmp_path):
         calibration_group.create_dataset("channels/index", data=[0, 1])
         calibration_group.create_dataset("timing/channel_skew_bins", data=[0.0, 0.0])
         calibration_group.create_dataset("aligned/irf_trace", data=irf_trace)
-        calibration_group.create_dataset("aligned/reference_trace", data=irf_trace * 10.0)
+        calibration_group.create_dataset(
+            "aligned/reference_trace", data=irf_trace * 10.0
+        )
 
     H5OutputBuilder(
         input_path,

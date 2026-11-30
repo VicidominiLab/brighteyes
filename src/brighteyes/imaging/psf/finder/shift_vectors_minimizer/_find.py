@@ -79,7 +79,7 @@ def transform_shift_vectors(param: Sequence[float], shift: FloatArray) -> FloatA
     r = rotation_matrix(param[1])
     m = mirror_matrix(param[2])
     transform_matrix = a * r @ m
-    shift_transf = cast(Callable[..., FloatArray], np.einsum)(
+    shift_transf = cast("Callable[..., FloatArray]", np.einsum)(
         "ij,kj -> ki", transform_matrix, shift
     )
 
@@ -97,7 +97,7 @@ def loss_shifts(
     shift_fin = transform_shift_vectors(parameters, shift_theor)
     loss_func = np.linalg.norm(shift_exp - shift_fin) ** 2
 
-    return cast(float, loss_func)
+    return cast("float", loss_func)
 
 
 def loss_minimizer(
@@ -126,7 +126,7 @@ def loss_minimizer(
             alpha = abs(alpha)
             theta += np.pi
 
-        return cast(tuple[float, float, int], (alpha, theta, mirror))
+        return cast("tuple[float, float, int]", (alpha, theta, mirror))
 
     else:
         print("Minimization did not succeed.")
@@ -139,7 +139,7 @@ def loss_minimizer(
             alpha = abs(alpha)
             theta += np.pi
 
-        return cast(tuple[float, float, int], (alpha, theta, mirror))
+        return cast("tuple[float, float, int]", (alpha, theta, mirror))
 
 
 def find_parameters(

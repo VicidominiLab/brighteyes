@@ -55,8 +55,8 @@ class Selector:
 
     def line_select_callback(self, eclick: MouseEvent, erelease: MouseEvent) -> None:
         """Store the selected image region."""
-        x1, y1 = cast(float, eclick.xdata), cast(float, eclick.ydata)
-        x2, y2 = cast(float, erelease.xdata), cast(float, erelease.ydata)
+        x1, y1 = cast("float", eclick.xdata), cast("float", eclick.ydata)
+        x2, y2 = cast("float", erelease.xdata), cast("float", erelease.ydata)
 
         self.coord = np.asarray([[x1, y1], [x2, y2]]).astype(int)
 
@@ -134,8 +134,8 @@ def FitFingerprint(
     popt, _ = opt.curve_fit(fingerprint_model, xdata, fingerprint.ravel(), p0)
     popt = cast("Array", popt)
 
-    A = cast(float, popt[0])
-    sigma_fing = cast(float, popt[1])
+    A = cast("float", popt[0])
+    sigma_fing = cast("float", popt[1])
     BKG = 0
 
     fit_fingerprint = fingerprint_model(xdata, A, sigma_fing, BKG).reshape(Ndet, Ndet)
@@ -186,9 +186,9 @@ def pixel_fit_2(
                 fit_model, xdata, F, p0, bounds=([0, sigma_B_bound], [1, np.inf])
             )
             popt = cast("Array", popt)
-            A = 1 - cast(float, popt[0])
-            B = cast(float, popt[0])
-            sigma_B = cast(float, popt[1])
+            A = 1 - cast("float", popt[0])
+            B = cast("float", popt[0])
+            sigma_B = cast("float", popt[1])
         except Exception:  # noqa: BLE001
             bkg = F
             sig = np.zeros(F.shape)
@@ -198,7 +198,7 @@ def pixel_fit_2(
         sig = N * gaussian(X, Y, 0, 0, A, sigma_A).ravel()
         bkg = N * gaussian(X, Y, 0, 0, B, sigma_B).ravel()
 
-        r2 = cast(float, r2_score(F * N, sig + bkg))
+        r2 = cast("float", r2_score(F * N, sig + bkg))
     else:
         bkg = F
         sig = np.zeros(F.shape)
@@ -242,13 +242,13 @@ def pixel_fit_1(
 
         # Classify signal and background
 
-        A = 1 - cast(float, popt[0])
-        B = cast(float, popt[0])
+        A = 1 - cast("float", popt[0])
+        B = cast("float", popt[0])
 
         sig = N * gaussian(X, Y, 0, 0, A, sigma_A).ravel()
         bkg = N * gaussian(X, Y, 0, 0, B, sigma_B).ravel()
 
-        r2 = cast(float, r2_score(F * N, sig + bkg))
+        r2 = cast("float", r2_score(F * N, sig + bkg))
     else:
         bkg = F
         sig = np.zeros(F.shape)
@@ -299,7 +299,7 @@ def focusISM(
         subimg = cast("Array", calibration)
 
     _, _, popt = FitFingerprint(subimg)
-    sigma_fing = cast(float, popt[1])
+    sigma_fing = cast("float", popt[1])
 
     # Fit each micro-image with two Gaussians
 

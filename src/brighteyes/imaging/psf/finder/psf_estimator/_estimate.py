@@ -130,7 +130,7 @@ def psf_estimator_from_data(
         grid_simul.pxsizez,
         grid_simul.Nz,
         exPar,
-        cast(float, grid_simul.spad_size()),
+        cast("float", grid_simul.spad_size()),
         stack=stack,
     )
 
@@ -151,7 +151,7 @@ def psf_estimator_from_data(
         exPar.abe_ampli = [tip, tilt]
 
     Psf, detPsf, exPsf = cast(
-        tuple[np.ndarray, np.ndarray, np.ndarray],
+        "tuple[np.ndarray, np.ndarray, np.ndarray]",
         sim.SPAD_PSF_3D(
             grid_simul,
             exPar,
@@ -198,7 +198,7 @@ def find_upsampling(pxsize_exp: float, pxsize_sim: float = 4) -> np.int64:
 
     ups_opt = ups[index]  # optimal upsampling value retrieved
 
-    return cast(np.int64, ups_opt)
+    return cast("np.int64", ups_opt)
 
 
 def find_out_of_focus(
@@ -247,7 +247,7 @@ def find_out_of_focus_from_param(
         gridPar = sim.GridParameters()
         gridPar.Nz = nz
         gridPar.pxsizez = np.round(range_z / nz)
-        gridPar.pxsizex = cast(float, pxsizex)
+        gridPar.pxsizex = cast("float", pxsizex)
     else:
         gridPar = grid.copy()
 
@@ -259,7 +259,7 @@ def find_out_of_focus_from_param(
         gridPar.pxsizez,
         gridPar.Nz,
         exPar,
-        cast(float, gridPar.spad_size()),
+        cast("float", gridPar.spad_size()),
     )
     gridPar.Nx = Nx_temp
 
@@ -295,7 +295,7 @@ def find_max_discrepancy(
     else:
         raise Exception("Discrepancy method unknown.")  # noqa: TRY002
 
-    optimal_depth = cast(np.float64, idx * gridpar.pxsizez)
+    optimal_depth = cast("np.float64", idx * gridpar.pxsizez)
 
     # plotting the correlation/divergence curve and the optimal out-of-focus depth
     if graph:
@@ -333,14 +333,14 @@ def conditioning(
             gridPar.pxsizez,
             gridPar.Nz,
             exPar,
-            cast(float, gridPar.spad_size()),
+            cast("float", gridPar.spad_size()),
         )
         # finding the minimum number of pixels needed to have the simulated PSFs contained in the FOV
         # (in order to minimize the time complexity of the simulation process)
 
         # Simulating PSFs stack
         PSF, detPSF, exPSF = cast(
-            tuple[np.ndarray, np.ndarray, np.ndarray],
+            "tuple[np.ndarray, np.ndarray, np.ndarray]",
             sim.SPAD_PSF_3D(
                 gridPar, exPar, emPar, stedPar=stedPar, spad=None, stack=stack
             ),
@@ -351,7 +351,7 @@ def conditioning(
 
         npx = int(
             np.round(
-                ((cast(int, gridPar.N) // 2) * gridPar.pxpitch + gridPar.pxdim / 2)
+                ((cast("int", gridPar.N) // 2) * gridPar.pxpitch + gridPar.pxdim / 2)
                 / gridPar.M
                 / gridPar.pxsizex
             )
@@ -391,4 +391,4 @@ def combine_psf_irf(psf: Array, irf: Array) -> Array:
 
     psf_irf = np.einsum("...lm , lm -> ...lm", psf_rep, irf)
 
-    return cast(np.ndarray, psf_irf)
+    return cast("np.ndarray", psf_irf)

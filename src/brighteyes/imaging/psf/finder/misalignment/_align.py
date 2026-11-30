@@ -24,7 +24,7 @@ def gaussian_2d(
     """Evaluate a two-dimensional Gaussian."""
     a, x0, y0, sigma, b = params
     return cast(
-        np.ndarray,
+        "np.ndarray",
         a * np.exp(-((x - x0) ** 2 + (y - y0) ** 2) / (2 * sigma**2)) + b,
     )
 

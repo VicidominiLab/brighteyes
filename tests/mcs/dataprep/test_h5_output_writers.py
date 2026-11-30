@@ -145,9 +145,7 @@ def test_write_h5_output_run_default_product_accepts_product_path(tmp_path):
     )
 
     with h5py.File(source_path, "r") as handle:
-        assert handle["output"].attrs["default"] == (
-            "/output/s2ism_001/products/s2ism"
-        )
+        assert handle["output"].attrs["default"] == ("/output/s2ism_001/products/s2ism")
         assert handle["output/s2ism_001"].attrs["output_data_path"] == (
             "/output/s2ism_001/products/s2ism"
         )
@@ -183,7 +181,9 @@ def test_write_h5_output_run_copy_and_outputs_only_modes(tmp_path):
         assert handle.attrs["contains_output"]
         assert handle.attrs["source_file"] == str(source_path)
         assert "output/apr_001/provenance" in handle
-        assert len(handle["output/apr_001/provenance"].attrs["source_file_sha256"]) == 64
+        assert (
+            len(handle["output/apr_001/provenance"].attrs["source_file_sha256"]) == 64
+        )
         assert "output/apr_001/products/spad" in handle
 
 

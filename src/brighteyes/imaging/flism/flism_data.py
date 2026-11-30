@@ -147,7 +147,7 @@ class FlimData:
             )
         axes = tuple(range(dataset.ndim - 2))
         return cast(
-            FloatArray, np.asarray(dataset[...], dtype=np.float64).sum(axis=axes)
+            "FloatArray", np.asarray(dataset[...], dtype=np.float64).sum(axis=axes)
         )
 
     @classmethod
@@ -191,25 +191,25 @@ class FlimData:
 
     def calculate_phasor_global(self) -> ComplexArray:
         """Calculate global phasors for the sample data."""
-        phasors = cast(ComplexArray, calculate_phasor(data_hist=self.data_hist))
+        phasors = cast("ComplexArray", calculate_phasor(data_hist=self.data_hist))
         self.phasors_global = phasors
         return phasors
 
     def calculate_phasor_global_irf(self) -> ComplexArray:
         """Calculate global phasors for the reference data."""
-        phasors = cast(ComplexArray, calculate_phasor(data_hist=self.data_hist_irf))
+        phasors = cast("ComplexArray", calculate_phasor(data_hist=self.data_hist_irf))
         self.phasors_global_irf = phasors
         return phasors
 
     def calculate_phasor_laser(self) -> complex:
         """Calculate the sample laser phasor."""
-        self.phasor_laser = cast(complex, calculate_phasor(self.data_laser_hist))
+        self.phasor_laser = cast("complex", calculate_phasor(self.data_laser_hist))
         return self.phasor_laser
 
     def calculate_phasor_laser_irf(self) -> complex:
         """Calculate the reference laser phasor."""
         self.phasor_laser_irf = cast(
-            complex, calculate_phasor(self.data_laser_hist_irf)
+            "complex", calculate_phasor(self.data_laser_hist_irf)
         )
         return self.phasor_laser_irf
 
@@ -219,14 +219,14 @@ class FlimData:
         """Calculate and store the phasor correction coefficient."""
         dfd_time = 1.0 / dfd_freq
 
-        phasors_global = cast(ComplexArray, self.phasors_global)
+        phasors_global = cast("ComplexArray", self.phasors_global)
         ppp = phasors_global / abs(phasors_global)
 
         theta = 2 * np.pi * tau / dfd_time
         DeltaM = np.abs(phasors_global) / np.abs(np.cos(theta))
 
         DeltaPhi = np.exp(1j * theta)
-        coeff = cast(ComplexArray, 1.0 / (ppp * DeltaM * DeltaPhi))
+        coeff = cast("ComplexArray", 1.0 / (ppp * DeltaM * DeltaPhi))
 
         self.correction_coeff = coeff
 
@@ -238,13 +238,13 @@ class FlimData:
         """Apply correction to the sample's global phasors."""
         if laser_correction:
             return cast(
-                ComplexArray,
-                cast(ComplexArray, self.phasors_global)
+                "ComplexArray",
+                cast("ComplexArray", self.phasors_global)
                 * coeff
                 * np.exp(1j * (-np.angle(self.phasor_laser))),
             )
         else:
-            return cast(ComplexArray, self.phasors_global) * coeff
+            return cast("ComplexArray", self.phasors_global) * coeff
 
     def phasor_global_corrected_irf(
         self, coeff: complex = 1.0, laser_correction: bool = True
@@ -252,10 +252,10 @@ class FlimData:
         """Apply correction to the reference's global phasors."""
         if laser_correction:
             return cast(
-                ComplexArray,
-                cast(ComplexArray, self.phasors_global_irf)
+                "ComplexArray",
+                cast("ComplexArray", self.phasors_global_irf)
                 * coeff
                 * np.exp(1j * (-np.angle(self.phasor_laser))),
             )
         else:
-            return cast(ComplexArray, self.phasors_global_irf) * coeff
+            return cast("ComplexArray", self.phasors_global_irf) * coeff

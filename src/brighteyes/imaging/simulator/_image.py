@@ -34,13 +34,13 @@ class ImageSimulator:
     def blur(self) -> None:
         """Convolve the phantom with the point spread function."""
         gt = self.ground_truth
-        psf = cast(Array, self.psf)
-        phantom = cast(Array, self.phantom)
+        psf = cast("Array", self.psf)
+        phantom = cast("Array", self.phantom)
         num_ch = np.ndim(psf) - np.ndim(phantom)
         sz = psf.shape
 
         self.clean_image = np.empty(gt.shape + (psf.shape[-1],))
-        clean_image = cast(Array, self.clean_image)
+        clean_image = cast("Array", self.clean_image)
 
         if num_ch == 1:
             if np.ndim(phantom) == 3 and self.z_projection is True:
@@ -57,18 +57,18 @@ class ImageSimulator:
             if np.ndim(phantom) == 3 and self.z_projection is True:
                 for z in range(sz[0]):
                     self.clean_image = convolve(gt[z], psf[z], mode="same")
-                self.clean_image = cast(Array, self.clean_image).sum(0)
+                self.clean_image = cast("Array", self.clean_image).sum(0)
             else:
                 self.clean_image = convolve(gt, psf, mode="same")
         else:
             raise Exception("The PSF has less dimensions than the phantom.")  # noqa: TRY002
 
-        clean_image = cast(Array, self.clean_image)
+        clean_image = cast("Array", self.clean_image)
         clean_image[clean_image < 0] = 0
 
     def poisson_noise(self) -> None:
         """Draw a Poisson-noise image from the clean image."""
-        self.image = np.random.poisson(cast(Array, self.clean_image))
+        self.image = np.random.poisson(cast("Array", self.clean_image))
 
     def forward(self) -> None:
         """Generate the blurred image and add Poisson noise."""
@@ -80,11 +80,11 @@ class ImageSimulator:
         """Return the phantom scaled by the signal."""
         if np.ndim(self.signal) == 1:
             return cast(
-                Array,
-                np.einsum("i..., i -> i...", cast(Array, self.phantom), self.signal),
+                "Array",
+                np.einsum("i..., i -> i...", cast("Array", self.phantom), self.signal),
             )
         elif np.ndim(self.signal) == 0:
-            return cast(Array, self.phantom) * self.signal
+            return cast("Array", self.phantom) * self.signal
         else:
             raise Exception("The signal should be a scalar or a 1D array.")  # noqa: TRY002
 

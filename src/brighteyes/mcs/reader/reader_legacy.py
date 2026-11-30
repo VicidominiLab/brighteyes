@@ -7,7 +7,7 @@ import warnings
 import h5py
 import numpy as np
 
-__all__ = ["MCSMetadata", "metadata", "metadata_load", "metadata_print", "load"]
+__all__ = ["MCSMetadata", "load", "metadata", "metadata_load", "metadata_print"]
 
 
 DATASET_KEY_ALIASES = {
@@ -124,21 +124,33 @@ class MCSMetadata:
         self.offset_x_um = _get_attr_any(
             normalized,
             ("offset_x_um",),
-            _get_attr(scan, "offset_x_um", _calibrated_offset_um(gui, "x", self.calib_x)),
+            _get_attr(
+                scan, "offset_x_um", _calibrated_offset_um(gui, "x", self.calib_x)
+            ),
         )
         self.offset_y_um = _get_attr_any(
             normalized,
             ("offset_y_um",),
-            _get_attr(scan, "offset_y_um", _calibrated_offset_um(gui, "y", self.calib_y)),
+            _get_attr(
+                scan, "offset_y_um", _calibrated_offset_um(gui, "y", self.calib_y)
+            ),
         )
         self.offset_z_um = _get_attr_any(
             normalized,
             ("offset_z_um",),
-            _get_attr(scan, "offset_z_um", _calibrated_offset_um(gui, "z", self.calib_z)),
+            _get_attr(
+                scan, "offset_z_um", _calibrated_offset_um(gui, "z", self.calib_z)
+            ),
         )
-        self.pixel_size_x_um = _get_attr(normalized, "pixel_size_x_um", _get_attr(scan, "pixel_size_x_um", np.nan))
-        self.pixel_size_y_um = _get_attr(normalized, "pixel_size_y_um", _get_attr(scan, "pixel_size_y_um", np.nan))
-        self.pixel_size_z_um = _get_attr(normalized, "pixel_size_z_um", _get_attr(scan, "pixel_size_z_um", np.nan))
+        self.pixel_size_x_um = _get_attr(
+            normalized, "pixel_size_x_um", _get_attr(scan, "pixel_size_x_um", np.nan)
+        )
+        self.pixel_size_y_um = _get_attr(
+            normalized, "pixel_size_y_um", _get_attr(scan, "pixel_size_y_um", np.nan)
+        )
+        self.pixel_size_z_um = _get_attr(
+            normalized, "pixel_size_z_um", _get_attr(scan, "pixel_size_z_um", np.nan)
+        )
         self.nbin = _get_attr_any(
             normalized,
             ("time_bins", "digital_time_bins", "digital_timebins"),
@@ -151,7 +163,9 @@ class MCSMetadata:
         self.dt = _get_attr_any(
             normalized,
             ("time_resolution_us",),
-            _get_attr(timing, "time_resolution_us", _get_attr(gui, "time_resolution", np.nan)),
+            _get_attr(
+                timing, "time_resolution_us", _get_attr(gui, "time_resolution", np.nan)
+            ),
         )
         self.nx = _get_attr(normalized, "nx", _get_attr(gui, "nx", np.nan))
         self.ny = _get_attr(normalized, "ny", _get_attr(gui, "ny", np.nan))
@@ -161,7 +175,11 @@ class MCSMetadata:
         self.time_bin_ns = _get_attr_any(
             normalized,
             ("time_bin_ns", "digital_time_bin_ns", "digital_timebin_ns"),
-            _get_attr_any(timing, ("time_bin_ns", "digital_time_bin_ns", "digital_timebin_ns"), np.nan),
+            _get_attr_any(
+                timing,
+                ("time_bin_ns", "digital_time_bin_ns", "digital_timebin_ns"),
+                np.nan,
+            ),
         )
         self.pixel_dwell_time_us = _get_attr(
             normalized,
@@ -183,7 +201,9 @@ class MCSMetadata:
         self._dfd_nbins = _get_attr_any(
             normalized,
             ("time_bins", "digital_time_bins", "digital_timebins"),
-            _get_attr_any(timing, ("dfd_time_bins", "time_bins", "digital_time_bins"), None),
+            _get_attr_any(
+                timing, ("dfd_time_bins", "time_bins", "digital_time_bins"), None
+            ),
         )
         if self._dfd_freq is not None:
             try:
