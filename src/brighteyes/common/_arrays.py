@@ -1,4 +1,4 @@
-# Origin: pytorch/vision, torchvision/transforms/_functional_tensor.py at v0.29.2.
+# Origin: pytorch/vision, torchvision/transforms/functional.py and torchvision/transforms/_functional_tensor.py at v0.29.2.
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) Soumith Chintala 2016, see LICENSE-torchvision.
 """Array operations shared by imaging and calibration code."""
