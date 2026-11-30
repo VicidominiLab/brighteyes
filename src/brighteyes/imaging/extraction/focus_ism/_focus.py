@@ -14,8 +14,8 @@ from matplotlib.backend_bases import MouseButton
 from matplotlib.patches import Rectangle
 from matplotlib.widgets import RectangleSelector
 
-from ....common._fitting import r2_score
 from .. import apr as APR
+from ._r2 import r2_score
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

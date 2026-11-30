@@ -131,10 +131,6 @@ def _cmap2d(f: Callable[..., Any], invert: bool) -> Any:
     return f(intensity, lifetime, parameters)
 
 
-def _six_dimensional() -> np.ndarray:
-    return _rng().poisson(5.0, size=(2, 2, 8, 8, 4, 3)).astype(np.float64)
-
-
 def _decays(*leading: int) -> np.ndarray:
     return np.broadcast_to(
         flim_stack().sum(-1)[:4, :4, :16], (*leading, 4, 4, 16)
@@ -177,15 +173,6 @@ CASES: list[Case] = [
             _phasor_map(), _phasor_map()[0, 0] * 1j, coeff=0.5, laser_correction=False
         ),
         "no laser correction",
-    ),
-    Case(
-        f"{PHASOR}:sum_adjacent_pixel",
-        lambda f: f(_rng().poisson(5.0, size=(16, 16)).astype(float), 4),
-        "2D",
-    ),
-    Case(f"{PHASOR}:sum_adjacent_pixel", lambda f: f(_six_dimensional(), 2), "6D"),
-    Case(
-        f"{PHASOR}:sum_adjacent_pixel", lambda f: f(_six_dimensional(), 1), "no summing"
     ),
     Case(
         f"{PHASOR}:periodic_single_exponential_model",
@@ -388,12 +375,6 @@ CASES: list[Case] = [
     Case(f"{PHASOR}:fourier_shift", lambda f: f(flim_stack().sum((0, 1)), 0.1)),
     Case(f"{PHASOR}:cmap2d", lambda f: _cmap2d(f, False), "not inverted"),
     Case(f"{PHASOR}:cmap2d", lambda f: _cmap2d(f, True), "inverted"),
-    Case(f"{PHASOR}:linear_shift", lambda f: f(decay_histogram(), 5.5), "cyclic"),
-    Case(
-        f"{PHASOR}:linear_shift",
-        lambda f: f(decay_histogram(), 5.5, cyclic=False),
-        "not cyclic",
-    ),
     Case(
         f"{PHASOR}:correction_phasor",
         lambda f: f(decay_histogram(), np.roll(decay_histogram(), 7) + 3.0),

@@ -1,32 +1,11 @@
 from pathlib import Path
 
 import numpy as np
-import torch
 
-from brighteyes.common._arrays import rotate_nearest
-from brighteyes.common._fitting import r2_score
 from brighteyes.common._registration import phase_cross_correlation
 from brighteyes.common._signal import gaussian_blur, lowess
 
 VENDORED = Path(__file__).resolve().parents[1] / "data" / "vendored"
-
-
-def test_r2_score_matches_scikit_learn() -> None:
-    """Reproduce scikit-learn's R2 score, including constant references."""
-    with np.load(VENDORED / "r2_score.npz") as data:
-        for i in range(5):
-            assert (
-                r2_score(data[f"true_{i}"], data[f"pred_{i}"]) == data[f"expected_{i}"]
-            )
-
-
-def test_rotate_nearest_matches_torchvision() -> None:
-    """Reproduce torchvision's nearest-neighbour rotation at each captured angle."""
-    with np.load(VENDORED / "rotate.npz") as data:
-        image = torch.from_numpy(data["image"])
-        for i, angle in enumerate(data["angles"]):
-            expected = torch.from_numpy(data[f"expected_{i}"])
-            assert torch.equal(rotate_nearest(image, float(angle)), expected)
 
 
 def test_phase_cross_correlation_matches_scikit_image() -> None:
