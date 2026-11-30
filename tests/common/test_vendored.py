@@ -6,7 +6,7 @@ import torch
 from brighteyes.common._arrays import rotate_nearest
 from brighteyes.common._fitting import r2_score
 from brighteyes.common._registration import phase_cross_correlation
-from brighteyes.common._signal import gaussian_blur
+from brighteyes.common._signal import gaussian_blur, lowess
 
 VENDORED = Path(__file__).resolve().parents[1] / "data" / "vendored"
 
@@ -51,3 +51,15 @@ def test_gaussian_blur_matches_scikit_image() -> None:
             blurred = gaussian_blur(data[f"image_{name}"], 1.5, channel_axis=-1)
             assert np.array_equal(blurred, data[f"expected_{name}"])
             assert blurred.dtype == data[f"expected_{name}"].dtype
+
+
+def test_lowess_matches_statsmodels() -> None:
+    """Reproduce statsmodels' LOWESS on even, random and repeated positions."""
+    with np.load(VENDORED / "lowess.npz") as data:
+        for i in range(3):
+            np.testing.assert_allclose(
+                lowess(data[f"y_{i}"], data[f"x_{i}"], 0.05),
+                data[f"expected_{i}"],
+                rtol=0,
+                atol=1e-12,
+            )

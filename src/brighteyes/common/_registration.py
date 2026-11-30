@@ -79,7 +79,9 @@ def phase_cross_correlation(
     The peak of the cross-correlation, computed by FFT, gives the shift to the
     nearest pixel. With `upsample_factor` above 1, an upsampled DFT around
     that peak refines it to `1 / upsample_factor` of a pixel. The images may
-    have any number of dimensions.
+    have any number of dimensions. Along with the shift, in pixels per axis,
+    come the translation-invariant normalized RMS error between the images
+    and their global phase difference, which is zero for non-negative images.
 
     Parameters
     ----------
@@ -89,13 +91,6 @@ def phase_cross_correlation(
         `"phase"` normalizes the cross-power spectrum to unit amplitude, as
         phase correlation does; `None` leaves the cross-correlation
         unnormalized, which suits noisy images better.
-
-    Returns
-    -------
-    tuple
-        The shift along each axis, in pixels; the translation-invariant
-        normalized RMS error between the images; and their global phase
-        difference, which is zero for non-negative images.
 
     Raises
     ------
