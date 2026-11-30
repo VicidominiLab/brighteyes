@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from scipy.signal import convolve
-from tqdm import tqdm
 
 if TYPE_CHECKING:
     from ...._types import Array
@@ -49,7 +48,6 @@ def MultiImg_RL_FFT(
 
     k = 0
     print("Multi-image deconvolution:")
-    pbar = tqdm(total=max_iter)
     while k < max_iter:
         tmp = 0
 
@@ -66,7 +64,6 @@ def MultiImg_RL_FFT(
             obj_all[k] = obj.copy()
 
         k += 1
-        pbar.update(1)
 
     if pad is not None:
         if out == "last":

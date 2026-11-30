@@ -18,7 +18,6 @@ from matplotlib_scalebar.scalebar import ScaleBar
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 from numpy.typing import NDArray
 from scipy.ndimage import median_filter, shift
-from tqdm.auto import tqdm
 
 from brighteyes.mcs.dataprep import Alignment
 from brighteyes.mcs.dataprep import tools_phasor as dataprep_phasor
@@ -554,9 +553,9 @@ def calculate_phasor_on_img(
 
     out = np.zeros(data_input.shape)
 
-    for rr in tqdm(np.arange(data_input.shape[-5])):
-        for zz in tqdm(np.arange(data_input.shape[-4])):
-            for yy in tqdm(np.arange(data_input.shape[-3])):
+    for rr in np.arange(data_input.shape[-5]):
+        for zz in np.arange(data_input.shape[-4]):
+            for yy in np.arange(data_input.shape[-3]):
                 for xx in np.arange(data_input.shape[-2]):
                     out[rr, zz, yy, xx] = phasor(
                         data_input[rr, zz, yy, xx, :], threshold, harmonic

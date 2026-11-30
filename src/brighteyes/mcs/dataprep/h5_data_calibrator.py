@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING, Any, SupportsFloat, SupportsIndex, cast
 
 import h5py
 import numpy as np
-from tqdm.auto import tqdm
 
 from brighteyes.mcs.reader import reader_legacy
 
@@ -2306,13 +2305,7 @@ class H5DataCalibrator:
             reference_product_map = {}
             source_reduction_axes_seen = []
 
-            data_key_iterator = tqdm(
-                ordered_data_keys,
-                desc="Calibrating data keys",
-                unit="key",
-                disable=len(ordered_data_keys) <= 1,
-            )
-            for data_key in data_key_iterator:
+            for data_key in ordered_data_keys:
                 reference_key = self.reference_key_map[data_key]
                 product_name = self._calibration_product_name(data_key)
                 reference_product = self._calibration_product_name(reference_key)
@@ -2481,13 +2474,7 @@ class H5DataCalibrator:
                 stacked_parameter_errors = []
                 stacked_covariance = []
 
-                channel_iterator = tqdm(
-                    channel_indices,
-                    desc=f"Calibrating {data_key}",
-                    unit="ch",
-                    leave=False,
-                )
-                for channel_index in channel_iterator:
+                for channel_index in channel_indices:
                     reference_channel_for_fit = reference_channel_map[channel_index]
                     measured_trace_histogram = self._sum_histogram_for_channel(
                         data_dataset, channel_index
