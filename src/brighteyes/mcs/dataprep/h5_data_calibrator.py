@@ -4468,8 +4468,9 @@ class H5OutputBuilder:
             output_group.attrs[f"{output_id}_skip_reason"] = error
             return None
 
+        # _selected_aligned_trace returns a trace whenever it returns no error
         shifted_sum = Alignment.sum_channel_applying_shifts(
-            trace,
+            cast("np.ndarray", trace),
             shifts,
             axis=(),
             reverse_shifts=self.shifted_sum_reverse_shifts,

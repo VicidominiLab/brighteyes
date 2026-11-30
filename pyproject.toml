@@ -106,8 +106,6 @@ ignore_missing_imports = true
 # shortcut: areas not typed yet, each removed by the pull request that types it
 [[tool.mypy.overrides]]
 module = [
-    "brighteyes.mcs.dataprep",
-    "brighteyes.mcs.dataprep.*",
     "tests.regression.*",
     "tests.mcs.*",
     "tests.equivalence.*",

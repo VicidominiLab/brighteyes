@@ -6,6 +6,7 @@ from __future__ import annotations
 import inspect
 import warnings
 from os import cpu_count
+from typing import TYPE_CHECKING, Any, SupportsFloat, SupportsInt, cast
 
 import numpy as np
 from joblib import Parallel, delayed
@@ -19,7 +20,7 @@ try:
     import torch
     from torch.fft import fftn, ifftn, ifftshift
 except ImportError:  # pragma: no cover - optional dependency
-    torch = None
+    torch = None  # type: ignore[assignment]
     fftn = ifftn = ifftshift = None
 
 from .tools_phasor import (
@@ -28,6 +29,11 @@ from .tools_phasor import (
     estimate_lifetime_from_log,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Mapping, Sequence
+
+    from numpy.typing import ArrayLike, DTypeLike
+
 __all__ = ["Alignment"]
 
 
@@ -35,17 +41,17 @@ class Alignment:
     """Static helpers for fitting, shifts, and IRF estimation."""
 
     @staticmethod
-    def _require_torch():
+    def _require_torch() -> None:
         if torch is None or fftn is None or ifftn is None or ifftshift is None:
             raise ImportError("torch is required for Alignment methods")
 
     @staticmethod
-    def _require_scipy_optimize():
+    def _require_scipy_optimize() -> None:
         if scipy_optimize is None:
             raise ImportError("scipy is required for Alignment fitting methods")
 
     @staticmethod
-    def to_numpy_1d(x, dtype=None):
+    def to_numpy_1d(x: ArrayLike, dtype: DTypeLike | None = None) -> np.ndarray:
         """Return `x` as a NumPy array, moving a tensor to the CPU first."""
         if torch is not None and torch.is_tensor(x):
             x = x.detach().cpu().numpy()
@@ -55,7 +61,11 @@ class Alignment:
         return x
 
     @staticmethod
-    def to_torch_1d(x, dtype=None, device=None):
+    def to_torch_1d(
+        x: ArrayLike,
+        dtype: torch.dtype | None = None,
+        device: torch.device | str | None = None,
+    ) -> torch.Tensor:
         """Return `x` as a torch tensor, cloning an existing tensor."""
         Alignment._require_torch()
         if torch.is_tensor(x):
@@ -68,7 +78,7 @@ class Alignment:
         return torch.as_tensor(np.asarray(x), dtype=dtype, device=device)
 
     @staticmethod
-    def _normalize_histogram_1d(x, name="histogram"):
+    def _normalize_histogram_1d(x: ArrayLike, name: str = "histogram") -> np.ndarray:
         hist = Alignment.to_numpy_1d(x, dtype=float)
         total = hist.sum()
         if not np.isfinite(total) or total <= 0:
@@ -78,10 +88,11 @@ class Alignment:
                 stacklevel=2,
             )
             return np.zeros_like(hist, dtype=float)
-        return hist / total
+        # the sum is typed as Any, so is the ratio
+        return cast("np.ndarray", hist / total)
 
     @staticmethod
-    def centroid(data):
+    def centroid(data: ArrayLike) -> float:
         """Return the intensity-weighted centroid index of a 1D histogram."""
         hist = Alignment.to_numpy_1d(data, dtype=float)
         total = np.sum(hist)
@@ -90,7 +101,9 @@ class Alignment:
         return float(np.sum(np.arange(hist.size, dtype=float) * hist) / total)
 
     @staticmethod
-    def clean_irf(irf, threshold=0.3, window=6):
+    def clean_irf(
+        irf: ArrayLike, threshold: SupportsFloat = 0.3, window: SupportsFloat = 6
+    ) -> np.ndarray:
         """
         Keep only the IRF samples around the thresholded centroid.
 
@@ -111,7 +124,13 @@ class Alignment:
         return cleaned
 
     @staticmethod
-    def clean_irf_stack(irf, threshold=0.3, window=6, time_axis=0, normalize=False):
+    def clean_irf_stack(
+        irf: ArrayLike,
+        threshold: SupportsFloat = 0.3,
+        window: SupportsFloat = 6,
+        time_axis: int = 0,
+        normalize: bool = False,
+    ) -> np.ndarray:
         """
         Apply :meth:`clean_irf` along the time axis of an IRF stack.
 
@@ -140,7 +159,9 @@ class Alignment:
         return np.moveaxis(cleaned, 0, time_axis)
 
     @staticmethod
-    def _wrap_to_period(x, period, center=0.0):
+    def _wrap_to_period(
+        x: ArrayLike, period: SupportsFloat, center: SupportsFloat = 0.0
+    ) -> Any:
         period = float(period)
         center = float(center)
         return (
@@ -150,16 +171,25 @@ class Alignment:
         )
 
     @staticmethod
-    def _normalize_circular_params(circular_params, n_params, lb, ub, p0):
+    def _normalize_circular_params(
+        circular_params: dict[int, float]
+        | Iterable[int | tuple[int, float | None]]
+        | None,
+        n_params: int,
+        lb: np.ndarray,
+        ub: np.ndarray,
+        p0: np.ndarray,
+    ) -> dict[int, dict[str, float]]:
         if circular_params is None:
             return {}
 
+        circular_items: Iterable[Any]
         if isinstance(circular_params, dict):
             circular_items = circular_params.items()
         else:
             circular_items = circular_params
 
-        normalized = {}
+        normalized: dict[int, dict[str, float]] = {}
         for item in circular_items:
             if isinstance(item, tuple) and len(item) == 2:
                 idx, period = item
@@ -195,20 +225,22 @@ class Alignment:
 
     @staticmethod
     def curve_fit_circular(
-        f,
-        xdata,
-        ydata,
-        p0=None,
-        sigma=None,
-        absolute_sigma=False,
-        bounds=(-np.inf, np.inf),
-        circular_curve_period=None,
-        circular_curve_center=0.0,
-        circular_params=None,
-        maxfev=None,
-        method="trf",
-        **kwargs,
-    ):
+        f: Callable[..., Any],
+        xdata: ArrayLike,
+        ydata: ArrayLike,
+        p0: ArrayLike | None = None,
+        sigma: ArrayLike | None = None,
+        absolute_sigma: bool = False,
+        bounds: tuple[ArrayLike, ArrayLike] = (-np.inf, np.inf),
+        circular_curve_period: SupportsFloat | None = None,
+        circular_curve_center: SupportsFloat = 0.0,
+        circular_params: dict[int, float]
+        | Iterable[int | tuple[int, float | None]]
+        | None = None,
+        maxfev: int | None = None,
+        method: str = "trf",
+        **kwargs: Any,
+    ) -> tuple[np.ndarray, np.ndarray]:
         """
         ``curve_fit``-like helper aware of circular data and circular parameters.
 
@@ -259,7 +291,7 @@ class Alignment:
         else:
             sigma_array = np.asarray(sigma, dtype=float)
 
-        def wrap_params(params):
+        def wrap_params(params: ArrayLike) -> np.ndarray:
             params_wrapped = np.asarray(params, dtype=float).copy()
             for idx, spec in circular_params.items():
                 params_wrapped[idx] = Alignment._wrap_to_period(
@@ -269,7 +301,7 @@ class Alignment:
                 )
             return params_wrapped
 
-        def residuals(params):
+        def residuals(params: ArrayLike) -> np.ndarray:
             params_eval = wrap_params(params)
             y_model = Alignment.to_numpy_1d(f(xdata, *params_eval), dtype=float)
             resid = y_model - ydata
@@ -281,7 +313,8 @@ class Alignment:
                 )
             if sigma_array is not None:
                 resid = resid / sigma_array
-            return resid
+            # _wrap_to_period is typed as Any, so is the residual
+            return cast("np.ndarray", resid)
 
         p0_internal = p0.copy()
         for idx, spec in circular_params.items():
@@ -409,10 +442,11 @@ class Alignment:
 
         model_hist = C_norm * model_hist / model_hist.sum()
 
-        return model_hist
+        # numpy types the ratio of an array and its sum as Any
+        return cast("np.ndarray", model_hist)
 
     @staticmethod
-    def rectangular_IRF(t, dt):
+    def rectangular_IRF(t: ArrayLike, dt: SupportsFloat) -> np.ndarray:
         """Return a rectangular IRF of half-width `dt` around `(max(t) - min(t)) / 2`."""
         t_ns = Alignment.to_numpy_1d(t, dtype=float)
         dt_ns = float(dt)
@@ -423,8 +457,12 @@ class Alignment:
 
     @staticmethod
     def pad_tensor(
-        x: torch.Tensor, pad_left: int, pad_right: int, dim: int, mode: str = "reflect"
-    ):
+        x: torch.Tensor,
+        pad_left: int,
+        pad_right: int,
+        dim: int,
+        mode: str = "reflect",
+    ) -> torch.Tensor:
         """Pad `x` along `dim` with the given padding mode."""
         Alignment._require_torch()
         if pad_left == 0 and pad_right == 0:
@@ -462,7 +500,12 @@ class Alignment:
         return torch.cat([pad_left_tensor, x, pad_right_tensor], dim=dim)
 
     @staticmethod
-    def median_filter(x: torch.Tensor, window_size=3, dims=None, mode="reflect"):
+    def median_filter(
+        x: torch.Tensor,
+        window_size: int | Sequence[int] = 3,
+        dims: Sequence[int] | None = None,
+        mode: str = "reflect",
+    ) -> torch.Tensor:
         """Apply a moving median filter to `x` along `dims`."""
         Alignment._require_torch()
         if dims is None:
@@ -493,8 +536,8 @@ class Alignment:
         dim1: str = "ijk",
         dim2: str = "jkl",
         axis: str = "jk",
-        fourier: tuple = (False, False),
-    ):
+        fourier: tuple[int, int] = (False, False),
+    ) -> torch.Tensor:
         """Convolve `volume` with `kernel` over the `axis` dimensions by FFT."""
         Alignment._require_torch()
         dim3 = dim1 + dim2
@@ -513,8 +556,15 @@ class Alignment:
 
     @staticmethod
     def IRF_from_data_deconvolution(
-        ref_data, t, C_R, tau_R, period, iterations=30, eps=1e-8, regularization=3
-    ):
+        ref_data: ArrayLike,
+        t: ArrayLike,
+        C_R: SupportsFloat,
+        tau_R: SupportsFloat,
+        period: SupportsFloat,
+        iterations: int = 30,
+        eps: float = 1e-8,
+        regularization: int = 3,
+    ) -> torch.Tensor:
         """
         Estimate the IRF from a reference histogram.
 
@@ -565,30 +615,38 @@ class Alignment:
         return irf_est
 
     @staticmethod
-    def linear_shift(data, shift_value, cyclic=True):
+    def linear_shift(
+        data: ArrayLike, shift_value: SupportsFloat, cyclic: bool = True
+    ) -> np.ndarray:
         """Shift a histogram by a fractional number of bins."""
         hist = Alignment.to_numpy_1d(data, dtype=float)
         x = np.arange(hist.shape[0], dtype=float) - float(shift_value)
         if not cyclic:
-            return np.interp(x, np.arange(hist.shape[0]), hist, left=0.0, right=0.0)
+            # numpy types the interpolation of a histogram as Any
+            return cast(
+                "np.ndarray",
+                np.interp(x, np.arange(hist.shape[0]), hist, left=0.0, right=0.0),
+            )
 
         j0 = np.floor(x).astype(np.intp)
         alpha = x - j0
         j1 = j0 + 1
-        return (1.0 - alpha) * hist[j0 % hist.shape[0]] + alpha * hist[
-            j1 % hist.shape[0]
-        ]
+        # numpy types arithmetic on the indexed histogram as Any
+        return cast(
+            "np.ndarray",
+            (1.0 - alpha) * hist[j0 % hist.shape[0]] + alpha * hist[j1 % hist.shape[0]],
+        )
 
     @staticmethod
     def _model_data_binned_fast(
-        t_base_ns,
-        dt_ns,
-        nbin,
-        period_ns,
-        C,
-        tau,
-        shift_bins=0.0,
-    ):
+        t_base_ns: np.ndarray,
+        dt_ns: float,
+        nbin: int,
+        period_ns: float,
+        C: SupportsFloat,
+        tau: SupportsFloat,
+        shift_bins: SupportsFloat = 0.0,
+    ) -> np.ndarray:
         C_norm = float(C)
         tau_ns = float(tau)
         shift_ns = float(shift_bins) * (period_ns / nbin)
@@ -621,10 +679,13 @@ class Alignment:
             second_leg = tau_ns * (1.0 - np.exp(-wrapped_u1_ns / tau_ns)) / denom
             model_hist[~same_period] = first_leg + second_leg
 
-        return C_norm * model_hist / model_hist.sum()
+        # numpy types the ratio of an array and its sum as Any
+        return cast("np.ndarray", C_norm * model_hist / model_hist.sum())
 
     @staticmethod
-    def _cyclic_fft_convolve_centered(volume, kernel, kernel_fft=None):
+    def _cyclic_fft_convolve_centered(
+        volume: ArrayLike, kernel: ArrayLike, kernel_fft: np.ndarray | None = None
+    ) -> np.ndarray:
         volume_fft = np.fft.fft(np.asarray(volume, dtype=float))
         if kernel_fft is None:
             kernel_fft = np.fft.fft(np.asarray(kernel, dtype=float))
@@ -633,34 +694,34 @@ class Alignment:
 
     @staticmethod
     def fit_data_with_ref_or_irf(
-        t,
-        data,
-        period,
-        ref=None,
-        tau_ref=None,
-        irf=None,
-        C_ref=1.0,
-        irf_output="original",
-        shift_output=None,
-        fit_type="likelihood",
-        mode="irf_shift",
-        initial_tau=None,
-        initial_dT=None,
-        initial_C=None,
-        force_C_normalized=False,
-        irf_iterations=30,
-        eps=1e-8,
-        regularization=3,
-        model_fn=None,
-        p0=None,
-        bounds=None,
-        parameter_names=None,
-        param_names=None,
-        model_kwargs=None,
-        amplitude_param="C",
-        delay_param="dT",
-        lifetime_param="tau",
-    ):
+        t: ArrayLike,
+        data: ArrayLike,
+        period: SupportsFloat,
+        ref: ArrayLike | None = None,
+        tau_ref: SupportsFloat | str | None = None,
+        irf: ArrayLike | None = None,
+        C_ref: SupportsFloat = 1.0,
+        irf_output: str = "original",
+        shift_output: str | None = None,
+        fit_type: str = "likelihood",
+        mode: str = "irf_shift",
+        initial_tau: SupportsFloat | None = None,
+        initial_dT: SupportsFloat | None = None,
+        initial_C: SupportsFloat | None = None,
+        force_C_normalized: bool = False,
+        irf_iterations: int = 30,
+        eps: float = 1e-8,
+        regularization: int = 3,
+        model_fn: Callable[..., Any] | None = None,
+        p0: ArrayLike | None = None,
+        bounds: tuple[ArrayLike, ArrayLike] | None = None,
+        parameter_names: Sequence[str] | None = None,
+        param_names: Sequence[str] | None = None,
+        model_kwargs: Mapping[str, Any] | None = None,
+        amplitude_param: str = "C",
+        delay_param: str = "dT",
+        lifetime_param: str = "tau",
+    ) -> dict[str, Any]:
         """
         Fit ``data`` using either ``ref`` + ``tau_ref`` or a directly provided ``irf``.
 
@@ -758,10 +819,11 @@ class Alignment:
         if shift_output not in {None, "ref", "data"}:
             raise ValueError("shift_output must be None, 'ref', 'reference', or 'data'")
 
-        used_tau_reference_ns = None
+        used_tau_reference_ns: float | None = None
 
         if irf is None:
-            ref_hist = Alignment.to_numpy_1d(ref, dtype=float)
+            # exactly one of ref and irf is given, checked above
+            ref_hist = Alignment.to_numpy_1d(cast("ArrayLike", ref), dtype=float)
             if len(ref_hist) != len(t_ns):
                 raise ValueError("t and ref must have the same 1D length")
 
@@ -773,7 +835,8 @@ class Alignment:
                 tau_ref_mode = None
 
             if tau_ref_mode is None:
-                tau_reference_ns = float(tau_ref)
+                # tau_ref_mode is None only when tau_ref is a number
+                tau_reference_ns = float(cast("SupportsFloat", tau_ref))
             elif tau_ref_mode in {"log", "estimate_lifetime_from_log"}:
                 tau_ref_result = estimate_lifetime_from_log(
                     data_hist=ref_hist,
@@ -795,7 +858,8 @@ class Alignment:
                 tau_reference_ns = estimate_lifetime_from_birfi(t_ns, ref_hist)
             else:
                 try:
-                    tau_reference_ns = float(tau_ref)
+                    # None selects the log estimator above, so tau_ref is not None
+                    tau_reference_ns = float(cast("SupportsFloat | str", tau_ref))
                 except (TypeError, ValueError) as exc:
                     raise ValueError(
                         "tau_ref must be a float, None, 'log', 'circmean', or 'birfi'"
@@ -811,10 +875,13 @@ class Alignment:
                 raise ValueError("unable to estimate a valid positive tau_ref from ref")
             used_tau_reference_ns = tau_reference_ns
 
-            ref_hist_norm = Alignment._normalize_histogram_1d(ref_hist, name="ref")
+            ref_hist_norm: np.ndarray | None = Alignment._normalize_histogram_1d(
+                ref_hist, name="ref"
+            )
             irf_hist = np.asarray(
                 Alignment.IRF_from_data_deconvolution(
-                    ref_hist_norm,
+                    # assigned above, but narrowing is lost for arrays typed with Any
+                    cast("np.ndarray", ref_hist_norm),
                     t_ns,
                     C_ref,
                     tau_reference_ns,
@@ -879,7 +946,7 @@ class Alignment:
         else:
             fitted_hist = np.zeros_like(data_hist_norm, dtype=float)
 
-        result = {
+        result: dict[str, Any] = {
             "C": C_value,
             "tau_ref": used_tau_reference_ns,
             "dT": dT_bins,
@@ -921,7 +988,15 @@ class Alignment:
         return result
 
     @staticmethod
-    def fit_model_data(t, C, dT, tau, irf, period, mode="irf_shift"):
+    def fit_model_data(
+        t: ArrayLike,
+        C: SupportsFloat,
+        dT: SupportsFloat,
+        tau: SupportsFloat,
+        irf: ArrayLike,
+        period: SupportsFloat,
+        mode: str = "irf_shift",
+    ) -> np.ndarray:
         """
         Convolve the mono-exponential model with a shifted IRF.
 
@@ -998,7 +1073,7 @@ class Alignment:
         )
 
     @staticmethod
-    def estimate_peak_dT_bins(data, irf):
+    def estimate_peak_dT_bins(data: ArrayLike, irf: ArrayLike) -> float:
         """
         Estimate a direct circular shift seed from the data/IRF peak locations.
 
@@ -1024,14 +1099,16 @@ class Alignment:
         )
 
     @staticmethod
-    def _nan_fit_result(parameter_names=None, dt_ns=np.nan):
+    def _nan_fit_result(
+        parameter_names: Sequence[str] | None = None, dt_ns: SupportsFloat = np.nan
+    ) -> tuple[dict[str, Any], np.ndarray]:
         if parameter_names is None:
             parameter_names = ["C", "dT", "tau"]
         parameter_names = list(parameter_names)
         values = np.full(len(parameter_names), np.nan, dtype=float)
         errors = np.full(len(parameter_names), np.nan, dtype=float)
         params = {name: value for name, value in zip(parameter_names, values)}
-        result = {
+        result: dict[str, Any] = {
             "C": params.get("C", np.nan),
             "dT": params.get("dT", np.nan),
             "dT_ns": params.get("dT", np.nan) * float(dt_ns),
@@ -1048,7 +1125,11 @@ class Alignment:
         )
 
     @staticmethod
-    def _skip_fit_with_warning(histogram_name, parameter_names=None, dt_ns=np.nan):
+    def _skip_fit_with_warning(
+        histogram_name: str,
+        parameter_names: Sequence[str] | None = None,
+        dt_ns: SupportsFloat = np.nan,
+    ) -> tuple[dict[str, Any], np.ndarray]:
         warnings.warn(
             f"{histogram_name} histogram has a non-positive or non-finite sum; "
             "skipping fit and returning NaNs",
@@ -1058,7 +1139,7 @@ class Alignment:
         return Alignment._nan_fit_result(parameter_names=parameter_names, dt_ns=dt_ns)
 
     @staticmethod
-    def _canonical_fit_type(fit_type):
+    def _canonical_fit_type(fit_type: str) -> str:
         fit_type_aliases = {
             "likelihood": "likelihood",
             "poisson": "likelihood",
@@ -1088,7 +1169,9 @@ class Alignment:
         return fit_type_aliases[fit_type]
 
     @staticmethod
-    def _resolve_parameter_names_alias(parameter_names, param_names):
+    def _resolve_parameter_names_alias(
+        parameter_names: Sequence[str] | None, param_names: Sequence[str] | None
+    ) -> Sequence[str] | None:
         if param_names is None:
             return parameter_names
         if parameter_names is not None and list(parameter_names) != list(param_names):
@@ -1096,8 +1179,12 @@ class Alignment:
         return param_names
 
     @staticmethod
-    def _fit_initial_guess(initial_C, initial_dT, initial_tau):
-        initial_guess = [1.0, 0.0, 1.0]
+    def _fit_initial_guess(
+        initial_C: SupportsFloat | None,
+        initial_dT: SupportsFloat | None,
+        initial_tau: SupportsFloat | None,
+    ) -> np.ndarray:
+        initial_guess: list[Any] = [1.0, 0.0, 1.0]
         if initial_C is not None:
             initial_guess[0] = initial_C
         if initial_dT is not None:
@@ -1107,19 +1194,26 @@ class Alignment:
         return np.asarray(initial_guess, dtype=float)
 
     @staticmethod
-    def _callable_name(callable_obj):
+    def _callable_name(callable_obj: Callable[..., Any] | None) -> str:
         if callable_obj is None:
             return "single_exponential"
-        return getattr(
-            callable_obj,
-            "__qualname__",
-            getattr(callable_obj, "__name__", callable_obj.__class__.__name__),
+        # getattr with a default is typed as Any, and these attributes are strings
+        return cast(
+            "str",
+            getattr(
+                callable_obj,
+                "__qualname__",
+                getattr(callable_obj, "__name__", callable_obj.__class__.__name__),
+            ),
         )
 
     @staticmethod
-    def _infer_model_parameter_names(model_fn, n_params):
+    def _infer_model_parameter_names(
+        model_fn: Callable[..., Any] | None, n_params: int
+    ) -> list[str] | None:
         try:
-            signature = inspect.signature(model_fn)
+            # a None model_fn raises TypeError, handled below
+            signature = inspect.signature(cast("Callable[..., Any]", model_fn))
         except (TypeError, ValueError):
             return None
 
@@ -1138,7 +1232,11 @@ class Alignment:
         return None
 
     @staticmethod
-    def _normalize_parameter_names(parameter_names, n_params, model_fn=None):
+    def _normalize_parameter_names(
+        parameter_names: Iterable[str] | None,
+        n_params: int,
+        model_fn: Callable[..., Any] | None = None,
+    ) -> list[str]:
         n_params = int(n_params)
         if parameter_names is None:
             if model_fn is None and n_params == 3:
@@ -1161,13 +1259,13 @@ class Alignment:
 
     @staticmethod
     def _resolve_fit_setup(
-        model_fn,
-        p0,
-        parameter_names,
-        initial_C,
-        initial_dT,
-        initial_tau,
-    ):
+        model_fn: Callable[..., Any] | None,
+        p0: ArrayLike | None,
+        parameter_names: Iterable[str] | None,
+        initial_C: SupportsFloat | None,
+        initial_dT: SupportsFloat | None,
+        initial_tau: SupportsFloat | None,
+    ) -> tuple[np.ndarray, list[str]]:
         if p0 is None:
             if model_fn is not None:
                 raise ValueError("p0 is required when model_fn is provided")
@@ -1189,24 +1287,24 @@ class Alignment:
 
     @staticmethod
     def _normalize_fit_bounds(
-        bounds,
-        n_params,
-        parameter_names,
-        nbin,
-        tau_lower_bound,
-        tau_upper_bound,
-        amplitude_param="C",
-        delay_param="dT",
-        lifetime_param="tau",
-    ):
+        bounds: tuple[ArrayLike, ArrayLike] | None,
+        n_params: int,
+        parameter_names: Sequence[str],
+        nbin: int,
+        tau_lower_bound: SupportsFloat,
+        tau_upper_bound: SupportsFloat,
+        amplitude_param: str = "C",
+        delay_param: str = "dT",
+        lifetime_param: str = "tau",
+    ) -> tuple[np.ndarray, np.ndarray]:
         n_params = int(n_params)
         if bounds is None:
             lb = np.full(n_params, -np.inf, dtype=float)
             ub = np.full(n_params, np.inf, dtype=float)
         else:
-            lb, ub = bounds
-            lb = np.broadcast_to(np.asarray(lb, dtype=float), (n_params,)).copy()
-            ub = np.broadcast_to(np.asarray(ub, dtype=float), (n_params,)).copy()
+            lower, upper = bounds
+            lb = np.broadcast_to(np.asarray(lower, dtype=float), (n_params,)).copy()
+            ub = np.broadcast_to(np.asarray(upper, dtype=float), (n_params,)).copy()
 
         if np.any(lb > ub):
             raise ValueError(
@@ -1231,8 +1329,12 @@ class Alignment:
 
     @staticmethod
     def _fit_active_state(
-        p0, bounds, parameter_names, force_C_normalized, amplitude_param
-    ):
+        p0: ArrayLike,
+        bounds: tuple[ArrayLike, ArrayLike],
+        parameter_names: Sequence[str],
+        force_C_normalized: bool,
+        amplitude_param: str,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         p0 = np.asarray(p0, dtype=float).copy()
         lb, ub = bounds
         lb = np.asarray(lb, dtype=float).copy()
@@ -1256,7 +1358,9 @@ class Alignment:
         return p0, lb, ub, active_mask
 
     @staticmethod
-    def _expand_active_params(active_params, p0_full, active_mask):
+    def _expand_active_params(
+        active_params: ArrayLike, p0_full: ArrayLike, active_mask: ArrayLike
+    ) -> np.ndarray:
         params = np.asarray(p0_full, dtype=float).copy()
         params[np.asarray(active_mask, dtype=bool)] = np.asarray(
             active_params, dtype=float
@@ -1264,7 +1368,9 @@ class Alignment:
         return params
 
     @staticmethod
-    def _expand_active_covariance(cov_active, active_mask):
+    def _expand_active_covariance(
+        cov_active: ArrayLike, active_mask: ArrayLike
+    ) -> np.ndarray:
         active_mask = np.asarray(active_mask, dtype=bool)
         cov = np.full((active_mask.size, active_mask.size), np.nan, dtype=float)
         cov_active = np.asarray(cov_active, dtype=float)
@@ -1274,7 +1380,7 @@ class Alignment:
         return cov
 
     @staticmethod
-    def _fit_param_errors(covariance, n_params):
+    def _fit_param_errors(covariance: ArrayLike, n_params: int) -> np.ndarray:
         covariance = np.asarray(covariance, dtype=float)
         errors = np.full(int(n_params), np.nan, dtype=float)
         if covariance.shape != (int(n_params), int(n_params)):
@@ -1286,8 +1392,12 @@ class Alignment:
 
     @staticmethod
     def _evaluate_fit_model(
-        model_function, t_ns, params, expected_len, invalid_fill=None
-    ):
+        model_function: Callable[..., Any],
+        t_ns: np.ndarray,
+        params: np.ndarray,
+        expected_len: int,
+        invalid_fill: SupportsFloat | None = None,
+    ) -> np.ndarray | None:
         try:
             model = Alignment.to_numpy_1d(model_function(t_ns, *params), dtype=float)
         # a user-supplied model may raise anything; treat it as an invalid fit
@@ -1314,15 +1424,20 @@ class Alignment:
 
     @staticmethod
     def _default_fit_model_function(
-        t_base_ns,
-        dt_ns,
-        nbin,
-        period_ns,
-        fit_irf_hist_norm,
-        fit_irf_fft,
-        mode,
-    ):
-        def fit_model_numpy(_t_ns_fit, C_norm, dT_bins, tau_ns):
+        t_base_ns: np.ndarray,
+        dt_ns: float,
+        nbin: int,
+        period_ns: float,
+        fit_irf_hist_norm: np.ndarray,
+        fit_irf_fft: np.ndarray | None,
+        mode: str,
+    ) -> Callable[..., Any]:
+        def fit_model_numpy(
+            _t_ns_fit: np.ndarray,
+            C_norm: SupportsFloat,
+            dT_bins: SupportsFloat,
+            tau_ns: SupportsFloat,
+        ) -> np.ndarray:
             shift_bins = dT_bins if mode == "model_shift" else 0.0
             pure_model_hist = Alignment._model_data_binned_fast(
                 t_base_ns,
@@ -1354,10 +1469,15 @@ class Alignment:
         return fit_model_numpy
 
     @staticmethod
-    def _custom_fit_model_function(model_fn, irf_hist_norm, period_ns, model_kwargs):
+    def _custom_fit_model_function(
+        model_fn: Callable[..., Any],
+        irf_hist_norm: np.ndarray,
+        period_ns: float,
+        model_kwargs: Mapping[str, Any] | None,
+    ) -> Callable[..., Any]:
         model_kwargs = {} if model_kwargs is None else dict(model_kwargs)
 
-        def fit_model_numpy(t_ns_fit, *params):
+        def fit_model_numpy(t_ns_fit: np.ndarray, *params: float) -> Any:
             return model_fn(
                 t_ns_fit,
                 irf_hist_norm,
@@ -1369,7 +1489,11 @@ class Alignment:
         return fit_model_numpy
 
     @staticmethod
-    def _prepare_fit_irf(data_hist_norm, irf_hist_norm, initial_dT):
+    def _prepare_fit_irf(
+        data_hist_norm: np.ndarray,
+        irf_hist_norm: np.ndarray,
+        initial_dT: SupportsFloat | None,
+    ) -> tuple[np.ndarray, SupportsFloat, float | None]:
         """Optionally pre-shift the IRF so the optimizer fits a small residual dT."""
         if initial_dT is not None:
             return irf_hist_norm, initial_dT, None
@@ -1382,43 +1506,52 @@ class Alignment:
         return fit_irf_hist_norm, 0.0, dT_seed_bins
 
     @staticmethod
-    def _full_fit_bounds(nbin, tau_lower_bound, tau_upper_bound):
+    def _full_fit_bounds(
+        nbin: int, tau_lower_bound: float, tau_upper_bound: float
+    ) -> tuple[list[float], list[float]]:
         return (
             [0.0, -nbin / 2, tau_lower_bound],
             [np.inf, nbin / 2, tau_upper_bound],
         )
 
     @staticmethod
-    def _fixed_c_fit_bounds(nbin, tau_lower_bound, tau_upper_bound):
+    def _fixed_c_fit_bounds(
+        nbin: int, tau_lower_bound: float, tau_upper_bound: float
+    ) -> tuple[list[float], list[float]]:
         return (
             [-nbin / 2, tau_lower_bound],
             [nbin / 2, tau_upper_bound],
         )
 
     @staticmethod
-    def _expand_fixed_c_fit(popt_fixed_c, cov_fixed_c):
+    def _expand_fixed_c_fit(
+        popt_fixed_c: np.ndarray, cov_fixed_c: ArrayLike
+    ) -> tuple[np.ndarray, np.ndarray]:
         popt = np.array([1.0, popt_fixed_c[0], popt_fixed_c[1]], dtype=float)
         cov = np.full((3, 3), np.nan, dtype=float)
         cov[1:, 1:] = cov_fixed_c
         return popt, cov
 
     @staticmethod
-    def _poisson_deviance_residual(observed_counts, model_counts):
-        observed_counts = np.asarray(observed_counts, dtype=float)
-        model_counts = np.clip(np.asarray(model_counts, dtype=float), 1e-12, None)
+    def _poisson_deviance_residual(
+        observed_counts: ArrayLike, model_counts: ArrayLike
+    ) -> np.ndarray:
+        observed = np.asarray(observed_counts, dtype=float)
+        model = np.clip(np.asarray(model_counts, dtype=float), 1e-12, None)
 
-        deviance = model_counts.copy()
-        positive_counts = observed_counts > 0
-        deviance[positive_counts] = observed_counts[positive_counts] * np.log(
-            observed_counts[positive_counts] / model_counts[positive_counts]
-        ) - (observed_counts[positive_counts] - model_counts[positive_counts])
+        deviance = model.copy()
+        positive_counts = observed > 0
+        deviance[positive_counts] = observed[positive_counts] * np.log(
+            observed[positive_counts] / model[positive_counts]
+        ) - (observed[positive_counts] - model[positive_counts])
         deviance = np.maximum(deviance, 0.0)
-        return np.sign(observed_counts - model_counts) * np.sqrt(2.0 * deviance)
+        # numpy types the product of two arrays as Any
+        return cast("np.ndarray", np.sign(observed - model) * np.sqrt(2.0 * deviance))
 
     @staticmethod
     def _covariance_from_least_squares(
-        result, n_observations, n_params, scale_by_cost=False
-    ):
+        result: Any, n_observations: int, n_params: int, scale_by_cost: bool = False
+    ) -> np.ndarray:
         _, s, vt = np.linalg.svd(result.jac, full_matrices=False)
         threshold = (
             np.finfo(float).eps * max(result.jac.shape) * s[0] if s.size else 0.0
@@ -1438,20 +1571,20 @@ class Alignment:
 
     @staticmethod
     def _run_poisson_fit(
-        fit_model_numpy,
-        t_ns,
-        data_hist,
-        data_sum,
-        p0_full,
-        lb,
-        ub,
-        active_mask,
-    ):
+        fit_model_numpy: Callable[..., Any],
+        t_ns: np.ndarray,
+        data_hist: np.ndarray,
+        data_sum: float,
+        p0_full: np.ndarray,
+        lb: np.ndarray,
+        ub: np.ndarray,
+        active_mask: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
         p0_active = np.asarray(p0_full, dtype=float)[active_mask]
         lb_active = np.asarray(lb, dtype=float)[active_mask]
         ub_active = np.asarray(ub, dtype=float)[active_mask]
 
-        def residual(active_params):
+        def residual(active_params: np.ndarray) -> np.ndarray:
             params = Alignment._expand_active_params(
                 active_params, p0_full, active_mask
             )
@@ -1491,16 +1624,16 @@ class Alignment:
 
     @staticmethod
     def _run_curve_fit(
-        fit_type,
-        model_function,
-        t_ns,
-        data_hist_norm,
-        sigma,
-        p0,
-        bounds,
-        circular_params,
-        circular_curve_period=None,
-    ):
+        fit_type: str,
+        model_function: Callable[..., Any],
+        t_ns: np.ndarray,
+        data_hist_norm: np.ndarray,
+        sigma: np.ndarray,
+        p0: np.ndarray,
+        bounds: tuple[np.ndarray, np.ndarray],
+        circular_params: dict[int, float],
+        circular_curve_period: float | None = None,
+    ) -> tuple[np.ndarray, np.ndarray]:
         if fit_type == "curve_fit_circular":
             return Alignment.curve_fit_circular(
                 model_function,
@@ -1514,14 +1647,18 @@ class Alignment:
                 maxfev=600000,
             )
         if fit_type == "curve_fit":
-            return scipy_optimize.curve_fit(
-                model_function,
-                t_ns,
-                data_hist_norm,
-                sigma=sigma,
-                p0=p0,
-                bounds=bounds,
-                maxfev=600000,
+            # scipy is not typed
+            return cast(
+                "tuple[np.ndarray, np.ndarray]",
+                scipy_optimize.curve_fit(
+                    model_function,
+                    t_ns,
+                    data_hist_norm,
+                    sigma=sigma,
+                    p0=p0,
+                    bounds=bounds,
+                    maxfev=600000,
+                ),
             )
         raise ValueError(
             f"Unsupported fit_type: {fit_type}. Supported curve_fit_circular, curve_fit"
@@ -1529,18 +1666,18 @@ class Alignment:
 
     @staticmethod
     def _run_weighted_least_squares_fit(
-        fit_model_numpy,
-        t_ns,
-        data_hist,
-        data_hist_norm,
-        data_sum,
-        p0_full,
-        lb,
-        ub,
-        active_mask,
-        fit_type,
-        circular_params,
-    ):
+        fit_model_numpy: Callable[..., Any],
+        t_ns: np.ndarray,
+        data_hist: np.ndarray,
+        data_hist_norm: np.ndarray,
+        data_sum: float,
+        p0_full: np.ndarray,
+        lb: np.ndarray,
+        ub: np.ndarray,
+        active_mask: np.ndarray,
+        fit_type: str,
+        circular_params: dict[int, float],
+    ) -> tuple[np.ndarray, np.ndarray]:
         sigma = np.sqrt(np.clip(data_hist, 1.0, None)) / data_sum
         p0_active = np.asarray(p0_full, dtype=float)[active_mask]
         lb_active = np.asarray(lb, dtype=float)[active_mask]
@@ -1556,7 +1693,9 @@ class Alignment:
             if full_idx in active_index_lookup
         }
 
-        def fit_model_active(t_ns_fit, *active_params):
+        def fit_model_active(
+            t_ns_fit: np.ndarray, *active_params: float
+        ) -> np.ndarray | None:
             params = Alignment._expand_active_params(
                 active_params, p0_full, active_mask
             )
@@ -1584,7 +1723,9 @@ class Alignment:
         )
 
     @staticmethod
-    def _restore_seeded_dT(popt, dT_seed_bins, nbin):
+    def _restore_seeded_dT(
+        popt: np.ndarray, dT_seed_bins: float | None, nbin: int
+    ) -> np.ndarray:
         if dT_seed_bins is None:
             return popt
 
@@ -1600,27 +1741,27 @@ class Alignment:
 
     @staticmethod
     def perform_fit_data(
-        t,
-        data,
-        irf,
-        period,
-        initial_tau=None,
-        initial_dT=None,
-        initial_C=None,
-        irf_min=1e-5,
-        mode="irf_shift",
-        fit_type="likelihood",
-        force_C_normalized=False,
-        model_fn=None,
-        p0=None,
-        bounds=None,
-        parameter_names=None,
-        param_names=None,
-        model_kwargs=None,
-        amplitude_param="C",
-        delay_param="dT",
-        lifetime_param="tau",
-    ):
+        t: ArrayLike,
+        data: ArrayLike,
+        irf: ArrayLike,
+        period: SupportsFloat,
+        initial_tau: SupportsFloat | None = None,
+        initial_dT: SupportsFloat | None = None,
+        initial_C: SupportsFloat | None = None,
+        irf_min: SupportsFloat = 1e-5,
+        mode: str = "irf_shift",
+        fit_type: str = "likelihood",
+        force_C_normalized: bool = False,
+        model_fn: Callable[..., Any] | None = None,
+        p0: ArrayLike | None = None,
+        bounds: tuple[ArrayLike, ArrayLike] | None = None,
+        parameter_names: Sequence[str] | None = None,
+        param_names: Sequence[str] | None = None,
+        model_kwargs: Mapping[str, Any] | None = None,
+        amplitude_param: str = "C",
+        delay_param: str = "dT",
+        lifetime_param: str = "tau",
+    ) -> tuple[dict[str, Any], np.ndarray]:
         """
         Fit ``data`` with ``fit_model_data``.
 
@@ -1703,7 +1844,8 @@ class Alignment:
             )
             dT_seed_bins = None
             fit_model_numpy = Alignment._custom_fit_model_function(
-                model_fn,
+                # custom_model is true only when model_fn is not None
+                cast("Callable[..., Any]", model_fn),
                 irf_hist_norm,
                 period_ns,
                 model_kwargs,
@@ -1761,7 +1903,7 @@ class Alignment:
             amplitude_param,
         )
 
-        circular_params = {}
+        circular_params: dict[int, float] = {}
         if delay_param in resolved_parameter_names:
             delay_idx = resolved_parameter_names.index(delay_param)
             if np.isfinite(lb[delay_idx]) and np.isfinite(ub[delay_idx]):
@@ -1825,7 +1967,7 @@ class Alignment:
             fitted_hist = np.asarray(fitted_hist, dtype=float)
 
         delay_value = params.get(delay_param, np.nan)
-        result = {
+        result: dict[str, Any] = {
             "C": params.get(amplitude_param, np.nan),
             "dT": delay_value,
             "dT_ns": delay_value * dt_ns,
@@ -1841,7 +1983,7 @@ class Alignment:
         return result, cov
 
     @staticmethod
-    def _fit_map_covariance_errors(covariance):
+    def _fit_map_covariance_errors(covariance: ArrayLike) -> np.ndarray:
         covariance = np.asarray(covariance, dtype=float)
         errors = np.full(3, np.nan, dtype=float)
         if covariance.shape != (3, 3):
@@ -1854,29 +1996,29 @@ class Alignment:
 
     @staticmethod
     def _fit_map_one_pixel(
-        flat_idx,
-        hist,
-        nx,
-        t,
-        irf,
-        period,
-        initial_tau,
-        initial_dT,
-        initial_C,
-        mode,
-        fit_type,
-        force_C_normalized,
-        model_fn,
-        p0,
-        bounds,
-        parameter_names,
-        param_names,
-        model_kwargs,
-        amplitude_param,
-        delay_param,
-        lifetime_param,
-        catch_exceptions,
-    ):
+        flat_idx: int,
+        hist: ArrayLike,
+        nx: int,
+        t: ArrayLike,
+        irf: ArrayLike,
+        period: SupportsFloat,
+        initial_tau: SupportsFloat | None,
+        initial_dT: SupportsFloat | None,
+        initial_C: SupportsFloat | None,
+        mode: str,
+        fit_type: str,
+        force_C_normalized: bool,
+        model_fn: Callable[..., Any] | None,
+        p0: ArrayLike | None,
+        bounds: tuple[ArrayLike, ArrayLike] | None,
+        parameter_names: Sequence[str] | None,
+        param_names: Sequence[str] | None,
+        model_kwargs: Mapping[str, Any] | None,
+        amplitude_param: str,
+        delay_param: str,
+        lifetime_param: str,
+        catch_exceptions: bool,
+    ) -> tuple[int, int, np.ndarray, np.ndarray]:
         y = int(flat_idx // nx)
         x = int(flat_idx % nx)
         hist = np.asarray(hist, dtype=float)
@@ -1925,14 +2067,18 @@ class Alignment:
             )
 
     @staticmethod
-    def _fit_map_pixel_chunk(indices, histograms, **worker_kwargs):
+    def _fit_map_pixel_chunk(
+        indices: np.ndarray, histograms: np.ndarray, **worker_kwargs: Any
+    ) -> list[tuple[int, int, np.ndarray, np.ndarray]]:
         return [
             Alignment._fit_map_one_pixel(int(idx), hist, **worker_kwargs)
             for idx, hist in zip(indices, histograms)
         ]
 
     @staticmethod
-    def _fit_map_job_chunk_size(valid_count, n_jobs, job_chunk_size):
+    def _fit_map_job_chunk_size(
+        valid_count: int, n_jobs: int, job_chunk_size: int | None
+    ) -> int:
         if job_chunk_size is not None:
             return max(1, int(job_chunk_size))
 
@@ -1949,35 +2095,35 @@ class Alignment:
 
     @staticmethod
     def generate_fit_maps(
-        data,
-        irf,
-        t,
-        period,
-        initial_tau=None,
-        initial_dT=None,
-        initial_C=None,
-        mode="irf_shift",
-        fit_type="likelihood",
-        force_C_normalized=None,
-        min_counts=0.0,
-        min_peak_counts=0.0,
-        min_nonzero_bins=1,
-        valid_mask=None,
-        n_jobs=1,
-        backend="loky",
-        job_chunk_size=None,
-        show_progress=True,
-        catch_exceptions=True,
-        model_fn=None,
-        p0=None,
-        bounds=None,
-        parameter_names=None,
-        param_names=None,
-        model_kwargs=None,
-        amplitude_param="C",
-        delay_param="dT",
-        lifetime_param="tau",
-    ):
+        data: ArrayLike,
+        irf: ArrayLike,
+        t: ArrayLike,
+        period: SupportsFloat,
+        initial_tau: SupportsFloat | None = None,
+        initial_dT: SupportsFloat | None = None,
+        initial_C: SupportsFloat | None = None,
+        mode: str = "irf_shift",
+        fit_type: str = "likelihood",
+        force_C_normalized: bool | None = None,
+        min_counts: SupportsFloat = 0.0,
+        min_peak_counts: SupportsFloat = 0.0,
+        min_nonzero_bins: SupportsInt = 1,
+        valid_mask: ArrayLike | None = None,
+        n_jobs: int = 1,
+        backend: str = "loky",
+        job_chunk_size: int | None = None,
+        show_progress: bool = True,
+        catch_exceptions: bool = True,
+        model_fn: Callable[..., Any] | None = None,
+        p0: ArrayLike | None = None,
+        bounds: tuple[ArrayLike, ArrayLike] | None = None,
+        parameter_names: Sequence[str] | None = None,
+        param_names: Sequence[str] | None = None,
+        model_kwargs: Mapping[str, Any] | None = None,
+        amplitude_param: str = "C",
+        delay_param: str = "dT",
+        lifetime_param: str = "tau",
+    ) -> dict[str, Any]:
         """
         Fit every pixel histogram in a ``(y, x, t)`` image and return fit maps.
 
@@ -2065,7 +2211,7 @@ class Alignment:
 
         valid_indices = np.flatnonzero(pixel_is_valid)
 
-        fit_maps = {
+        fit_maps: dict[str, Any] = {
             "parameter_names": list(resolved_parameter_names),
             "param_names": list(resolved_parameter_names),
         }
@@ -2076,8 +2222,10 @@ class Alignment:
         if valid_indices.size == 0:
             return fit_maps
 
-        progress = tqdm if show_progress else (lambda x, **kwargs: x)
-        worker_kwargs = {
+        progress: Callable[..., Any] = (
+            tqdm if show_progress else (lambda x, **kwargs: x)
+        )
+        worker_kwargs: dict[str, Any] = {
             "nx": nx,
             "t": t_ns,
             "irf": irf_hist,
@@ -2141,7 +2289,9 @@ class Alignment:
         return fit_maps
 
     @staticmethod
-    def fit_maps_to_stack(fit_maps, names=None):
+    def fit_maps_to_stack(
+        fit_maps: Mapping[str, Any], names: Sequence[str] | None = None
+    ) -> tuple[np.ndarray, list[str]]:
         """Return a stack and name list from a fit-map dictionary."""
         if names is None:
             if "parameter_names" in fit_maps:
@@ -2164,7 +2314,9 @@ class Alignment:
         ), names
 
     @staticmethod
-    def phasor_delay_from_hist(hist, period_ns, harmonic=1):
+    def phasor_delay_from_hist(
+        hist: ArrayLike, period_ns: float, harmonic: int = 1
+    ) -> tuple[Any, Any, Any]:
         """Return a histogram's phasor, its phase and the delay in ns."""
         hist = Alignment.to_numpy_1d(hist, dtype=float)
         phasor_value = np.fft.fft(hist / hist.sum())[harmonic].conj()
@@ -2173,12 +2325,12 @@ class Alignment:
         return phasor_value, phase_rad, delay_ns
 
     @staticmethod
-    def hist_for_plot(hist):
+    def hist_for_plot(hist: ArrayLike) -> np.ndarray:
         """Return a histogram as a NumPy array for plotting."""
         return Alignment.to_numpy_1d(hist)
 
     @staticmethod
-    def _resolve_shift_sum_backend(backend):
+    def _resolve_shift_sum_backend(backend: str) -> str:
         backend = str(backend).strip().lower()
         aliases = {
             "auto": "auto",
@@ -2217,7 +2369,9 @@ class Alignment:
         return backend
 
     @staticmethod
-    def _shift_sum_indices_and_weights(n_bins, shifts):
+    def _shift_sum_indices_and_weights(
+        n_bins: int, shifts: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         i = np.arange(n_bins, dtype=float)[:, None]
         s = np.asarray(shifts, dtype=float)[None, :]
 
@@ -2234,7 +2388,7 @@ class Alignment:
         )
 
     @staticmethod
-    def _shift_sum_weight_matrix_numpy(n_bins, shifts):
+    def _shift_sum_weight_matrix_numpy(n_bins: int, shifts: np.ndarray) -> np.ndarray:
         j0, j1, w0, w1 = Alignment._shift_sum_indices_and_weights(n_bins, shifts)
         rows = np.arange(j0.size)
         weights = np.zeros((j0.size, n_bins), dtype=float)
@@ -2243,12 +2397,17 @@ class Alignment:
         return weights
 
     @staticmethod
-    def _sum_channel_applying_shifts_cpu(flat, n_bins, shifts):
+    def _sum_channel_applying_shifts_cpu(
+        flat: np.ndarray, n_bins: int, shifts: np.ndarray
+    ) -> np.ndarray:
         weights = Alignment._shift_sum_weight_matrix_numpy(n_bins, shifts)
-        return flat.reshape(flat.shape[0], -1) @ weights
+        # numpy types a matrix product as Any
+        return cast("np.ndarray", flat.reshape(flat.shape[0], -1) @ weights)
 
     @staticmethod
-    def _default_gpu_chunk_size(batch_size, flat_width, dtype):
+    def _default_gpu_chunk_size(
+        batch_size: int, flat_width: int, dtype: torch.dtype
+    ) -> int:
         bytes_per_value = torch.empty((), dtype=dtype).element_size()
         target_bytes = 256 * 1024 * 1024
         return max(
@@ -2258,8 +2417,12 @@ class Alignment:
 
     @staticmethod
     def _sum_channel_applying_shifts_gpu(
-        flat, n_bins, shifts, show_progress, chunk_size=None
-    ):
+        flat: np.ndarray,
+        n_bins: int,
+        shifts: np.ndarray,
+        show_progress: bool,
+        chunk_size: int | None = None,
+    ) -> np.ndarray:
         Alignment._require_torch()
         device = torch.device("cuda")
         dtype = torch.float64
@@ -2276,7 +2439,9 @@ class Alignment:
         weights = torch.as_tensor(weights_np, dtype=dtype, device=device)
         out = np.empty((batch_size, n_bins), dtype=float)
 
-        progress = tqdm if show_progress else (lambda x, **kwargs: x)
+        progress: Callable[..., Any] = (
+            tqdm if show_progress else (lambda x, **kwargs: x)
+        )
         for start in progress(
             range(0, batch_size, chunk_size),
             desc="Summing shifted histogram chunks",
@@ -2293,14 +2458,14 @@ class Alignment:
 
     @staticmethod
     def sum_channel_applying_shifts(
-        data,
-        shifts_array,
-        axis=(0, 1, 2, 3),
-        reverse_shifts=True,
-        backend="auto",
-        chunk_size=None,
-        show_progress=True,
-    ):
+        data: ArrayLike,
+        shifts_array: ArrayLike,
+        axis: int | Sequence[int] | None = (0, 1, 2, 3),
+        reverse_shifts: bool = True,
+        backend: str = "auto",
+        chunk_size: int | None = None,
+        show_progress: bool = True,
+    ) -> np.ndarray:
         """
         Shift each channel by a fractional cyclic delay and sum the channels.
 
@@ -2410,9 +2575,11 @@ class Alignment:
             return out
 
         if np.isscalar(axis):
-            axis = (int(axis),)
+            # np.isscalar narrows to an unrelated union
+            axis = (int(cast("int", axis)),)
         else:
-            axis = tuple(int(ax) for ax in axis)
+            # np.isscalar does not narrow the other branch
+            axis = tuple(int(ax) for ax in cast("Sequence[int]", axis))
 
         if len(axis) == 0:
             return out
@@ -2423,4 +2590,5 @@ class Alignment:
         if invalid_axis:
             raise np.exceptions.AxisError(invalid_axis[0], ndim=ndim)
 
-        return out.sum(axis=normalized_axis)
+        # ndarray.sum is typed as Any
+        return cast("np.ndarray", out.sum(axis=normalized_axis))
