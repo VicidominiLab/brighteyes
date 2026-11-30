@@ -98,8 +98,9 @@ disable_error_code = ["import-untyped", "no-untyped-call"]
 strict = true
 warn_unreachable = true
 
+# packages of the reference group, which the CI type check does not install
 [[tool.mypy.overrides]]
-module = "brighteyes_mcs_dataprep.*"
+module = ["brighteyes_mcs_dataprep.*", "IPython.*"]
 ignore_missing_imports = true
 
 # shortcut: areas not typed yet, each removed by the pull request that types it
