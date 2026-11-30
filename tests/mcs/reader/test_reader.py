@@ -102,6 +102,7 @@ def _write_h5(path):
 
 
 def test_is_brightemcs_h5_and_list_datasets(tmp_path):
+    """Recognise a BrightEyes MCS file and list its default, reference and IRF data."""
     filename = tmp_path / "sample.h5"
     _write_h5(filename)
 
@@ -116,6 +117,7 @@ def test_is_brightemcs_h5_and_list_datasets(tmp_path):
 
 
 def test_read_default_output_signal(tmp_path):
+    """Read the default output as a Y, X, H signal with its timing attributes."""
     filename = tmp_path / "sample.h5"
     _, output, _, _ = _write_h5(filename)
 
@@ -135,6 +137,7 @@ def test_read_default_output_signal(tmp_path):
 
 
 def test_read_raw_channel_index_and_sum(tmp_path):
+    """Read one raw channel, or the sum of all channels."""
     filename = tmp_path / "sample.h5"
     raw, _, _, _ = _write_h5(filename)
 
@@ -152,6 +155,7 @@ def test_read_raw_channel_index_and_sum(tmp_path):
 
 
 def test_read_reference_and_irf_aliases(tmp_path):
+    """Read the reference and IRF traces through their aliases."""
     filename = tmp_path / "sample.h5"
     _, _, reference, irf = _write_h5(filename)
 
@@ -168,6 +172,7 @@ def test_read_reference_and_irf_aliases(tmp_path):
 
 
 def test_explicit_dataset_path_and_byte_string_attrs(tmp_path):
+    """Read an explicit dataset path and decode byte-string attributes."""
     filename = tmp_path / "sample.h5"
     raw, _, _, _ = _write_h5(filename)
 
@@ -179,6 +184,7 @@ def test_explicit_dataset_path_and_byte_string_attrs(tmp_path):
 
 
 def test_malformed_axes_raise(tmp_path):
+    """Raise `ValueError` when an axis does not match the data."""
     filename = tmp_path / "bad.h5"
     with h5py.File(filename, "w") as handle:
         handle.attrs["schema_name"] = "brighteyes_mcs_file"
@@ -193,6 +199,7 @@ def test_malformed_axes_raise(tmp_path):
 
 
 def test_missing_default_raises(tmp_path):
+    """Raise `ValueError` when the file has no default data."""
     filename = tmp_path / "bad.h5"
     with h5py.File(filename, "w") as handle:
         handle.attrs["schema_name"] = "brighteyes_mcs_file"

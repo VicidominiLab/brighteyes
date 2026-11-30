@@ -40,6 +40,7 @@ def _write_minimal_v006_file(path):
 
 
 def test_load_v006_analog_aliases(tmp_path):
+    """Load v0.0.6 analog data under both of its keys."""
     path = tmp_path / "minimal_v006.h5"
     analog = _write_minimal_v006_file(path)
 

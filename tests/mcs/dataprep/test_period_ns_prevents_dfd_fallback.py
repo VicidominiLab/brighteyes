@@ -19,20 +19,25 @@ from brighteyes.mcs.reader import load_default_output_spad, load_virtual_channel
 
 
 class BadMetadata:
+    """Metadata whose DFD fields fail the test when read."""
+
     @property
     def dfd_freq(self):
+        """Fail the test if the DFD frequency is read."""
         raise AssertionError(
             "dfd_freq should not be accessed when period_ns is explicit"
         )
 
     @property
     def dfd_nbins(self):
+        """Fail the test if the DFD bin count is read."""
         raise AssertionError(
             "dfd_nbins should not be accessed when period_ns is explicit"
         )
 
 
 def test_build_metadata_attrs_uses_explicit_period_ns_without_dfd_fallback(monkeypatch):
+    """Take the laser timing from `period_ns` without reading the DFD metadata."""
     calibrator = H5OutputBuilder.__new__(H5OutputBuilder)
     calibrator.period_ns = 25.0
     calibrator.sum_channels_run_id = "sum"
@@ -68,6 +73,7 @@ def test_build_metadata_attrs_uses_explicit_period_ns_without_dfd_fallback(monke
 
 
 def test_payload_copy_adds_symmetric_source_shape_dtype_attrs(tmp_path):
+    """Record the source path, shape and dtype on a copied payload dataset."""
     path = tmp_path / "copy_payload.h5"
     data = np.arange(6, dtype=np.uint8).reshape(1, 1, 1, 1, 3, 2)
 
@@ -90,6 +96,7 @@ def test_payload_copy_adds_symmetric_source_shape_dtype_attrs(tmp_path):
 
 
 def test_analog_adc_calibration_attrs_default_to_nan_per_channel():
+    """Default the analog ADC calibration to NaN for every channel."""
     attrs = H5DataCalibrator._analog_adc_calibration_attrs(2)
 
     assert attrs["adc_calibration_formula"] == (
@@ -107,6 +114,7 @@ def test_analog_adc_calibration_attrs_default_to_nan_per_channel():
 
 
 def test_timing_attr_source_falls_back_to_calibration_result(tmp_path):
+    """Read timing attributes from the calibration result when the data lacks them."""
     path = tmp_path / "timing_fallback.h5"
     builder = H5OutputBuilder.__new__(H5OutputBuilder)
 
@@ -123,6 +131,7 @@ def test_timing_attr_source_falls_back_to_calibration_result(tmp_path):
 
 
 def test_create_common_shifted_calibration_trace(tmp_path):
+    """Write the channel-summed IRF trace and make it the default IRF trace."""
     output_path = tmp_path / "trace_output.h5"
     calibrator = H5OutputBuilder.__new__(H5OutputBuilder)
     calibrator.output_key = "output"
@@ -209,6 +218,7 @@ def test_create_common_shifted_calibration_trace(tmp_path):
 
 
 def test_output_builder_deprecated_aliases_map_to_canonical_names():
+    """Map each deprecated builder option to its new name with a warning."""
     with pytest.warns(DeprecationWarning) as warnings:
         builder = H5OutputBuilder(
             "input.h5",
@@ -237,6 +247,7 @@ def test_output_builder_deprecated_aliases_map_to_canonical_names():
 
 
 def test_output_builder_writes_grouped_virtual_channels_for_all_payloads(tmp_path):
+    """Write virtual channels grouped by kind for the SPAD, aux and analog data."""
     input_path = tmp_path / "virtual_input.h5"
     spad = np.arange(12, dtype=np.uint16).reshape(1, 1, 1, 2, 3, 2)
     aux = np.arange(12, 18, dtype=np.uint8).reshape(1, 1, 1, 2, 3, 1)
@@ -302,6 +313,7 @@ def test_output_builder_writes_grouped_virtual_channels_for_all_payloads(tmp_pat
 
 
 def test_sum_channels_writes_spad_and_aux_products_with_aux_attrs(tmp_path):
+    """Write channel-summed SPAD and aux products with the aux source attributes."""
     input_path = tmp_path / "aux_sum_input.h5"
     spad = np.arange(12, dtype=np.uint16).reshape(1, 1, 1, 2, 3, 2)
     aux = np.arange(12, 18, dtype=np.uint8).reshape(1, 1, 1, 2, 3, 1)
@@ -345,6 +357,7 @@ def test_sum_channels_writes_spad_and_aux_products_with_aux_attrs(tmp_path):
 
 
 def test_build_output_defaults_and_summed_irf_reference_products(tmp_path):
+    """Set the output defaults and write summed images, IRF and reference traces."""
     input_path = tmp_path / "input.h5"
     data = np.arange(8, dtype=np.uint16).reshape(1, 1, 1, 1, 4, 2)
     irf_trace = np.asarray(
@@ -459,6 +472,7 @@ def test_build_output_defaults_and_summed_irf_reference_products(tmp_path):
 
 
 def test_circular_output_writes_matching_circular_axes(tmp_path):
+    """Write the circular index axes and layout attributes for 8-D circular data."""
     input_path = tmp_path / "circular_input.h5"
     data = np.arange(48, dtype=np.uint16).reshape(1, 1, 1, 1, 2, 3, 4, 2)
     irf_trace = np.asarray(
