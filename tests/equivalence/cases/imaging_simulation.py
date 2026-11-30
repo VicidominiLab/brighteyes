@@ -2,7 +2,10 @@
 
 import contextlib
 import io
+from collections.abc import Callable
 from importlib import import_module
+from types import ModuleType
+from typing import Any
 
 import numpy as np
 import torch
@@ -19,31 +22,31 @@ NX = 16
 CPU = torch.device("cpu")
 
 
-def _psf_sim(module):
+def _psf_sim(module: ModuleType) -> ModuleType:
     if module.__name__.startswith("brighteyes.imaging."):
         return import_module("brighteyes.imaging.psf.sim")
     return import_module(f"{module.__package__}.PSF_sim")
 
 
-def _printed(function):
+def _printed(function: Callable[[], Any]) -> tuple[Any, str]:
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
         result = function()
     return result, output.getvalue()
 
 
-def _grid(module, **changes):
+def _grid(module: ModuleType, **changes: Any) -> Any:
     grid = _psf_sim(module).GridParameters(Nx=NX, Nz=3, N=3)
     for name, value in changes.items():
         setattr(grid, name, value)
     return grid
 
 
-def _settings(module, **changes):
+def _settings(module: ModuleType, **changes: Any) -> Any:
     return _psf_sim(module).simSettings(mask_sampl=32, **changes)
 
 
-def _grid_case(module):
+def _grid_case(module: ModuleType) -> tuple[Any, ...]:
     grid = _grid(module)
     hexagonal = _grid(module, geometry="hex", N=5)
     return (
@@ -61,7 +64,7 @@ def _grid_case(module):
     )
 
 
-def _settings_case(module, **changes):
+def _settings_case(module: ModuleType, **changes: Any) -> tuple[Any, ...]:
     settings = _settings(module, **changes)
     return (
         settings.f,
@@ -76,17 +79,19 @@ def _settings_case(module, **changes):
     )
 
 
-def _single_psf(module, **changes):
+def _single_psf(module: ModuleType, **changes: Any) -> Any:
     return module.singlePSF(_settings(module, **changes), 40, NX, [-50, 50], 3)
 
 
-def _gaussian_psf(module):
+def _gaussian_psf(module: ModuleType) -> Any:
     settings = _settings(module, field="Gaussian")
     settings.wo = 0.5
     return module.singlePSF(settings, 40, NX, [-50, 50], 3)
 
 
-def _psf_3d(module, settings=None, emission=None, **options):
+def _psf_3d(
+    module: ModuleType, settings: Any = None, emission: Any = None, **options: Any
+) -> Any:
     grid = options.pop("grid", None) or _grid(module)
     settings = settings or _settings(module)
     return module.SPAD_PSF_3D(
@@ -94,18 +99,18 @@ def _psf_3d(module, settings=None, emission=None, **options):
     )
 
 
-def _psf_2d(module, emission=None, **options):
+def _psf_2d(module: ModuleType, emission: Any = None, **options: Any) -> Any:
     settings = _settings(module)
     return module.SPAD_PSF_2D(
         _grid(module), settings, emission or settings, process="cpu", **options
     )
 
 
-def _precomputed_spad(module):
+def _precomputed_spad(module: ModuleType) -> Any:
     return module.custom_detector(_grid(module), CPU)
 
 
-def _tubulin_settings(module, **changes):
+def _tubulin_settings(module: ModuleType, **changes: Any) -> Any:
     tub = module.tubSettings()
     tub.xy_dimension = 32
     tub.n_filament = 3
@@ -115,22 +120,22 @@ def _tubulin_settings(module, **changes):
     return tub
 
 
-def _tubulin(module, **changes):
+def _tubulin(module: ModuleType, **changes: Any) -> tuple[Any, str]:
     return _printed(lambda: module.functionPhTub(_tubulin_settings(module, **changes)))
 
 
-def _pinholes(module, shape):
+def _pinholes(module: ModuleType, shape: str) -> Any:
     coords = np.array([[-2, 0, 3], [1, 0, -3]])
     return module.pinhole_array(coords, NX, 450, 40, 50e3, shape, CPU)
 
 
-def _transformed(module, **changes):
+def _transformed(module: ModuleType, **changes: Any) -> Any:
     grid = _grid(module, **changes)
     detector = module.custom_detector(_grid(module), CPU)
     return module.transform_detector(grid, detector)
 
 
-def _custom_detector(module, **changes):
+def _custom_detector(module: ModuleType, **changes: Any) -> Any:
     return module.custom_detector(_grid(module, **changes), CPU)
 
 
@@ -142,7 +147,9 @@ def _psf_2d_stack() -> np.ndarray:
     return np.random.default_rng(1).uniform(0, 1, (3, 3, 4))
 
 
-def _simulator(cls, phantom, psf, **options):
+def _simulator(
+    cls: Callable[..., Any], phantom: np.ndarray, psf: np.ndarray, **options: Any
+) -> tuple[Any, ...]:
     simulator = cls(phantom, psf, **options)
     simulator.forward()
     return (
@@ -154,21 +161,21 @@ def _simulator(cls, phantom, psf, **options):
     )
 
 
-def _partial_convolution(module, **options):
+def _partial_convolution(module: ModuleType, **options: Any) -> Any:
     rng = np.random.default_rng(0)
     volume = torch.from_numpy(rng.uniform(0, 1, (4, 8, 8)))
     kernel = torch.from_numpy(rng.uniform(0, 1, (8, 8, 3)))
     return module.partial_convolution(volume, kernel, "zxy", "xyc", "xy", **options)
 
 
-def _fourier_inputs():
+def _fourier_inputs() -> tuple[torch.Tensor, torch.Tensor]:
     rng = np.random.default_rng(0)
     volume = torch.fft.fftn(torch.from_numpy(rng.uniform(0, 1, (4, 8, 8))), dim=[1, 2])
     kernel = torch.fft.fftn(torch.from_numpy(rng.uniform(0, 1, (8, 8, 3))), dim=[0, 1])
     return volume, kernel
 
 
-def _partial_convolution_fourier(module, fourier):
+def _partial_convolution_fourier(module: ModuleType, fourier: tuple[bool, bool]) -> Any:
     volume, kernel = _fourier_inputs()
     spatial_volume = torch.fft.ifftn(volume, dim=[1, 2])
     spatial_kernel = torch.fft.ifftn(kernel, dim=[0, 1])
@@ -182,7 +189,7 @@ def _partial_convolution_fourier(module, fourier):
     )
 
 
-def _module(obj):
+def _module(obj: Any) -> ModuleType:
     return import_module(obj.__module__)
 
 

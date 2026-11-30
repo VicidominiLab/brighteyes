@@ -15,7 +15,7 @@ ERRORS = (
 )
 
 
-def error(call: Callable[[], Any]) -> str:
+def error(call: Callable[..., Any]) -> str:
     """Return the name of the exception `call` raises, and fail when it raises none."""
     try:
         call()
@@ -24,7 +24,7 @@ def error(call: Callable[[], Any]) -> str:
     raise AssertionError("no exception raised")
 
 
-def warned(call: Callable[[], Any]) -> tuple[Any, list[tuple[str, str]]]:
+def warned(call: Callable[..., Any]) -> tuple[Any, list[tuple[str, str]]]:
     """Return the result of `call` with the category and text of each warning it issued.
 
     The text has the old module name of the MCS reader replaced by its new
@@ -42,7 +42,7 @@ def warned(call: Callable[[], Any]) -> tuple[Any, list[tuple[str, str]]]:
     ]
 
 
-def printed(call: Callable[[], Any]) -> tuple[Any, str]:
+def printed(call: Callable[..., Any]) -> tuple[Any, str]:
     """Return the result of `call` with the text it printed."""
     stdout = io.StringIO()
     with contextlib.redirect_stdout(stdout):

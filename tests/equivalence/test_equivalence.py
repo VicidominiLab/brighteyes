@@ -7,6 +7,6 @@ from .cases import ALL_CASES
 @pytest.mark.parametrize(
     "case", ALL_CASES, ids=[f"{case.old}[{case.label}]" for case in ALL_CASES]
 )
-def test_equivalent(case: Case):
+def test_equivalent(case: Case) -> None:
     """Return the same result from the old and the moved code."""
     run(case)

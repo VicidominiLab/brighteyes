@@ -103,13 +103,6 @@ warn_unreachable = true
 module = ["brighteyes_mcs_dataprep.*", "IPython.*"]
 ignore_missing_imports = true
 
-# shortcut: areas not typed yet, each removed by the pull request that types it
-[[tool.mypy.overrides]]
-module = [
-    "tests.equivalence.*",
-]
-ignore_errors = true
-
 [tool.uv]
 default-groups = ["dev", "lint"]
 required-environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]

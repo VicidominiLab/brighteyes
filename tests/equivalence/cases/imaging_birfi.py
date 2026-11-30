@@ -1,5 +1,8 @@
 """Equivalence cases for `birfi`."""
 
+from collections.abc import Callable
+from typing import Any
+
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
@@ -12,7 +15,7 @@ BIRFI = "birfi.birfi"
 BIRFI_UTILS = "birfi.utils"
 
 
-def _raised(call):
+def _raised(call: Callable[[], Any]) -> tuple[str, str]:
     try:
         call()
     except (RuntimeError, ValueError) as error:
@@ -20,11 +23,11 @@ def _raised(call):
     raise AssertionError("no exception raised")
 
 
-def _smoothed(data, width):
+def _smoothed(data: np.ndarray, width: int) -> np.ndarray:
     return np.convolve(data, np.ones(width) / width, mode="same")
 
 
-def _birfi(cls, channels=True, **options):
+def _birfi(cls: Callable[..., Any], channels: bool = True, **options: Any) -> Any:
     data = decay_histogram()
     if channels:
         data = np.stack(
@@ -33,47 +36,47 @@ def _birfi(cls, channels=True, **options):
     return cls(data, device=torch.device("cpu"), **options)
 
 
-def _found(cls, **options):
+def _found(cls: Callable[..., Any], **options: Any) -> Any:
     estimator = _birfi(cls)
     estimator.find_t0_t1(**options)
     return estimator
 
 
-def _fitted(cls, **options):
+def _fitted(cls: Callable[..., Any], **options: Any) -> Any:
     estimator = _found(cls)
     estimator.fit_exponential(steps=30, **options)
     return estimator
 
 
-def _kernel(cls):
+def _kernel(cls: Callable[..., Any]) -> Any:
     estimator = _fitted(cls)
     estimator.generate_kernel()
     return estimator
 
 
-def _deconvolved(cls, **options):
+def _deconvolved(cls: Callable[..., Any], **options: Any) -> Any:
     estimator = _kernel(cls)
     estimator.richardson_lucy_deconvolution(**options)
     return estimator
 
 
-def _state(estimator):
+def _state(estimator: Any) -> dict[str, Any]:
     return {**vars(estimator), "device": str(estimator.device)}
 
 
-def _data_fit(cls):
+def _data_fit(cls: Callable[..., Any]) -> Any:
     estimator = _fitted(cls)
     estimator.generate_data_fit()
     return estimator
 
 
-def _run(cls, **options):
+def _run(cls: Callable[..., Any], **options: Any) -> tuple[Any, dict[str, Any]]:
     estimator = _birfi(cls)
     options = {"steps": 40, "rl_iterations": 5, **options}
     return estimator.run(**options), _state(estimator)
 
 
-def _plotted(cls, method):
+def _plotted(cls: Callable[..., Any], method: str) -> list[Any]:
     estimator = _deconvolved(cls, iterations=3)
     estimator.generate_data_fit()
     plt.close("all")

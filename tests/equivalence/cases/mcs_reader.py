@@ -35,7 +35,9 @@ PROPERTIES = (
 )
 
 
-def _run(build: Callable[[Path], Path], use: Callable[[Any, Path], Any]):
+def _run(
+    build: Callable[[Path], Path], use: Callable[[Any, Path], Any]
+) -> Callable[[Callable[..., Any]], Any]:
     def call(f: Callable[..., Any]) -> Any:
         with tempfile.TemporaryDirectory() as folder:
             return use(f, build(Path(folder) / "file.h5"))
@@ -43,11 +45,15 @@ def _run(build: Callable[[Path], Path], use: Callable[[Any, Path], Any]):
     return call
 
 
-def _with(build: Callable[[Path], Path], **kwargs: Any):
+def _with(
+    build: Callable[[Path], Path], **kwargs: Any
+) -> Callable[[Callable[..., Any]], Any]:
     return _run(build, lambda f, path: f(path, **kwargs))
 
 
-def _fails(build: Callable[[Path], Path], *args: Any, **kwargs: Any):
+def _fails(
+    build: Callable[[Path], Path], *args: Any, **kwargs: Any
+) -> Callable[[Callable[..., Any]], Any]:
     return _run(build, lambda f, path: _error(lambda: f(path, *args, **kwargs)))
 
 
@@ -57,7 +63,7 @@ def _properties(metadata: Any) -> dict[str, Any]:
     }
 
 
-def _metadata_of(build: Callable[[Path], Path]):
+def _metadata_of(build: Callable[[Path], Path]) -> Callable[[Callable[..., Any]], Any]:
     def use(cls: Callable[..., Any], path: Path) -> Any:
         with h5py.File(path, "r") as handle:
             metadata = cls(handle)

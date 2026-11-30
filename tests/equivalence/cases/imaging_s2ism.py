@@ -1,8 +1,11 @@
 """Equivalence cases for `s2ism`."""
 
 import tempfile
+from collections.abc import Callable
 from importlib import import_module
 from pathlib import Path
+from types import ModuleType
+from typing import Any, cast
 
 import h5py
 import numpy as np
@@ -27,7 +30,7 @@ SHIFTS = "s2ism.shift_vectors_minimizer"
 DATAIO = "s2ism.dataio"
 
 
-def _raised(call):
+def _raised(call: Callable[[], Any]) -> tuple[str, str]:
     try:
         call()
     except (RuntimeError, ValueError) as error:
@@ -35,41 +38,47 @@ def _raised(call):
     raise AssertionError("no exception raised")
 
 
-def _module(obj):
+def _module(obj: Any) -> ModuleType:
     return import_module(obj.__module__)
 
 
-def _sim(obj):
+def _sim(obj: Any) -> ModuleType:
     if obj.__module__.startswith("brighteyes.imaging."):
         return import_module("brighteyes.imaging.psf.sim")
-    return import_module(obj.__module__.rpartition(".")[0] + ".psf_estimator").sim
+    # The `sim` attribute of the old estimator module is the PSF simulation module.
+    return cast(
+        "ModuleType",
+        import_module(obj.__module__.rpartition(".")[0] + ".psf_estimator").sim,
+    )
 
 
-def _settings(sim, **changes):
+def _settings(sim: ModuleType, **changes: Any) -> Any:
     return sim.simSettings(mask_sampl=32, **changes)
 
 
-def _grid(sim, **changes):
+def _grid(sim: ModuleType, **changes: Any) -> Any:
     return sim.GridParameters(**{"Nx": 41, "Nz": 2, "N": 3, "pxsizex": 60, **changes})
 
 
-def _theory_shifts(module, geometry, transform):
+def _theory_shifts(module: ModuleType, geometry: str, transform: Any) -> Any:
     coordinates = -np.swapaxes(module.det_coords(5, geometry), 0, 1)
     return module.transform_shift_vectors(
         transform, coordinates
     ) + np.random.default_rng(0).normal(0, 0.02, coordinates.shape)
 
 
-def _scalar_psf_inputs():
+def _scalar_psf_inputs() -> tuple[np.ndarray, float, float]:
     return np.linspace(-500.0, 500.0, 101), 640.0, 1.4
 
 
-def _detector_psf(module):
+def _detector_psf(module: ModuleType) -> Any:
     r, wl, na = _scalar_psf_inputs()
     return module.scalar_psf_det(r, wl, na, 50e3, 75e3, 450.0)
 
 
-def _minimizer_inputs(module, tolerance=1e-6, **options):
+def _minimizer_inputs(
+    module: ModuleType, tolerance: float = 1e-6, **options: Any
+) -> tuple[Any, str]:
     return _printed(
         lambda: module.loss_minimizer(
             60.0, 640.0, 660.0, 75e3, 50e3, 1.4, 500, tolerance, options
@@ -77,7 +86,9 @@ def _minimizer_inputs(module, tolerance=1e-6, **options):
     )
 
 
-def _shift_loss_minimizer(module, mirror, **options):
+def _shift_loss_minimizer(
+    module: ModuleType, mirror: int, **options: Any
+) -> tuple[Any, str]:
     shift_theory = module.shift_matrix()
     shift_experiment = module.transform_shift_vectors([2.5, 0.4, mirror], shift_theory)
     return _printed(
@@ -87,41 +98,44 @@ def _shift_loss_minimizer(module, mirror, **options):
     )
 
 
-def _crop_shift(module, geometry):
+def _crop_shift(module: ModuleType, geometry: str) -> Any:
     count = {"rect": 25, "hex": 23}[geometry]
     rng = np.random.default_rng(0)
     return module.crop_shift(rng.uniform(-1, 1, (count, 2)), geometry)
 
 
-def _find_parameters(module, geometry, transform):
+def _find_parameters(module: ModuleType, geometry: str, transform: Any) -> Any:
     shifts = _theory_shifts(module, geometry, transform)
     return module.find_parameters(shifts, geometry)
 
 
-def _fingerprint(dataset):
-    return dataset.sum((0, 1)).reshape(3, 3)
+def _fingerprint(dataset: np.ndarray) -> np.ndarray:
+    # ndarray.sum with an axis tuple is typed Any, and the reshaped sum is an ndarray.
+    return cast("np.ndarray", dataset.sum((0, 1)).reshape(3, 3))
 
 
-def _mirrored_dataset():
+def _mirrored_dataset() -> np.ndarray:
     return shifted_spot_dataset().reshape(41, 41, 3, 3)[:, :, ::-1].reshape(41, 41, 9)
 
 
-def _gaussian_inputs():
+def _gaussian_inputs() -> tuple[np.ndarray, np.ndarray]:
     y, x = np.mgrid[0:7, 0:9]
     return x, y
 
 
-def _find_misalignment(function, dataset):
+def _find_misalignment(function: Callable[..., Any], dataset: np.ndarray) -> Any:
     return function(dataset, 75e3, 400.0, 1.4, 640.0)
 
 
-def _grid_finder(finder):
+def _grid_finder(finder: Callable[..., Any]) -> tuple[Any, tuple[Any, str], Any]:
     estimator = finder(_grid(_sim(finder)))
     estimator.estimate(shifted_spot_dataset(), 485.0, 600.0, 1.4)
     return estimator, _printed(estimator.Print), finder()
 
 
-def _psf_from_data(function, **options):
+def _psf_from_data(
+    function: Callable[..., Any], **options: Any
+) -> tuple[tuple[Any, str], Any, Any, Any]:
     sim = _sim(function)
     excitation = _settings(sim)
     emission = _settings(sim, wl=600.0)
@@ -132,12 +146,14 @@ def _psf_from_data(function, **options):
     return result, excitation, emission, grid
 
 
-def _sted_settings(function, **options):
+def _sted_settings(
+    function: Callable[..., Any], **options: Any
+) -> tuple[tuple[Any, str], Any, Any, Any]:
     sim = _sim(function)
     return _psf_from_data(function, stedPar=_settings(sim, wl=700.0), **options)
 
 
-def _defocus_stack(module, mode):
+def _defocus_stack(module: ModuleType, mode: str) -> Any:
     sim = module.sim
     grid = _grid(sim, Nx=15, Nz=60, pxsizex=100, pxsizez=25)
     stack = sim.SPAD_PSF_3D(
@@ -146,14 +162,14 @@ def _defocus_stack(module, mode):
     return module.find_out_of_focus(grid, list(stack), mode=mode, graph=mode == "KL")
 
 
-def _from_param(module, **options):
+def _from_param(module: ModuleType, **options: Any) -> Any:
     sim = module.sim
     return module.find_out_of_focus_from_param(
         exPar=_settings(sim), emPar=_settings(sim, wl=600.0), **options
     )
 
 
-def _from_param_grid(module, **options):
+def _from_param_grid(module: ModuleType, **options: Any) -> Any:
     sim = module.sim
     grid = _grid(sim, Nx=15, Nz=20, pxsizex=100, pxsizez=40)
     return module.find_out_of_focus_from_param(
@@ -165,7 +181,7 @@ def _from_param_grid(module, **options):
     )
 
 
-def _from_param_sted(module):
+def _from_param_sted(module: ModuleType) -> Any:
     sim = module.sim
     return module.find_out_of_focus_from_param(
         100,
@@ -177,14 +193,14 @@ def _from_param_sted(module):
     )
 
 
-def _max_discrepancy(module, mode, graph):
+def _max_discrepancy(module: ModuleType, mode: str, graph: bool) -> Any:
     sim = module.sim
     grid = _grid(sim, Nz=30, pxsizez=25)
     curve = np.cos(np.linspace(0, 3 * np.pi, 30)) + np.linspace(0, 1, 30)
     return module.find_max_discrepancy(curve, grid, mode, graph)
 
 
-def _conditioning(module, mode, stack):
+def _conditioning(module: ModuleType, mode: str, stack: str) -> tuple[Any, Any]:
     sim = module.sim
     grid = _grid(sim, Nx=16, Nz=3, pxsizex=200, pxsizez=300)
     return module.conditioning(
@@ -192,7 +208,7 @@ def _conditioning(module, mode, stack):
     ), grid
 
 
-def _conditioning_sted(module):
+def _conditioning_sted(module: ModuleType) -> Any:
     sim = module.sim
     grid = _grid(sim, Nx=16, Nz=3, pxsizex=200, pxsizez=300)
     return module.conditioning(
@@ -205,7 +221,9 @@ def _conditioning_sted(module):
     )
 
 
-def _conditioning_input_psf(module, mode):
+def _conditioning_input_psf(
+    module: ModuleType, mode: str
+) -> tuple[Any, list[np.ndarray]]:
     rng = np.random.default_rng(0)
     grid = _grid(module.sim, Nz=3)
     stack = [
@@ -216,17 +234,22 @@ def _conditioning_input_psf(module, mode):
     return module.conditioning(grid, mode=mode, input_psf=stack), stack
 
 
-def _combine_psf_irf(function):
+def _combine_psf_irf(function: Callable[..., Any]) -> Any:
     rng = np.random.default_rng(0)
     return function(rng.uniform(0, 1, (2, 5, 4, 9)), rng.uniform(0, 1, (6, 9)))
 
 
-def _psf_stack():
+def _psf_stack() -> np.ndarray:
     psf = ism_psf()
     return np.stack([psf, np.roll(psf, 2, axis=0)])[:, :31, :31]
 
 
-def _reconstruction(function, dataset=None, psf=None, **options):
+def _reconstruction(
+    function: Callable[..., Any],
+    dataset: np.ndarray | None = None,
+    psf: np.ndarray | None = None,
+    **options: Any,
+) -> tuple[Any, str]:
     dataset = ism_dataset() if dataset is None else dataset
     psf = _psf_stack() if psf is None else psf
     return _printed(
@@ -234,13 +257,15 @@ def _reconstruction(function, dataset=None, psf=None, **options):
     )
 
 
-def _reconstruction_padded(function, **options):
+def _reconstruction_padded(
+    function: Callable[..., Any], **options: Any
+) -> tuple[Any, str]:
     return _reconstruction(
         function, ism_dataset()[:31, :31], _psf_stack()[:, 5:26, 5:26], **options
     )
 
 
-def _batch(function):
+def _batch(function: Callable[..., Any]) -> tuple[Any, str]:
     return _printed(
         lambda: function(
             ism_dataset(),
@@ -253,7 +278,9 @@ def _batch(function):
     )
 
 
-def _data_driven(function, **options):
+def _data_driven(
+    function: Callable[..., Any], **options: Any
+) -> tuple[tuple[Any, str], Any]:
     sim = _sim(function)
     excitation = _settings(sim)
     emission = _settings(sim, wl=600.0)
@@ -270,13 +297,21 @@ def _data_driven(function, **options):
     return result, grid
 
 
-def _stop_inputs():
+def _stop_inputs() -> tuple[torch.Tensor, torch.Tensor]:
     rng = np.random.default_rng(0)
     old = torch.from_numpy(rng.uniform(1, 2, (3, 6, 6)))
     return old, old.clone() + torch.from_numpy(rng.uniform(0, 5, (3, 6, 6)))
 
 
-def _amd_stop(function, stop, k, same, pre_flag=True, threshold=1e-3, max_iter=5):
+def _amd_stop(
+    function: Callable[..., Any],
+    stop: str,
+    k: int,
+    same: bool,
+    pre_flag: bool = True,
+    threshold: float = 1e-3,
+    max_iter: int = 5,
+) -> tuple[Any, str]:
     old, new = _stop_inputs()
     if same:
         new = old.clone()
@@ -287,7 +322,7 @@ def _amd_stop(function, stop, k, same, pre_flag=True, threshold=1e-3, max_iter=5
     )
 
 
-def _amd_update_inputs():
+def _amd_update_inputs() -> tuple[torch.Tensor, torch.Tensor, Any, Any, float]:
     psf = torch.from_numpy(_psf_stack())
     image = torch.from_numpy(ism_dataset()[:31, :31])
     obj = torch.from_numpy(np.random.default_rng(0).uniform(1, 2, (2, 31, 31)))
@@ -297,11 +332,11 @@ def _amd_update_inputs():
     return image, obj, forward, backward, eps
 
 
-def _amd_update(function):
+def _amd_update(function: Callable[..., Any]) -> Any:
     return function(*_amd_update_inputs())
 
 
-def _convolution_inputs():
+def _convolution_inputs() -> tuple[torch.Tensor, torch.Tensor]:
     rng = np.random.default_rng(0)
     return (
         torch.from_numpy(rng.uniform(0, 1, (8, 8, 3))),
@@ -309,7 +344,11 @@ def _convolution_inputs():
     )
 
 
-def _convolution(function, fourier=(False, False), **options):
+def _convolution(
+    function: Callable[..., Any],
+    fourier: tuple[bool, bool] = (False, False),
+    **options: Any,
+) -> tuple[Any, str]:
     kernel, volume = _convolution_inputs()
     if fourier[0]:
         kernel = rfftn(kernel, dim=[0, 1], s=[8, 8])
@@ -320,17 +359,17 @@ def _convolution(function, fourier=(False, False), **options):
     )
 
 
-def _mcs_signal(function, **options):
+def _mcs_signal(function: Callable[..., Any], **options: Any) -> Any:
     with tempfile.TemporaryDirectory() as folder:
         return function(mcs_h5_file(Path(folder) / "file.h5"), **options)
 
 
-def _mcs_legacy(function, **options):
+def _mcs_legacy(function: Callable[..., Any], **options: Any) -> Any:
     with tempfile.TemporaryDirectory() as folder:
         return function(mcs_legacy_h5_file(Path(folder) / "file.h5"), **options)
 
 
-def _plain_h5(function):
+def _plain_h5(function: Callable[..., Any]) -> Any:
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "plain.h5"
         with h5py.File(path, "w") as handle:
@@ -338,7 +377,7 @@ def _plain_h5(function):
         return function(path)
 
 
-def _loaded_mcs(function):
+def _loaded_mcs(function: Callable[..., Any]) -> Any:
     with tempfile.TemporaryDirectory() as folder:
         path = mcs_h5_file(Path(folder) / "file.h5")
         dataset, metadata = function(path, data_format="h5")

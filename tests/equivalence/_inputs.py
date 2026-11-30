@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import cast
 
 import h5py
 import numpy as np
@@ -22,11 +23,12 @@ def ism_psf() -> np.ndarray:
     axis = np.arange(SIZE) - SIZE / 2
     x, y = np.meshgrid(axis, axis, indexing="ij")
     shifts = np.random.default_rng(0).uniform(-3, 3, size=(CHANNELS, 2))
-    psf = np.stack(
+    psf: np.ndarray = np.stack(
         [np.exp(-((x - dx) ** 2 + (y - dy) ** 2) / (2 * 2.0**2)) for dx, dy in shifts],
         axis=-1,
     )
-    return psf / psf.sum(axis=(0, 1), keepdims=True)
+    # ndarray.sum with an axis tuple is typed Any, and the sum is an ndarray.
+    return cast("np.ndarray", psf / psf.sum(axis=(0, 1), keepdims=True))
 
 
 def decay_histogram() -> np.ndarray:
