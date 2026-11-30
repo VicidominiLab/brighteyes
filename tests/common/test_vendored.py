@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 
 from brighteyes.common._registration import phase_cross_correlation
-from brighteyes.common._signal import gaussian_blur, lowess
+from brighteyes.common._signal import lowess
 
 VENDORED = Path(__file__).resolve().parents[1] / "data" / "vendored"
 
@@ -23,28 +23,6 @@ def test_phase_cross_correlation_matches_scikit_image() -> None:
             # digits follow the CPU's FFT summation order
             np.testing.assert_allclose(error, data[f"error_{name}"], rtol=1e-8)
             np.testing.assert_allclose(phasediff, data[f"phasediff_{name}"], rtol=1e-8)
-
-
-def test_gaussian_blur_matches_scikit_image() -> None:
-    """Reproduce scikit-image's blur of a float64 and a uint16 channel stack."""
-    with np.load(VENDORED / "gaussian.npz") as data:
-        for name in ("float", "uint16"):
-            blurred = gaussian_blur(data[f"image_{name}"], 1.5, channel_axis=-1)
-            assert np.array_equal(blurred, data[f"expected_{name}"])
-            assert blurred.dtype == data[f"expected_{name}"].dtype
-
-
-def test_gaussian_blur_converts_float16_and_bool() -> None:
-    """Blur a float16 image as float32 and a boolean image as float64."""
-    rng = np.random.default_rng(0)
-    half = rng.normal(size=(16, 16, 4)).astype(np.float16)
-    mask = rng.random((16, 16, 4)) > 0.5
-    for image, dtype in ((half, np.float32), (mask, np.float64)):
-        blurred = gaussian_blur(image, 1.5, channel_axis=-1)
-        assert blurred.dtype == dtype
-        assert np.array_equal(
-            blurred, gaussian_blur(image.astype(dtype), 1.5, channel_axis=-1)
-        )
 
 
 def test_lowess_matches_statsmodels() -> None:

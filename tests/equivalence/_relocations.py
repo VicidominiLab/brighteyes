@@ -13,18 +13,14 @@ _module_moves = {
         "FRC",
         "FRC_resolution",
         "fixed_threshold",
-        "hann2d",
         "nsigma_threshold",
         "plotFRC",
-        "radial_profile",
-        "smooth",
         "timeFRC",
     ),
     ("brighteyes_ism.analysis.Tools_lib", "brighteyes.imaging.utils"): (
         "GaussMultVar",
         "fingerprint",
         "kl_divergence",
-        "sigmoid",
     ),
     ("brighteyes_ism.analysis.Graph_lib", "brighteyes.imaging.plotting"): (
         "ColorMap2D",
@@ -102,7 +98,6 @@ _module_moves = {
         "APR",
         "Reassignment",
         "ShiftVectors",
-        "hann2d",
     ),
     (
         "brighteyes_ism.analysis.FocusISM_lib",
@@ -146,6 +141,11 @@ _module_moves = {
 
 # old module-level names that moved under another name
 _renames = {
+    "brighteyes_ism.analysis.APR_lib:hann2d": "brighteyes.common:hann_window_2d",
+    "brighteyes_ism.analysis.FRC_lib:hann2d": "brighteyes.common:hann_window_2d",
+    "brighteyes_ism.analysis.FRC_lib:radial_profile": "brighteyes.common:radial_profile",
+    "brighteyes_ism.analysis.FRC_lib:smooth": "brighteyes.common:smooth",
+    "brighteyes_ism.analysis.Tools_lib:sigmoid": "brighteyes.common:radial_sigmoid",
     "birfi.utils:median_filter": "brighteyes.common:median_filter",
     "birfi.utils:pad_tensor": "brighteyes.common:pad_tensor",
     "brighteyes_flism.graph_tools:crop_2d": "brighteyes.common:crop_border",
@@ -245,6 +245,9 @@ def _keyword(
 
 
 adapters: dict[str, Callable[[Any], Any]] = {
+    "brighteyes_ism.analysis.FRC_lib:hann2d": lambda new: (
+        lambda width, height=None: new((width if height is None else height, width))
+    ),
     "brighteyes_ism.simulation.PSF_sim:SPAD_PSF_2D": _keyword("process", "device"),
     "brighteyes_ism.simulation.PSF_sim:SPAD_PSF_3D": _keyword("process", "device"),
     "s2ism.s2ism:batch_reconstruction": _keyword("process", "device"),

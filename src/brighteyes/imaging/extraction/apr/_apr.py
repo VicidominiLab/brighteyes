@@ -8,21 +8,14 @@ from typing import TYPE_CHECKING, cast
 import numpy as np
 from scipy.ndimage import fourier_shift, shift
 
+from ....common import hann_window_2d
 from ....common._registration import phase_cross_correlation
-from ....common._signal import gaussian_blur
-from ..._windows import hann_window_2d
+from ._blur import gaussian_blur
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from numpy.typing import NDArray
-
     from ..._types import Array
-
-
-def hann2d(shape: tuple[int, ...]) -> NDArray[np.float64]:
-    """Return a two-dimensional Hann window for the first two dimensions."""
-    return hann_window_2d((shape[0], shape[1]))
 
 
 def APR(
@@ -64,7 +57,7 @@ def ShiftVectors(
     # Apodize dataset
 
     if apodize == True:
-        W = hann2d(dset.shape)
+        W = hann_window_2d((dset.shape[0], dset.shape[1]))
         dsetW = np.einsum("ijk, ij -> ijk", dsetW, W)
 
     # Low-pass filter dataset
