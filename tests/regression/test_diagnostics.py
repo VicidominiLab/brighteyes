@@ -1,6 +1,7 @@
 """Check numerical failure reports without changing comparison semantics."""
 
 import json
+from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 
 import numpy as np
@@ -74,6 +75,20 @@ def test_environment_omits_local_paths_and_unrelated_variables(
     content = (tmp_path / "environment.json").read_text("utf-8")
     assert "private-home-directory" not in content
     assert "must-not-be-exported" not in content
+
+
+def test_environment_records_uninstalled_packages_as_null(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Record an uninstalled package as null instead of failing the run."""
+
+    def uninstalled(name: str) -> str:
+        raise PackageNotFoundError(name)
+
+    monkeypatch.setattr("tests.regression._diagnostics.version", uninstalled)
+    record_environment(tmp_path)
+    report = json.loads((tmp_path / "environment.json").read_text("utf-8"))
+    assert set(report["packages"].values()) == {None}
 
 
 @pytest.mark.parametrize("name", ("focus_ism_in", "focus_ism_out"))
