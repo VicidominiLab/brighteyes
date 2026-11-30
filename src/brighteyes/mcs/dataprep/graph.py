@@ -1,9 +1,18 @@
 # Origin: VicidominiLab/BrightEyes-MCS-DataPrep, src/brighteyes_mcs_dataprep/graph.py at 821248e.
 """Calibration plotting helpers for BrightEyes MCS files."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, cast
+
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import ScalarFormatter
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from numpy.typing import ArrayLike
 
 __all__ = [
     "normalize_histogram",
@@ -15,16 +24,19 @@ __all__ = [
 ]
 
 
-def normalize_histogram(histogram):
+def normalize_histogram(histogram: ArrayLike) -> np.ndarray:
     """Return a unit-sum copy of a histogram, or zeros when it cannot be normalized."""
     histogram = np.asarray(histogram, dtype=float)
     total = np.sum(histogram)
     if not np.isfinite(total) or total <= 0:
         return np.zeros_like(histogram, dtype=float)
-    return histogram / total
+    # numpy types the division of an array by a scalar sum as Any
+    return cast("np.ndarray", histogram / total)
 
 
-def weighted_lifetime_stats(lifetime, weights=None):
+def weighted_lifetime_stats(
+    lifetime: ArrayLike, weights: ArrayLike | None = None
+) -> tuple[float, float]:
     """Return weighted mean and RMS for finite lifetime values."""
     lifetime = np.asarray(lifetime, dtype=float).ravel()
     mask = np.isfinite(lifetime)
@@ -34,20 +46,22 @@ def weighted_lifetime_stats(lifetime, weights=None):
             return np.nan, np.nan
         return float(np.mean(values)), float(np.std(values))
 
-    weights = np.asarray(weights, dtype=float).ravel()
-    if weights.size != lifetime.size:
+    weight_values = np.asarray(weights, dtype=float).ravel()
+    if weight_values.size != lifetime.size:
         raise ValueError("weights must match lifetime size")
-    mask &= np.isfinite(weights) & (weights > 0)
+    mask &= np.isfinite(weight_values) & (weight_values > 0)
     values = lifetime[mask]
-    weights = weights[mask]
-    if values.size == 0 or np.sum(weights) <= 0:
+    weight_values = weight_values[mask]
+    if values.size == 0 or np.sum(weight_values) <= 0:
         return np.nan, np.nan
-    mean = float(np.average(values, weights=weights))
-    variance = float(np.average((values - mean) ** 2, weights=weights))
+    mean = float(np.average(values, weights=weight_values))
+    variance = float(np.average((values - mean) ** 2, weights=weight_values))
     return mean, float(np.sqrt(max(variance, 0.0)))
 
 
-def _format_histogram_axis(ax, lifetime_axis="x", count_label="Pixel counts"):
+def _format_histogram_axis(
+    ax: Any, lifetime_axis: str = "x", count_label: str = "Pixel counts"
+) -> None:
     if lifetime_axis == "x":
         ax.yaxis.tick_right()
         ax.yaxis.set_label_position("right")
@@ -69,7 +83,7 @@ def _format_histogram_axis(ax, lifetime_axis="x", count_label="Pixel counts"):
         ax.xaxis.set_major_formatter(formatter)
 
 
-def _column(table, name):
+def _column(table: Any, name: str) -> np.ndarray:
     if hasattr(table, "__getitem__"):
         values = table[name]
         if hasattr(values, "to_numpy"):
@@ -79,16 +93,16 @@ def _column(table, name):
 
 
 def _plot_vertical_value_histogram(
-    values,
-    ax,
-    bins,
-    color=None,
-    label=None,
-    alpha=0.22,
-    linewidth=1.4,
-    gaussian=False,
-    show_stats=False,
-):
+    values: np.ndarray,
+    ax: Any,
+    bins: Any,
+    color: str | None = None,
+    label: str | None = None,
+    alpha: float = 0.22,
+    linewidth: float = 1.4,
+    gaussian: bool = False,
+    show_stats: bool = False,
+) -> None:
     values = np.asarray(values, dtype=float).ravel()
     values = values[np.isfinite(values)]
     if values.size == 0:
@@ -133,18 +147,18 @@ def _plot_vertical_value_histogram(
 
 
 def plot_lifetime_histogram(
-    lifetime,
-    weights=None,
-    lifetime_bounds=None,
-    bins=500,
-    ax=None,
-    color="yellowgreen",
-    edgecolor="darkgreen",
-    gaussian=True,
-    label=None,
-    lifetime_axis="x",
-    count_label="Pixel counts",
-):
+    lifetime: ArrayLike,
+    weights: ArrayLike | None = None,
+    lifetime_bounds: tuple[float, float] | None = None,
+    bins: int = 500,
+    ax: Any = None,
+    color: str = "yellowgreen",
+    edgecolor: str = "darkgreen",
+    gaussian: bool = True,
+    label: str | None = None,
+    lifetime_axis: str = "x",
+    count_label: str = "Pixel counts",
+) -> Any:
     """Plot a lifetime histogram with optional intensity weights and Gaussian overlay."""
     if ax is None:
         _, ax = plt.subplots()
@@ -217,8 +231,8 @@ def plot_lifetime_histogram(
 
 
 def plot_calibration_lifetime_summary(
-    summary_table, fig=None, histogram_lifetime_axis="y"
-):
+    summary_table: Any, fig: Any = None, histogram_lifetime_axis: str = "y"
+) -> Any:
     """Plot fitted calibration lifetime and reference lifetime by channel."""
     channels = _column(summary_table, "channel")
     tau = _column(summary_table, "tau_ns").astype(float)
@@ -303,8 +317,11 @@ def plot_calibration_lifetime_summary(
 
 
 def plot_calibration_shift_summary(
-    summary_tables, labels=None, reference_channel=None, fig=None
-):
+    summary_tables: Any,
+    labels: Sequence[str] | None = None,
+    reference_channel: int | None = None,
+    fig: Any = None,
+) -> Any:
     """Plot stored channel skew and common delay for one or more calibration groups."""
     if not isinstance(summary_tables, (list, tuple)):
         summary_tables = [summary_tables]
@@ -441,7 +458,13 @@ def plot_calibration_shift_summary(
     return fig, (ax_shift, ax_delay)
 
 
-def plot_calibration_fit_traces(t, traces, title=None, ax=None, log_scale=True):
+def plot_calibration_fit_traces(
+    t: ArrayLike,
+    traces: Mapping[str, ArrayLike | None],
+    title: str | None = None,
+    ax: Any = None,
+    log_scale: bool = True,
+) -> Any:
     """Plot normalized calibration histograms and fitted trace for one channel."""
     if ax is None:
         _, ax = plt.subplots(figsize=(10, 4))

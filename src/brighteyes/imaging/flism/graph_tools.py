@@ -104,9 +104,7 @@ def weighted_lifetime_stats(
     lifetime: ArrayLike, weights: ArrayLike | None = None
 ) -> tuple[float, float]:
     """Return weighted mean and RMS for finite lifetime values."""
-    return cast(
-        "tuple[float, float]", dataprep_graph.weighted_lifetime_stats(lifetime, weights)
-    )
+    return dataprep_graph.weighted_lifetime_stats(lifetime, weights)
 
 
 def _column(table: Any, name: str) -> Array:

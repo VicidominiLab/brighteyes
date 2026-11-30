@@ -26,6 +26,8 @@ Usage example
 
 """
 
+from typing import Any
+
 import numpy as np
 
 
@@ -80,7 +82,7 @@ def estimate_channel_skew(
     reference_channel: int | None = None,
     upsampling: int = 10,
     apodize: bool = False,
-) -> tuple[np.ndarray, np.ndarray, dict]:
+) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
     """Estimate per-channel temporal skew (in histogram bins).
 
     Parameters

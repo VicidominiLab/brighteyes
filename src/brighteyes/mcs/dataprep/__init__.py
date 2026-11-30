@@ -4,6 +4,10 @@
 from __future__ import annotations
 
 from importlib import import_module
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 _OPTIONAL_EXTRA = "brighteyes-mcs-dataprep[full]"
 _OPTIONAL_DEPENDENCIES = {
@@ -91,7 +95,7 @@ __all__ = [
 ]
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     if name == "Alignment":
         module = _import_lazy_module("alignment")
         value = module.Alignment
@@ -111,11 +115,11 @@ def __getattr__(name: str):
     return value
 
 
-def __dir__():
+def __dir__() -> list[str]:
     return sorted(set(globals()) | set(__all__))
 
 
-def _import_lazy_module(module_name: str):
+def _import_lazy_module(module_name: str) -> ModuleType:
     try:
         return import_module(f".{module_name}", __name__)
     except ModuleNotFoundError as exc:

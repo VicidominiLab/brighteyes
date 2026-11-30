@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from typing import Any
 
 import h5py
 import numpy as np
@@ -16,14 +17,16 @@ CHANNEL_DATASET_CANDIDATES = (
 )
 
 
-def _dataset_at(handle, path):
+def _dataset_at(handle: h5py.File, path: str) -> h5py.Dataset | None:
     key = str(path).strip("/")
     if key in handle and isinstance(handle[key], h5py.Dataset):
         return handle[key]
     return None
 
 
-def _first_existing_channel_datasets(handle):
+def _first_existing_channel_datasets(
+    handle: h5py.File,
+) -> list[tuple[str, h5py.Dataset]]:
     datasets = []
     seen_names = set()
     for kind, candidates in CHANNEL_DATASET_CANDIDATES:
@@ -39,7 +42,7 @@ def _first_existing_channel_datasets(handle):
     return datasets
 
 
-def channel_fingerprint(dataset):
+def channel_fingerprint(dataset: h5py.Dataset) -> np.ndarray:
     """Return the microscopy fingerprint: sum over all axes except channels."""
     channel_count = int(dataset.shape[-1])
     fingerprint = np.zeros(channel_count, dtype=np.float64)
@@ -59,7 +62,9 @@ def channel_fingerprint(dataset):
     return fingerprint
 
 
-def channel_fingerprint_file_hash(handle, algorithm="sha256"):
+def channel_fingerprint_file_hash(
+    handle: h5py.File, algorithm: str = "sha256"
+) -> dict[str, Any]:
     """
     Hash a file identity vector built from all available channel fingerprints.
 
@@ -98,7 +103,9 @@ def channel_fingerprint_file_hash(handle, algorithm="sha256"):
     }
 
 
-def channel_fingerprint_file_hash_attrs(handle, prefix="file"):
+def channel_fingerprint_file_hash_attrs(
+    handle: h5py.File, prefix: str = "file"
+) -> dict[str, Any]:
     """Return HDF5-ready attrs for :func:`channel_fingerprint_file_hash`."""
     payload = channel_fingerprint_file_hash(handle)
     return {
