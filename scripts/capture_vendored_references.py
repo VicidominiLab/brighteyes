@@ -8,6 +8,8 @@ from typing import Any, cast
 
 import numpy as np
 import torch
+from psf_generator.propagators import VectorialCartesianPropagator
+from psf_generator.utils.zernike import create_special_pupil, create_zernike_aberrations
 from scipy import ndimage as ndi
 from skimage.draw import polygon
 from skimage.filters import gaussian
@@ -15,15 +17,16 @@ from skimage.registration import phase_cross_correlation
 from sklearn.metrics import r2_score
 from statsmodels.nonparametric.smoothers_lowess import lowess
 from torchvision.transforms.functional import rotate
+from zernikepy.zernike_polynomials import lookup_table
 
 SEED = 20261130
 
 Arrays = dict[str, np.ndarray]
 
 
-def source(distribution: str) -> np.ndarray:
-    """Name the installed distribution that produced a capture."""
-    return np.array(f"{distribution} {version(distribution)}")
+def source(*distributions: str) -> np.ndarray:
+    """Name the installed distributions that produced a capture."""
+    return np.array(", ".join(f"{name} {version(name)}" for name in distributions))
 
 
 def capture_r2_score() -> Arrays:
@@ -129,6 +132,72 @@ def capture_lowess() -> Arrays:
     return arrays
 
 
+def capture_zernike() -> Arrays:
+    """Build Zernike aberrations, the special pupils and the Zernike names."""
+    arrays = {"source": source("psf-generator", "zernikepy")}
+    cases = [
+        (coefficients, n_pix)
+        for coefficients in ([0, 0, 0, 0, 0.3], [0.1, -0.2, 0, 0.05, 0, 0, 0.4])
+        for n_pix in (64, 200)
+    ]
+    for i, (coefficients, n_pix) in enumerate(cases):
+        tensor = torch.tensor(coefficients, dtype=torch.float32)
+        aberrations = create_zernike_aberrations(tensor, n_pix, "cartesian")
+        arrays[f"coefficients_{i}"] = tensor.numpy()
+        arrays[f"n_pix_{i}"] = np.array(n_pix)
+        arrays[f"aberrations_{i}"] = aberrations.numpy()
+    pupil_names = ["vortex", "halfmoon-h", "halfmoon-v", "tophat"]
+    arrays["pupil_names"] = np.array(pupil_names)
+    arrays["pupil_flat"] = create_special_pupil(64, None).numpy()
+    for j, name in enumerate(pupil_names):
+        arrays[f"pupil_{j}"] = create_special_pupil(64, name).numpy()
+    arrays["names"] = np.array(list(lookup_table))
+    arrays["indices"] = np.array(list(lookup_table.values()))
+    return arrays
+
+
+def capture_propagator() -> Arrays:
+    """Compute the focus fields of three propagators set up as `singlePSF` does."""
+    gamma, beta, n = np.deg2rad(45.0), np.deg2rad(90.0), 1.5
+    common = {
+        "apod_factor": True,
+        "n_pix_psf": 48,
+        "fov": 48 * 40.0,
+        "n_pix_pupil": 64,
+        "na": 1.4,
+        "n_i0": n,
+        "wavelength": 485.0 / n,
+        "e0x": np.cos(gamma),
+        "e0y": np.sin(gamma) * np.exp(1j * beta),
+    }
+    zernike = torch.zeros(13)
+    zernike[[4, 7, 12]] = torch.as_tensor([0.5, -0.3, 0.2]).float()
+    cases: list[dict[str, Any]] = [
+        {"defocus_min": 0.0, "defocus_max": 0.0, "n_defocus": 1},
+        {
+            "defocus_min": -300.0,
+            "defocus_max": 300.0,
+            "n_defocus": 3,
+            "envelope": 0.7,
+            "special_phase_mask": "vortex",
+        },
+        {
+            "defocus_min": -150.0,
+            "defocus_max": 150.0,
+            "n_defocus": 2,
+            "zernike_coefficients": zernike,
+        },
+    ]
+    arrays = {"source": source("psf-generator")}
+    for i, case in enumerate(cases):
+        kwargs = common | case
+        propagator = VectorialCartesianPropagator(**kwargs, device="cpu")
+        arrays[f"field_{i}"] = propagator.compute_focus_field().numpy()
+        for key, value in kwargs.items():
+            arrays[f"kwargs_{i}_{key}"] = np.asarray(value)
+    return arrays
+
+
 CAPTURES: dict[str, Callable[[], Arrays]] = {
     "r2_score": capture_r2_score,
     "rotate": capture_rotate,
@@ -136,6 +205,8 @@ CAPTURES: dict[str, Callable[[], Arrays]] = {
     "gaussian": capture_gaussian,
     "polygon": capture_polygon,
     "lowess": capture_lowess,
+    "zernike": capture_zernike,
+    "propagator": capture_propagator,
 }
 
 

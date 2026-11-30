@@ -6,11 +6,13 @@ from .test_imports import MODULES
 REMOVED = (
     "einops",
     "pandas",
+    "psf_generator",
     "skimage",
     "sklearn",
     "statsmodels",
     "torchvision",
     "tqdm",
+    "zernikepy",
 )
 
 # torch and pooch import tqdm whenever it is installed, so sys.modules cannot

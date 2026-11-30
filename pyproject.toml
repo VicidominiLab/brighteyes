@@ -13,6 +13,8 @@ license-files = [
   "LICENSE",
   "src/brighteyes/common/LICENSE-scikit-image",
   "src/brighteyes/common/LICENSE-torchvision",
+  "src/brighteyes/imaging/psf/sim/LICENSE-psf-generator",
+  "src/brighteyes/imaging/psf/sim/LICENSE-zernikepy",
   "src/brighteyes/mcs/reader/LICENSE",
 ]
 authors = [
@@ -35,10 +37,8 @@ imaging = [
     "matplotlib-scalebar>=0.9.0",
     "numpy>=2.4.6",
     "pooch>=1.9.0",
-    "psf-generator<=0.0.2",
     "scipy>=1.17.1",
     "torch>=2.15.0",
-    "zernikepy>=0.0.5",
 ]
 mcs = [
     "h5py>=3.16.0",
@@ -103,10 +103,12 @@ warn_unreachable = true
 module = [
   "brighteyes_mcs_dataprep.*",
   "IPython.*",
+  "psf_generator.*",
   "skimage.*",
   "sklearn.*",
   "statsmodels.*",
   "torchvision.*",
+  "zernikepy.*",
 ]
 ignore_missing_imports = true
 

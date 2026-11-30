@@ -297,12 +297,10 @@ imaging = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pooch" },
-    { name = "psf-generator" },
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'darwin'" },
-    { name = "zernikepy" },
 ]
 mcs = [
     { name = "h5py" },
@@ -355,12 +353,10 @@ requires-dist = [
     { name = "numpy", marker = "extra == 'imaging'", specifier = ">=2.4.6" },
     { name = "numpy", marker = "extra == 'mcs'", specifier = ">=2.4.6" },
     { name = "pooch", marker = "extra == 'imaging'", specifier = ">=1.9.0" },
-    { name = "psf-generator", marker = "extra == 'imaging'", specifier = "<=0.0.2" },
     { name = "scipy", marker = "extra == 'imaging'", specifier = ">=1.17.1" },
     { name = "scipy", marker = "extra == 'mcs'", specifier = ">=1.17.1" },
     { name = "torch", marker = "extra == 'imaging'", specifier = ">=2.15.0", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torch", marker = "extra == 'mcs'", specifier = ">=2.15.0", index = "https://download.pytorch.org/whl/cpu" },
-    { name = "zernikepy", marker = "extra == 'imaging'", specifier = ">=0.0.5" },
 ]
 provides-extras = ["imaging", "mcs"]
 
