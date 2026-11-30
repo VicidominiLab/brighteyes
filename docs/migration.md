@@ -103,6 +103,7 @@ says otherwise.
 | `FRC_lib.radial_profile` | `radial_profile` |
 | `FRC_lib.smooth` | `smooth` |
 | `Tools_lib.sigmoid` | `radial_sigmoid` |
+| `brighteyes_flism.tools_phasor.fourier_shift` | `shift_fourier` |
 
 The packages `brighteyes_flism` and `brighteyes_mcs_dataprep` also exported
 some of these names at their top level, such as `centroid`, `linear_shift` and
@@ -117,6 +118,8 @@ with itself there, so for a fractional shift one bin differs; without
 them with 0. `bin_pixels` sums every pixel of each block, where
 `sum_adjacent_pixel` added only the pixels on the block's diagonal, and it
 crops each spatial axis to a multiple of the block size by its own length.
+`shift_fourier` also accepts a 1D histogram, which made `fourier_shift` raise
+`NameError`.
 
 The two `hann2d` functions took their size in different forms, and
 `hann_window_2d` takes the number of rows first in one tuple:

@@ -14,12 +14,14 @@ from ._arrays import (
     pad_spatial,
     pad_tensor,
     reorder_axes,
+    shift_fourier,
     shift_linear,
     unpad_spatial,
     upsample,
 )
 from ._convolution import partial_convolution, partial_convolution_rfft
 from ._device import select_device
+from ._registration import phase_cross_correlation
 from ._signal import hann_window_2d, radial_profile, radial_sigmoid, smooth
 
 __all__ = [
@@ -38,10 +40,12 @@ __all__ = [
     "pad_tensor",
     "partial_convolution",
     "partial_convolution_rfft",
+    "phase_cross_correlation",
     "radial_profile",
     "radial_sigmoid",
     "reorder_axes",
     "select_device",
+    "shift_fourier",
     "shift_linear",
     "smooth",
     "unpad_spatial",

@@ -24,8 +24,12 @@ from torch.fft import fftn
 
 from brighteyes.mcs.dataprep import tools_phasor as dataprep_phasor
 
-from ...common import flatten_finite, median_filter, partial_convolution
-from ...common._registration import phase_cross_correlation
+from ...common import (
+    flatten_finite,
+    median_filter,
+    partial_convolution,
+    phase_cross_correlation,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -66,7 +70,6 @@ __all__ = [
     "estimate_lifetime_from_log",
     "find_shifts_irf_data",
     "find_temporal_shifts",
-    "fourier_shift",
     "g0s0_to_m_phi",
     "m_phi_to_complex",
     "m_phi_to_g0s0",
@@ -884,19 +887,6 @@ def show_flim_equalized(
     ax.add_artist(scalebar)
     plt.tight_layout()
     return fig, ax
-
-
-def fourier_shift(data: Array, shift_angle: float = 0.0) -> FloatArray:
-    """Shift a histogram along its final axis in Fourier space."""
-    if len(data.shape) == 1:
-        w = np.arange(data.shape[0])
-    elif len(data.shape) > 1:
-        w = np.asarray([np.arange(data.shape[0])] * data.shape[1]).T
-        fft_hists = np.fft.fft(data)
-    return cast(
-        "FloatArray",
-        np.abs(np.fft.ifft(fft_hists * np.exp(1j * 2 * np.pi * shift_angle * w))),
-    )
 
 
 def cmap2d(intensity: Array, lifetime: Array, params: dict[str, Any]) -> FloatArray:

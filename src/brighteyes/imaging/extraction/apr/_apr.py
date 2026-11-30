@@ -8,8 +8,7 @@ from typing import TYPE_CHECKING, cast
 import numpy as np
 from scipy.ndimage import fourier_shift, shift
 
-from ....common import hann_window_2d
-from ....common._registration import phase_cross_correlation
+from ....common import hann_window_2d, phase_cross_correlation
 from ._blur import gaussian_blur
 
 if TYPE_CHECKING:
