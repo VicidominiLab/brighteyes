@@ -8,6 +8,7 @@ from typing import Any, cast
 
 import numpy as np
 import torch
+from psf_generator.propagators import VectorialCartesianPropagator
 from psf_generator.utils.zernike import create_special_pupil, create_zernike_aberrations
 from scipy import ndimage as ndi
 from skimage.draw import polygon
@@ -155,6 +156,48 @@ def capture_zernike() -> Arrays:
     return arrays
 
 
+def capture_propagator() -> Arrays:
+    """Compute the focus fields of three propagators set up as `singlePSF` does."""
+    gamma, beta, n = np.deg2rad(45.0), np.deg2rad(90.0), 1.5
+    common = {
+        "apod_factor": True,
+        "n_pix_psf": 48,
+        "fov": 48 * 40.0,
+        "n_pix_pupil": 64,
+        "na": 1.4,
+        "n_i0": n,
+        "wavelength": 485.0 / n,
+        "e0x": np.cos(gamma),
+        "e0y": np.sin(gamma) * np.exp(1j * beta),
+    }
+    zernike = torch.zeros(13)
+    zernike[[4, 7, 12]] = torch.as_tensor([0.5, -0.3, 0.2]).float()
+    cases: list[dict[str, Any]] = [
+        {"defocus_min": 0.0, "defocus_max": 0.0, "n_defocus": 1},
+        {
+            "defocus_min": -300.0,
+            "defocus_max": 300.0,
+            "n_defocus": 3,
+            "envelope": 0.7,
+            "special_phase_mask": "vortex",
+        },
+        {
+            "defocus_min": -150.0,
+            "defocus_max": 150.0,
+            "n_defocus": 2,
+            "zernike_coefficients": zernike,
+        },
+    ]
+    arrays = {"source": source("psf-generator")}
+    for i, case in enumerate(cases):
+        kwargs = common | case
+        propagator = VectorialCartesianPropagator(**kwargs, device="cpu")
+        arrays[f"field_{i}"] = propagator.compute_focus_field().numpy()
+        for key, value in kwargs.items():
+            arrays[f"kwargs_{i}_{key}"] = np.asarray(value)
+    return arrays
+
+
 CAPTURES: dict[str, Callable[[], Arrays]] = {
     "r2_score": capture_r2_score,
     "rotate": capture_rotate,
@@ -163,6 +206,7 @@ CAPTURES: dict[str, Callable[[], Arrays]] = {
     "polygon": capture_polygon,
     "lowess": capture_lowess,
     "zernike": capture_zernike,
+    "propagator": capture_propagator,
 }
 
 

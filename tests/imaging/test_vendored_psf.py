@@ -1,9 +1,11 @@
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
 
 from brighteyes.imaging.psf.sim._polygon import polygon
+from brighteyes.imaging.psf.sim._propagator import VectorialCartesianPropagator
 from brighteyes.imaging.psf.sim._zernike import (
     ZERNIKE_NAMES,
     create_special_pupil,
@@ -50,3 +52,19 @@ def test_zernike_names_match_zernikepy() -> None:
             for name, index in zip(data["names"], data["indices"], strict=True)
         ]
     assert list(ZERNIKE_NAMES.items()) == expected
+
+
+def test_propagator_matches_psf_generator() -> None:
+    """Compute the same focus fields as psf-generator's vectorial propagator."""
+    with np.load(VENDORED / "propagator.npz") as data:
+        for i in range(3):
+            prefix = f"kwargs_{i}_"
+            kwargs: dict[str, Any] = {
+                key.removeprefix(prefix): (
+                    torch.from_numpy(data[key]) if data[key].ndim else data[key].item()
+                )
+                for key in data.files
+                if key.startswith(prefix)
+            }
+            field = VectorialCartesianPropagator(**kwargs).compute_focus_field()
+            assert torch.equal(field, torch.from_numpy(data[f"field_{i}"]))

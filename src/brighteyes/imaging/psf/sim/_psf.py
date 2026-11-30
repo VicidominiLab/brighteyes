@@ -10,10 +10,10 @@ from typing import TYPE_CHECKING, cast
 import numpy as np
 import torch
 from numpy.typing import NDArray
-from psf_generator.propagators import VectorialCartesianPropagator
 
 from ...convolution import partial_convolution
 from ._detector import custom_detector
+from ._propagator import VectorialCartesianPropagator
 from ._zernike import ZERNIKE_NAMES, create_special_pupil, create_zernike_aberrations
 
 if TYPE_CHECKING:
