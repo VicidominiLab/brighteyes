@@ -246,22 +246,23 @@ def create_special_pupil(
     """
     valid_names = [None, "vortex", "halfmoon-h", "halfmoon-v", "tophat"]
     kx, ky = create_pupil_mesh(n_pixels=n_pix_pupil)
-    if name is None:
-        phase_mask = torch.zeros(n_pix_pupil, n_pix_pupil)
-    elif name == "vortex":
-        phase_mask = torch.atan2(kx, ky)
-    elif name == "halfmoon-h":
-        phase_mask = torch.zeros(n_pix_pupil, n_pix_pupil)
-        phase_mask[0 : n_pix_pupil // 2, :] = torch.pi
-    elif name == "halfmoon-v":
-        phase_mask = torch.zeros(n_pix_pupil, n_pix_pupil)
-        phase_mask[:, 0 : n_pix_pupil // 2] = torch.pi
-    elif name == "tophat":
-        inner_disk = kx**2 + ky**2 - tophat_radius**2
-        phase_mask = torch.where(inner_disk > 0, torch.pi, 0)
-    else:
-        raise ValueError(
-            f"Invalid name for the special pupil {name}, "
-            f"choose one of the following: {valid_names}"
-        )
+    match name:
+        case None:
+            phase_mask = torch.zeros(n_pix_pupil, n_pix_pupil)
+        case "vortex":
+            phase_mask = torch.atan2(kx, ky)
+        case "halfmoon-h":
+            phase_mask = torch.zeros(n_pix_pupil, n_pix_pupil)
+            phase_mask[0 : n_pix_pupil // 2, :] = torch.pi
+        case "halfmoon-v":
+            phase_mask = torch.zeros(n_pix_pupil, n_pix_pupil)
+            phase_mask[:, 0 : n_pix_pupil // 2] = torch.pi
+        case "tophat":
+            inner_disk = kx**2 + ky**2 - tophat_radius**2
+            phase_mask = torch.where(inner_disk > 0, torch.pi, 0)
+        case _:
+            raise ValueError(
+                f"Invalid name for the special pupil {name}, "
+                f"choose one of the following: {valid_names}"
+            )
     return torch.exp(1j * phase_mask).to(torch.complex64)
