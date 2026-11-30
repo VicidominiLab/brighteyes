@@ -1,11 +1,18 @@
 # Origin: VicidominiLab/BrightEyes-MCS-Reader, src/brighteyes_mcs_reader/reader_legacy.py at 8b81d62.
 """Legacy reader helpers for BrightEyes MCS HDF5 files."""
 
+from __future__ import annotations
+
 import re
 import warnings
+from typing import TYPE_CHECKING, Any
 
 import h5py
 import numpy as np
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from os import PathLike
 
 __all__ = ["MCSMetadata", "load", "metadata", "metadata_load", "metadata_print"]
 
@@ -23,7 +30,7 @@ DATASET_KEY_ALIASES = {
 }
 
 
-def _attrs_for_first_group(h5_file, paths):
+def _attrs_for_first_group(h5_file: h5py.File, paths: Iterable[str]) -> Any:
     for path in paths:
         key = str(path).strip("/")
         if key in h5_file and isinstance(h5_file[key], h5py.Group):
@@ -31,14 +38,14 @@ def _attrs_for_first_group(h5_file, paths):
     return {}
 
 
-def _get_attr(attrs, key, default=None):
+def _get_attr(attrs: Any, key: str, default: Any = None) -> Any:
     try:
         return attrs.get(key, default)
     except AttributeError:
         return default
 
 
-def _get_attr_any(attrs, keys, default=None):
+def _get_attr_any(attrs: Any, keys: Iterable[str], default: Any = None) -> Any:
     for key in keys:
         value = _get_attr(attrs, key, None)
         if value is not None:
@@ -46,7 +53,7 @@ def _get_attr_any(attrs, keys, default=None):
     return default
 
 
-def _as_float(value, default=np.nan):
+def _as_float(value: Any, default: float = np.nan) -> float:
     try:
         value = float(value)
     except (TypeError, ValueError):
@@ -54,7 +61,7 @@ def _as_float(value, default=np.nan):
     return value if np.isfinite(value) else default
 
 
-def _calibrated_offset_um(attrs, axis, calibration_um_per_v):
+def _calibrated_offset_um(attrs: Any, axis: str, calibration_um_per_v: float) -> float:
     offset_um = _as_float(_get_attr(attrs, f"offset_{axis}_um", np.nan))
     if np.isfinite(offset_um):
         return offset_um
@@ -65,7 +72,7 @@ def _calibrated_offset_um(attrs, axis, calibration_um_per_v):
     return np.nan
 
 
-def _spacing_from_range(range_um, count):
+def _spacing_from_range(range_um: object, count: object) -> float:
     range_um = _as_float(range_um, np.nan)
     count = _as_float(count, np.nan)
     if not np.isfinite(range_um) or not np.isfinite(count) or count <= 0:
@@ -75,7 +82,7 @@ def _spacing_from_range(range_um, count):
     return range_um / (count - 1)
 
 
-def _resolve_dataset(h5_file, key):
+def _resolve_dataset(h5_file: h5py.File, key: object) -> h5py.Dataset:
     candidates = DATASET_KEY_ALIASES.get(str(key).strip("/"), (str(key).strip("/"),))
     for candidate in candidates:
         if candidate in h5_file and isinstance(h5_file[candidate], h5py.Dataset):
@@ -87,7 +94,7 @@ def _resolve_dataset(h5_file, key):
 class MCSMetadata:
     """Metadata read from a BrightEyes MCS HDF5 file."""
 
-    def __init__(self, h5_file):
+    def __init__(self, h5_file: h5py.File) -> None:
         self.version = h5_file.attrs.get("data_format_version", "unknown")
         self.comment = h5_file.attrs.get("comment", "")
 
@@ -234,7 +241,7 @@ class MCSMetadata:
         )
 
     @property
-    def pxdwelltime(self):
+    def pxdwelltime(self) -> Any:
         """Pixel dwell time in microseconds."""
         value = _as_float(self.pixel_dwell_time_us, np.nan)
         if np.isfinite(value):
@@ -242,17 +249,17 @@ class MCSMetadata:
         return self.dt * self.nbin
 
     @property
-    def frametime(self):
+    def frametime(self) -> Any:
         """Frame duration in seconds."""
         return self.pxdwelltime * self.nx * self.ny / 1e6
 
     @property
-    def framerate(self):
+    def framerate(self) -> Any:
         """Frame rate in hertz."""
         return 1 / self.frametime
 
     @property
-    def dx(self):
+    def dx(self) -> float:
         """Pixel size along x in micrometers."""
         value = _as_float(self.pixel_size_x_um, np.nan)
         if np.isfinite(value):
@@ -260,7 +267,7 @@ class MCSMetadata:
         return _spacing_from_range(self.rangex, self.nx)
 
     @property
-    def dy(self):
+    def dy(self) -> float:
         """Pixel size along y in micrometers."""
         value = _as_float(self.pixel_size_y_um, np.nan)
         if np.isfinite(value):
@@ -268,7 +275,7 @@ class MCSMetadata:
         return _spacing_from_range(self.rangey, self.ny)
 
     @property
-    def dz(self):
+    def dz(self) -> float:
         """Pixel size along z in micrometers."""
         value = _as_float(self.pixel_size_z_um, np.nan)
         if np.isfinite(value):
@@ -276,31 +283,31 @@ class MCSMetadata:
         return _spacing_from_range(self.rangez, self.nz)
 
     @property
-    def pxszizes(self):
+    def pxszizes(self) -> list[float]:
         """Pixel sizes in z, y, x order, preserving the legacy attribute name."""
         return [self.dz, self.dy, self.dx]
 
     @property
-    def pxsizes(self):
+    def pxsizes(self) -> list[float]:
         """Pixel sizes in z, y, x order."""
         return self.pxszizes
 
     @property
-    def nmicroim(self):
+    def nmicroim(self) -> Any:
         """Total number of microimages read during the measurement."""
         return self.nx * self.ny * self.nz * self.nrep * self.nbin
 
     @property
-    def ndatapoints(self):
+    def ndatapoints(self) -> Any:
         """Total number of transferred words."""
         return 2 * self.nmicroim
 
     @property
-    def duration(self):
+    def duration(self) -> Any:
         """Measurement duration in seconds."""
         return self.nmicroim * self.dt * 1e-6
 
-    def _load_dfd_metadata_from_bitfile_name(self):
+    def _load_dfd_metadata_from_bitfile_name(self) -> None:
         if self._dfd_metadata_loaded:
             return
 
@@ -310,19 +317,21 @@ class MCSMetadata:
         )
 
     @property
-    def dfd_freq(self):
+    def dfd_freq(self) -> Any:
         """DFD laser cycle frequency in MHz when it can be inferred."""
         self._load_dfd_metadata_from_bitfile_name()
         return self._dfd_freq
 
     @property
-    def dfd_nbins(self):
+    def dfd_nbins(self) -> Any:
         """DFD histogram bin count when it can be inferred."""
         self._load_dfd_metadata_from_bitfile_name()
         return self._dfd_nbins
 
     @staticmethod
-    def parse_dfd_metadata_from_bitfile_name(bitfile="", default_cycle_mhz=40):
+    def parse_dfd_metadata_from_bitfile_name(
+        bitfile: object = "", default_cycle_mhz: float = 40
+    ) -> tuple[float, int | None]:
         """Infer DFD metadata from a bitfile name token like ``40M91``."""
         filename = str(bitfile).replace("\\", "/").split("/")[-1]
         match = re.search(r"(?P<cycle>\d+)M(?P<bins>\d+)", filename, re.IGNORECASE)
@@ -338,7 +347,7 @@ class MCSMetadata:
 
         return parsed_cycle_mhz, parsed_bins
 
-    def Print(self):
+    def Print(self) -> None:
         """Print metadata fields using the legacy method name."""
         for name, value in vars(self).items():
             print(name, end="")
@@ -349,7 +358,7 @@ class MCSMetadata:
 metadata = MCSMetadata
 
 
-def _warn_dfd_metadata_fallback(filename, default_cycle_mhz):
+def _warn_dfd_metadata_fallback(filename: str, default_cycle_mhz: float) -> None:
     warnings.warn(
         (
             "\n"
@@ -369,18 +378,20 @@ def _warn_dfd_metadata_fallback(filename, default_cycle_mhz):
     )
 
 
-def metadata_load(fname):
+def metadata_load(fname: str | PathLike[str]) -> MCSMetadata:
     """Load metadata from a BrightEyes MCS HDF5 file."""
     with h5py.File(fname, "r") as h5_file:
         return MCSMetadata(h5_file)
 
 
-def metadata_print(fname):
+def metadata_print(fname: str | PathLike[str]) -> None:
     """Print metadata from a BrightEyes MCS HDF5 file."""
     metadata_load(fname).Print()
 
 
-def load(fname, key="data", data_format="numpy"):
+def load(
+    fname: str | PathLike[str], key: str = "data", data_format: str = "numpy"
+) -> tuple[np.ndarray | h5py.Dataset, MCSMetadata]:
     """Load a dataset and metadata from a BrightEyes MCS HDF5 file."""
     if data_format == "numpy":
         with h5py.File(fname, "r") as h5_file:
