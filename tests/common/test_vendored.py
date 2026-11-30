@@ -2,7 +2,7 @@ from pathlib import Path
 
 import numpy as np
 
-from brighteyes.common._registration import phase_cross_correlation
+from brighteyes.common import phase_cross_correlation
 from brighteyes.common._signal import lowess
 
 VENDORED = Path(__file__).resolve().parents[1] / "data" / "vendored"
