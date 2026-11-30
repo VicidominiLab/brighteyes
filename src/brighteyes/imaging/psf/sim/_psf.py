@@ -11,8 +11,7 @@ import numpy as np
 import torch
 from numpy.typing import NDArray
 
-from ....common import select_device
-from ...convolution import partial_convolution
+from ....common import partial_convolution, select_device
 from ._detector import custom_detector
 from ._propagator import VectorialCartesianPropagator
 from ._zernike import ZERNIKE_NAMES, create_special_pupil, create_zernike_aberrations

@@ -12,8 +12,6 @@ import torch
 
 from brighteyes.mcs.dataprep import Alignment
 
-from ..convolution import partial_convolution
-
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
@@ -27,7 +25,6 @@ __all__ = [
     "generate_truncated_exponential",
     "median_filter",
     "pad_tensor",
-    "partial_convolution",
     "plot_dataset",
 ]
 
