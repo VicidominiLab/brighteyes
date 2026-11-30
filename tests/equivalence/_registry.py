@@ -9,7 +9,7 @@ import numpy as np
 import torch
 
 from ._compare import assert_same
-from ._relocations import paths, removed
+from ._relocations import adapters, members, paths, removed
 
 SKIP_FILE_IO: Final[str] = "reads or writes files"
 SKIP_PLOT_ONLY: Final[str] = "only draws a figure"
@@ -44,6 +44,8 @@ def new_path(old: str) -> str:
     ValueError
         If the original name was removed or has no known package prefix.
     """
+    if old in members:
+        return members[old]
     module, separator, qualname = old.partition(":")
     name, member_separator, member = qualname.partition(".")
     original = f"{module}:{name}"
@@ -64,10 +66,16 @@ def resolve(path: str) -> Any:
 
 
 def run(case: Case) -> None:
-    """Call the old and the moved object with equal seeds and compare the results."""
+    """Call the old and the moved object with equal seeds and compare the results.
+
+    An adapter registered for the old name wraps the moved object, so the old
+    call pattern reaches a function that merged into another.
+    """
     results = []
     for path in (case.old, new_path(case.old)):
         target = resolve(path)
+        if path != case.old and case.old in adapters:
+            target = adapters[case.old](target)
         random.seed(0)
         np.random.seed(0)
         torch.manual_seed(0)
