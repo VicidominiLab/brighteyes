@@ -12,7 +12,7 @@ VENDORED = Path(__file__).resolve().parents[1] / "data" / "vendored"
 
 
 def test_r2_score_matches_scikit_learn() -> None:
-    """Reproduce scikit-learn's R² score, including constant references."""
+    """Reproduce scikit-learn's R2 score, including constant references."""
     with np.load(VENDORED / "r2_score.npz") as data:
         for i in range(5):
             assert (
