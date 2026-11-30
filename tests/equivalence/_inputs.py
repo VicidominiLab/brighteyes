@@ -27,7 +27,7 @@ def ism_psf() -> np.ndarray:
         [np.exp(-((x - dx) ** 2 + (y - dy) ** 2) / (2 * 2.0**2)) for dx, dy in shifts],
         axis=-1,
     )
-    # ndarray.sum with an axis tuple is typed Any, and the sum is an ndarray.
+    # ndarray.sum with an axis tuple is typed Any, and the quotient is an ndarray.
     return cast("np.ndarray", psf / psf.sum(axis=(0, 1), keepdims=True))
 
 

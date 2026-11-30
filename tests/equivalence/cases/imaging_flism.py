@@ -70,7 +70,7 @@ def _lifetime_map() -> tuple[np.ndarray, np.ndarray]:
 
 def _phasor_map() -> np.ndarray:
     summed = flim_stack().sum(-1)
-    # Indexing the FFT and summing are typed Any, and the quotient is an ndarray.
+    # ndarray.sum is typed Any, and the quotient is an ndarray.
     return cast(
         "np.ndarray", np.fft.fft(summed, axis=-1)[..., 1].conj() / summed.sum(-1)
     )

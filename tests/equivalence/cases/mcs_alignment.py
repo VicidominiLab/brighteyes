@@ -23,7 +23,7 @@ def _data(**kwargs: Any) -> np.ndarray:
 
 
 def _irf(center: float = 3.0, width: float = 0.8) -> np.ndarray:
-    # Arithmetic on the arange array is typed Any, and the result is an ndarray.
+    # np.exp is typed Any, and the result is an ndarray.
     return cast(
         "np.ndarray", np.exp(-((np.arange(BINS) - center) ** 2) / (2 * width**2)) + 1e-4
     )
@@ -96,7 +96,7 @@ def _scaled_model(
     scale: float = 1.0,
 ) -> np.ndarray:
     decay = np.exp(-np.mod(t, period) / tau)
-    # ndarray.sum is typed Any, and the quotient is an ndarray.
+    # np.exp is typed Any, so the quotient is too; it is an ndarray.
     return cast("np.ndarray", C * scale * decay / decay.sum())
 
 

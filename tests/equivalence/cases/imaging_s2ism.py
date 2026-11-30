@@ -322,7 +322,9 @@ def _amd_stop(
     )
 
 
-def _amd_update_inputs() -> tuple[torch.Tensor, torch.Tensor, Any, Any, float]:
+def _amd_update_inputs() -> tuple[
+    torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, float
+]:
     psf = torch.from_numpy(_psf_stack())
     image = torch.from_numpy(ism_dataset()[:31, :31])
     obj = torch.from_numpy(np.random.default_rng(0).uniform(1, 2, (2, 31, 31)))

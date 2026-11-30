@@ -48,7 +48,7 @@ def _check_array(old: np.ndarray | np.generic, new: object, path: str) -> None:
         raise _fail(path, str(error)) from None
 
 
-def _compare(old: Any, new: Any, path: str, seen: set[tuple[int, int]]) -> None:
+def _compare(old: object, new: Any, path: str, seen: set[tuple[int, int]]) -> None:
     match old:
         case Figure() | Axes():
             if not isinstance(new, Figure | Axes):
