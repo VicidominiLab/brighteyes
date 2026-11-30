@@ -2,9 +2,11 @@
 
 import hashlib
 import json
+from collections.abc import Callable
 from importlib import import_module
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 import torch
@@ -16,7 +18,9 @@ from ._examples import numerical_arrays
 
 
 def test_deconv3_matches_saved_notebook_results(
-    cpu_environment, reference_arrays, diagnostics_dir
+    cpu_environment: None,
+    reference_arrays: Callable[..., None],
+    diagnostics_dir: Path | None,
 ) -> None:
     """Reproduce each measured-data notebook stage and its saved arrays."""
     raw_path = datasets.fetch("tomm20-deconv3-raw-small")
@@ -29,7 +33,7 @@ def test_deconv3_matches_saved_notebook_results(
         psf = archive["psf_ism"]
     np.random.seed(0)
     torch.manual_seed(0)
-    namespace = {
+    namespace: dict[str, Any] = {
         "np": np,
         "torch": torch,
         "data": raw,

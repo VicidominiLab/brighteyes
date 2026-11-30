@@ -3,11 +3,13 @@
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
+import pytest
 
 
-def test_phantom_accumulation_starts_from_zero(monkeypatch) -> None:
+def test_phantom_accumulation_starts_from_zero(monkeypatch: pytest.MonkeyPatch) -> None:
     """Build clean phantom backgrounds even when empty arrays contain old data."""
     root = Path(__file__).resolve().parents[2]
     notebook = json.loads(
@@ -18,12 +20,12 @@ def test_phantom_accumulation_starts_from_zero(monkeypatch) -> None:
     )
     original_empty = np.empty
 
-    def poisoned_empty(*args, **kwargs):
+    def poisoned_empty(*args: Any, **kwargs: Any) -> np.ndarray:
         result = original_empty(*args, **kwargs)
         result.fill(7)
         return result
 
-    context = {
+    context: dict[str, Any] = {
         "np": np,
         "grid": SimpleNamespace(pxsizex=40),
         "emPar": SimpleNamespace(airy_unit=575),

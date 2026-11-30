@@ -6,7 +6,7 @@ import platform
 import re
 from importlib.metadata import version
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 import numpy as np
 import torch
@@ -81,7 +81,7 @@ def record_environment(directory: Path) -> None:
     destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
-def comparison_report(actual: np.ndarray, expected: np.ndarray) -> dict:
+def comparison_report(actual: np.ndarray, expected: np.ndarray) -> dict[str, Any]:
     """Measure array differences without choosing a numerical tolerance."""
     report = {
         "actual_shape": list(actual.shape),

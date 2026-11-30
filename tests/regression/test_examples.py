@@ -3,7 +3,9 @@
 import hashlib
 import json
 import shutil
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -17,7 +19,7 @@ data_dir = Path(__file__).parents[1] / "data"
 manifest = json.loads((data_dir / "manifest.json").read_text("utf-8"))
 
 
-def check_capture(name: str, entry: dict, input_path: Path) -> None:
+def check_capture(name: str, entry: dict[str, Any], input_path: Path) -> None:
     """Check that provenance describes the frozen files and computation."""
     metadata = json.loads((data_dir / entry["capture"]).read_text("utf-8"))
     assert metadata["example"] == name
@@ -44,7 +46,7 @@ def check_capture(name: str, entry: dict, input_path: Path) -> None:
 
 @pytest.mark.parametrize("name, entry", tuple(manifest.items()), ids=tuple(manifest))
 def test_example_matches_saved_cpu_result(
-    name: str, entry: dict, reference_arrays
+    name: str, entry: dict[str, Any], reference_arrays: Callable[..., None]
 ) -> None:
     """Reproduce each saved numerical example result from its fixed input."""
     if entry["status"] == "unavailable":
@@ -65,7 +67,9 @@ def test_example_matches_saved_cpu_result(
 
 
 @pytest.mark.parametrize("field", ("parameters", "sha256", "shape"))
-def test_capture_rejects_changed_metadata(field, tmp_path, monkeypatch):
+def test_capture_rejects_changed_metadata(
+    field: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Reject provenance that no longer describes the recorded computation."""
     entry = manifest["ism-apr"]
     metadata = json.loads((data_dir / entry["capture"]).read_text("utf-8"))
@@ -84,11 +88,11 @@ def test_capture_rejects_changed_metadata(field, tmp_path, monkeypatch):
         check_capture("ism-apr", entry, datasets.fetch(entry["dataset"]))
 
 
-def test_regression_rejects_changed_result(monkeypatch):
+def test_regression_rejects_changed_result(monkeypatch: pytest.MonkeyPatch) -> None:
     """Fail the example regression when one computed pixel changes."""
     original = execute
 
-    def changed_result(*args, **kwargs):
+    def changed_result(*args: Any, **kwargs: Any) -> dict[str, np.ndarray]:
         result = original(*args, **kwargs)
         result["result_1"][0, 0, 0] += 1
         return result

@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 from collections.abc import Generator
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -22,12 +23,12 @@ def checkout_tmp_path() -> Generator[Path, None, None]:
 
 
 @pytest.fixture
-def capture():
+def capture() -> dict[str, Any]:
     """Load the capture command without executing its entry point."""
     return runpy.run_path(str(Path("scripts/capture_example_results.py")))
 
 
-def test_crop_preserves_nonspatial_axes(capture):
+def test_crop_preserves_nonspatial_axes(capture: dict[str, Any]) -> None:
     """Crop spatial axes without reducing time bins or detector channels."""
     source = np.arange(2 * 3 * 40 * 44 * 7 * 9).reshape(2, 3, 40, 44, 7, 9)
     cropped, selection = capture["crop_spatial"](source, (2, 3), size=32)
@@ -35,7 +36,9 @@ def test_crop_preserves_nonspatial_axes(capture):
     assert selection == [[0, 2], [0, 3], [4, 36], [6, 38], [0, 7], [0, 9]]
 
 
-def test_capture_refuses_existing_results(capture, tmp_path):
+def test_capture_refuses_existing_results(
+    capture: dict[str, Any], tmp_path: Path
+) -> None:
     """Refuse to replace a previous reference result."""
     output = tmp_path / "baseline"
     output.mkdir()
@@ -52,7 +55,9 @@ def test_capture_refuses_existing_results(capture, tmp_path):
     assert original.read_bytes() == content
 
 
-def test_capture_preserves_output_values(capture, tmp_path):
+def test_capture_preserves_output_values(
+    capture: dict[str, Any], tmp_path: Path
+) -> None:
     """Persist outputs separately from the inputs used to compute them."""
     expected = np.arange(6, dtype=np.float32).reshape(2, 3)
     capture["write_capture"](
@@ -69,7 +74,9 @@ def test_capture_preserves_output_values(capture, tmp_path):
     }
 
 
-def test_capture_reference_survives_replaced_pr_history(capture):
+def test_capture_reference_survives_replaced_pr_history(
+    capture: dict[str, Any],
+) -> None:
     """Keep the reference source available without the replaced PR branches."""
     subprocess.run(
         ["git", "merge-base", "--is-ancestor", capture["source_revision"], "HEAD"],
@@ -79,7 +86,9 @@ def test_capture_reference_survives_replaced_pr_history(capture):
     )
 
 
-def test_capture_uses_reference_source_with_relative_cache(checkout_tmp_path):
+def test_capture_uses_reference_source_with_relative_cache(
+    checkout_tmp_path: Path,
+) -> None:
     """Run the fixed source from a cache path relative to the checkout."""
     root = Path(__file__).parents[2]
     subprocess.run(

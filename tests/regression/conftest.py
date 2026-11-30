@@ -38,7 +38,9 @@ def cpu_environment() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def diagnostics_dir(request, cpu_environment) -> Path | None:
+def diagnostics_dir(
+    request: pytest.FixtureRequest, cpu_environment: None
+) -> Path | None:
     """Separate optional numerical artifacts by test without exporting paths."""
     output = os.environ.get("IMAGING_DIAGNOSTICS_DIR")
     if output is None:
@@ -51,6 +53,6 @@ def diagnostics_dir(request, cpu_environment) -> Path | None:
 
 
 @pytest.fixture
-def reference_arrays(diagnostics_dir) -> Callable:
+def reference_arrays(diagnostics_dir: Path | None) -> Callable[..., None]:
     """Compare reference arrays and optionally export numerical diagnostics."""
     return partial(assert_reference, directory=diagnostics_dir)

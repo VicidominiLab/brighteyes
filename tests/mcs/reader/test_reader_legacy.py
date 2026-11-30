@@ -1,11 +1,13 @@
 # Origin: VicidominiLab/BrightEyes-MCS-Reader, tests/test_reader_legacy.py at 8b81d62.
+from pathlib import Path
+
 import h5py
 import numpy as np
 
 from brighteyes.mcs.reader import reader_legacy
 
 
-def _write_minimal_v006_file(path):
+def _write_minimal_v006_file(path: Path) -> np.ndarray:
     analog = np.arange(4, dtype=np.int16).reshape(1, 1, 1, 1, 2, 2)
 
     with h5py.File(path, "w") as h5:
@@ -39,7 +41,7 @@ def _write_minimal_v006_file(path):
     return analog
 
 
-def test_load_v006_analog_aliases(tmp_path):
+def test_load_v006_analog_aliases(tmp_path: Path) -> None:
     """Load v0.0.6 analog data under both of its keys."""
     path = tmp_path / "minimal_v006.h5"
     analog = _write_minimal_v006_file(path)

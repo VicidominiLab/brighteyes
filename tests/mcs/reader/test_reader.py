@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 import pytest
 from numpy.testing import assert_array_equal
@@ -13,10 +15,15 @@ from brighteyes.mcs.reader import (
     read_signal,
 )
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 h5py = pytest.importorskip("h5py")
 
 
-def _write_h5(path):
+def _write_h5(
+    path: Path,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     raw = np.arange(2 * 3 * 4 * 5 * 8 * 2, dtype=np.uint16).reshape(2, 3, 4, 5, 8, 2)
     output = raw.sum(axis=-1)
     reference = np.arange(8 * 2, dtype=np.float32).reshape(8, 2)
@@ -101,7 +108,7 @@ def _write_h5(path):
     return raw, output, reference.sum(axis=1), irf.sum(axis=1)
 
 
-def test_is_brightemcs_h5_and_list_datasets(tmp_path):
+def test_is_brightemcs_h5_and_list_datasets(tmp_path: Path) -> None:
     """Recognise a BrightEyes MCS file and list its default, reference and IRF data."""
     filename = tmp_path / "sample.h5"
     _write_h5(filename)
@@ -116,7 +123,7 @@ def test_is_brightemcs_h5_and_list_datasets(tmp_path):
     assert any(info.kind == "irf" for info in infos)
 
 
-def test_read_default_output_signal(tmp_path):
+def test_read_default_output_signal(tmp_path: Path) -> None:
     """Read the default output as a Y, X, H signal with its timing attributes."""
     filename = tmp_path / "sample.h5"
     _, output, _, _ = _write_h5(filename)
@@ -136,7 +143,7 @@ def test_read_default_output_signal(tmp_path):
     }
 
 
-def test_read_raw_channel_index_and_sum(tmp_path):
+def test_read_raw_channel_index_and_sum(tmp_path: Path) -> None:
     """Read one raw channel, or the sum of all channels."""
     filename = tmp_path / "sample.h5"
     raw, _, _, _ = _write_h5(filename)
@@ -154,7 +161,7 @@ def test_read_raw_channel_index_and_sum(tmp_path):
     assert signal.attrs["h5_selection"]["channel"] == "sum"
 
 
-def test_read_reference_and_irf_aliases(tmp_path):
+def test_read_reference_and_irf_aliases(tmp_path: Path) -> None:
     """Read the reference and IRF traces through their aliases."""
     filename = tmp_path / "sample.h5"
     _, _, reference, irf = _write_h5(filename)
@@ -171,7 +178,7 @@ def test_read_reference_and_irf_aliases(tmp_path):
     assert signal.attrs["irf"] is True
 
 
-def test_explicit_dataset_path_and_byte_string_attrs(tmp_path):
+def test_explicit_dataset_path_and_byte_string_attrs(tmp_path: Path) -> None:
     """Read an explicit dataset path and decode byte-string attributes."""
     filename = tmp_path / "sample.h5"
     raw, _, _, _ = _write_h5(filename)
@@ -183,7 +190,7 @@ def test_explicit_dataset_path_and_byte_string_attrs(tmp_path):
     assert attrs["string_array"] == ["alpha", "beta"]
 
 
-def test_malformed_axes_raise(tmp_path):
+def test_malformed_axes_raise(tmp_path: Path) -> None:
     """Raise `ValueError` when the axis order names no y axis."""
     filename = tmp_path / "bad.h5"
     with h5py.File(filename, "w") as handle:
@@ -198,7 +205,7 @@ def test_malformed_axes_raise(tmp_path):
         read_signal(filename)
 
 
-def test_missing_default_raises(tmp_path):
+def test_missing_default_raises(tmp_path: Path) -> None:
     """Raise `ValueError` when the file has no default data."""
     filename = tmp_path / "bad.h5"
     with h5py.File(filename, "w") as handle:

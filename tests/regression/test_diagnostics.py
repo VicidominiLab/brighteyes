@@ -1,6 +1,7 @@
 """Check numerical failure reports without changing comparison semantics."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -8,7 +9,7 @@ import pytest
 from ._diagnostics import assert_reference, record_environment
 
 
-def test_report_preserves_unsigned_difference_and_arrays(tmp_path) -> None:
+def test_report_preserves_unsigned_difference_and_arrays(tmp_path: Path) -> None:
     """Report signed differences without wrapping unsigned arithmetic."""
     actual = np.array([0, 4], dtype=np.uint8)
     expected = np.array([10, 4], dtype=np.uint8)
@@ -24,7 +25,7 @@ def test_report_preserves_unsigned_difference_and_arrays(tmp_path) -> None:
         np.testing.assert_array_equal(saved["expected"], expected, strict=True)
 
 
-def test_report_keeps_dtype_mismatch_a_failure(tmp_path) -> None:
+def test_report_keeps_dtype_mismatch_a_failure(tmp_path: Path) -> None:
     """Reject changed integer width even when numerical values match."""
     with pytest.raises(AssertionError, match="dtype"):
         assert_reference(
@@ -39,7 +40,7 @@ def test_report_keeps_dtype_mismatch_a_failure(tmp_path) -> None:
     assert report["actual_dtype"] != report["expected_dtype"]
 
 
-def test_report_accepts_matching_nan_mask_and_zero_scale(tmp_path) -> None:
+def test_report_accepts_matching_nan_mask_and_zero_scale(tmp_path: Path) -> None:
     """Preserve matching masked values without inventing a relative error."""
     values = np.array([np.nan, 0.0])
     assert_reference(values, values.copy(), "masked", directory=tmp_path)
@@ -49,7 +50,7 @@ def test_report_accepts_matching_nan_mask_and_zero_scale(tmp_path) -> None:
     assert report["actual_nonfinite"] == 1
 
 
-def test_report_preserves_shape_mismatch(tmp_path) -> None:
+def test_report_preserves_shape_mismatch(tmp_path: Path) -> None:
     """Record changed dimensions without masking the assertion failure."""
     with pytest.raises(AssertionError, match="shapes"):
         assert_reference(np.ones(2), np.ones((1, 2)), "shape", directory=tmp_path)
@@ -60,7 +61,9 @@ def test_report_preserves_shape_mismatch(tmp_path) -> None:
         assert saved["expected"].shape == (1, 2)
 
 
-def test_environment_omits_local_paths_and_unrelated_variables(tmp_path, monkeypatch):
+def test_environment_omits_local_paths_and_unrelated_variables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Exclude private paths and unrelated environment values from artifacts."""
     monkeypatch.setenv("SECRET_TOKEN", "must-not-be-exported")
     monkeypatch.setattr(
@@ -74,7 +77,7 @@ def test_environment_omits_local_paths_and_unrelated_variables(tmp_path, monkeyp
 
 
 @pytest.mark.parametrize("name", ("focus_ism_in", "focus_ism_out"))
-def test_focus_maps_accept_only_subcount_variation(name, tmp_path) -> None:
+def test_focus_maps_accept_only_subcount_variation(name: str, tmp_path: Path) -> None:
     """Accept the approved count margin while retaining exact upstream checks."""
     actual = np.array([0.10722331031598298, 595.0])
     expected = np.array([0.053058485309533165, 595.0])
@@ -90,7 +93,7 @@ def test_focus_maps_accept_only_subcount_variation(name, tmp_path) -> None:
 
 
 @pytest.mark.parametrize("change", ("shape", "dtype"))
-def test_tolerant_comparisons_preserve_array_structure(change) -> None:
+def test_tolerant_comparisons_preserve_array_structure(change: str) -> None:
     """Reject changed dimensions or precision even within a value tolerance."""
     expected = np.array([1.0], dtype=np.float64)
     match change:
@@ -111,7 +114,9 @@ def test_tolerant_comparisons_preserve_array_structure(change) -> None:
         ("ism-frc/result_1_4", 1e-8, 1e-7),
     ),
 )
-def test_float_limits_reject_larger_computational_changes(label, accepted, rejected):
+def test_float_limits_reject_larger_computational_changes(
+    label: str, accepted: float, rejected: float
+) -> None:
     """Accept backend-scale rounding while rejecting larger numerical changes."""
     expected = np.array([1.0])
     assert_reference(expected + accepted, expected, label)
