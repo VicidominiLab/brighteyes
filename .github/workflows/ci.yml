@@ -93,6 +93,12 @@ jobs:
         id: regressions
         run: uv run --no-sync pytest tests/datasets tests/regression
 
+      # the fixtures were captured on Windows, and the step runs even when the
+      # reference tests above fail, so both results show
+      - name: Compare the vendored code with its captured fixtures
+        if: success() || steps.regressions.outcome == 'failure'
+        run: uv run --no-sync pytest tests/common tests/imaging
+
       - name: Repeat the failing numerical stages for diagnosis
         if: failure() && steps.regressions.outcome == 'failure'
         env:
