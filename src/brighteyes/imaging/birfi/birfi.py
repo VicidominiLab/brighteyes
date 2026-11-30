@@ -10,6 +10,7 @@ from scipy.signal import savgol_filter
 from torch.fft import fftn
 
 from ...common import (
+    decay_end_index,
     estimate_lifetime_from_centroid,
     partial_convolution,
     richardson_lucy,
@@ -96,15 +97,9 @@ class Birfi:
             t0 = int(torch.argmin(dy))
 
             # t1: first point after t0 with persistent positive derivative
-            t1 = len(dy) - 1  # fallback to end
-            for i in range(t0 + 1, len(dy) - persistence):
-                avg_diff = dy[i : i + persistence].mean()
-                amplitude = torch.clamp(
-                    self.data[i + persistence, c] - self.data[..., c].min(), 0
-                ).item()
-                if avg_diff > 0 and amplitude > threshold * y_range[c].item():
-                    t1 = i
-                    break
+            t1 = decay_end_index(
+                self.data[:, c], dy, t0, persistence, threshold, y_range[c].item()
+            )
 
             t0s.append(t0)
             t1s.append(t1)

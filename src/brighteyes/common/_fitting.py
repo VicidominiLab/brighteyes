@@ -27,7 +27,9 @@ IntArray = NDArray[np.int64]
 
 
 def gaussian_2d(
-    params: FloatArray, x: FloatArray | IntArray, y: FloatArray | IntArray
+    params: FloatArray | Sequence[float],
+    x: FloatArray | IntArray,
+    y: FloatArray | IntArray,
 ) -> FloatArray:
     """Evaluate a two-dimensional Gaussian."""
     a, x0, y0, sigma, b = params
@@ -94,7 +96,7 @@ def normalized_gaussian_2d(
     x: Array, y: Array, x0: float, y0: float, A: float, sigma: float
 ) -> Array:
     """Evaluate a normalized two-dimensional Gaussian."""
-    gauss = np.exp(-((x - x0) ** 2 + (y - y0) ** 2) / (2 * sigma**2))
+    gauss = gaussian_2d((1, x0, y0, sigma, 0), x, y)
     return cast("Array", A * gauss / np.sum(gauss))
 
 
