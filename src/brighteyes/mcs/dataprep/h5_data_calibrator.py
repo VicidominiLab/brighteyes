@@ -18,7 +18,7 @@ import numpy as np
 
 from brighteyes.mcs.reader import reader_legacy
 
-from ...common import shift_linear
+from ...common import DEFAULT_IRF_ITERATIONS, shift_linear
 from .alignment import Alignment
 from .channel_skew_estimator import estimate_channel_skew
 from .h5_file_hash import channel_fingerprint_file_hash_attrs
@@ -47,7 +47,6 @@ DEFAULT_REFERENCE_TYPE = "ref"
 DEFAULT_FIT_MODE = "model_shift"
 DEFAULT_FIT_TYPE = "likelihood"
 DEFAULT_C_REF = 1.0
-DEFAULT_IRF_ITERATIONS = 300
 DEFAULT_REGULARIZATION = 0
 DEFAULT_CLEAN_IRF = False
 DEFAULT_IRF_CORRECTIONS_TYPE = "median"

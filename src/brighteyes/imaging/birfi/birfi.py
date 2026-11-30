@@ -9,7 +9,7 @@ import torch
 from scipy.signal import savgol_filter
 from torch.fft import fftn
 
-from ...common import median_filter, partial_convolution, select_device
+from ...common import partial_convolution, richardson_lucy, select_device
 from .utils import (
     estimate_lifetime,
     generate_truncated_exponential,
@@ -194,9 +194,6 @@ class Birfi:
                 "Run generate_kernel() first or provide a convolution kernel manually."
             )
 
-        # initialize output tensor
-        x_est = torch.ones_like(self.data, device=self.device)  # shape (time, channel)
-
         # load deconvolution kernel
         kernel = self.kernel.clone().to(self.device)  # shape (time,)
         kernel_t = (
@@ -212,29 +209,9 @@ class Birfi:
         ) - cast("_FitParameters", self.params)["C"].unsqueeze(0).to(self.device)
         y = torch.clamp(y, min=0)
 
-        # RL deconvolution
-        for _ in range(iterations):
-            conv = partial_convolution(
-                x_est, kernel, dim1="xc", dim2="x", axis="x", fourier=(False, True)
-            )
-            conv = torch.clamp(conv, min=eps)  # avoid div by 0
-            relative_blur = y / conv
-            correction = partial_convolution(
-                relative_blur,
-                kernel_t,
-                dim1="xc",
-                dim2="x",
-                axis="x",
-                fourier=(False, True),
-            )
-            x_est = x_est * correction
-            x_est = torch.clamp(x_est, min=0)  # enforce positivity
-            if regularization > 1:
-                x_est = median_filter(
-                    x_est, window_size=regularization, dims=[0], mode="replicate"
-                )  # temporal median filter
-
-        self.irf = x_est
+        self.irf = richardson_lucy(
+            y, kernel, kernel_t, iterations, eps, regularization, labels=("xc", "x")
+        )
 
     def run(
         self,
