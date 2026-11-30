@@ -99,6 +99,10 @@ says otherwise.
 | `Alignment.centroid` | `centroid` |
 | `Alignment.linear_shift`, `brighteyes_flism.tools_phasor.linear_shift` | `shift_linear` |
 | `brighteyes_flism.tools_phasor.sum_adjacent_pixel` | `bin_pixels` |
+| `APR_lib.hann2d`, `FRC_lib.hann2d` | `hann_window_2d`, which takes one `(rows, columns)` tuple |
+| `FRC_lib.radial_profile` | `radial_profile` |
+| `FRC_lib.smooth` | `smooth` |
+| `Tools_lib.sigmoid` | `radial_sigmoid` |
 
 The packages `brighteyes_flism` and `brighteyes_mcs_dataprep` also exported
 some of these names at their top level, such as `centroid`, `linear_shift` and
@@ -113,6 +117,19 @@ with itself there, so for a fractional shift one bin differs; without
 them with 0. `bin_pixels` sums every pixel of each block, where
 `sum_adjacent_pixel` added only the pixels on the block's diagonal, and it
 crops each spatial axis to a multiple of the block size by its own length.
+
+The two `hann2d` functions took their size in different forms, and
+`hann_window_2d` takes the number of rows first in one tuple:
+
+```python
+# Before
+window = FRC_lib.hann2d(width, height)
+window = APR_lib.hann2d(image.shape)
+
+# After
+window = hann_window_2d((height, width))
+window = hann_window_2d(image.shape[:2])
+```
 
 ## Choose the device
 

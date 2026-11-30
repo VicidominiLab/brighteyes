@@ -1,48 +1,72 @@
-"""Filters and smoothers for images and curves."""
+# Origin: VicidominiLab/BrightEyes-ISM, src/brighteyes_ism/analysis/FRC_lib.py at d799720.
+# Origin: VicidominiLab/BrightEyes-ISM, src/brighteyes_ism/analysis/Tools_lib.py at d799720.
+"""Windows, radial profiles and smoothing of images and curves."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from scipy import ndimage as ndi
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from numpy.typing import NDArray
 
 
-def gaussian_blur(
-    image: NDArray[Any], sigma: float, *, channel_axis: int | None = None
-) -> NDArray[np.floating[Any]]:
-    """Blur an image with a Gaussian kernel along every axis but `channel_axis`.
+def hann_window_2d(shape: tuple[int, int]) -> NDArray[np.float64]:
+    """Return a two-dimensional Hann window of `shape`, rows first."""
+    height, width = shape
+    x = np.arange(height)
+    y = np.arange(width)
+    x_grid, y_grid = np.meshgrid(x, y)
+    window = 0.5 * (1 - np.cos((2 * np.pi * x_grid) / (height - 1)))
+    window *= 0.5 * (1 - np.cos((2 * np.pi * y_grid) / (width - 1)))
+    return window.T
 
-    An integer image is first converted to float64, scaled by the largest
-    value of its dtype, so unsigned values fall in [0, 1] and signed values in
-    [-1, 1]. A boolean image becomes float64 and a float16 image float32. The
-    kernel reaches 4 standard deviations, and the image edges extend by
-    repeating the nearest value.
+
+def radial_sigmoid(R: NDArray[np.float64], T: float, S: float) -> NDArray[np.float64]:
+    """Return a sigmoid of the radius `R` that falls from 1 to 0 around `T`.
+
+    `S` sets the width of the fall.
     """
-    match image.dtype.kind:
-        case "u":
-            image = np.multiply(
-                image, 1.0 / np.iinfo(image.dtype).max, dtype=np.float64
-            )
-        case "i":
-            image = np.multiply(
-                image, 1.0 / np.iinfo(image.dtype).max, dtype=np.float64
-            )
-            np.maximum(image, -1.0, out=image)
-        case "b":
-            image = image.astype(np.float64)
-        case "f" if image.dtype == np.float16:
-            image = image.astype(np.float32)
-    sigmas = [sigma] * image.ndim
-    if channel_axis is not None:
-        sigmas[channel_axis] = 0
-    return cast(
-        "NDArray[np.floating[Any]]",
-        ndi.gaussian_filter(image, sigmas, mode="nearest", cval=0, truncate=4.0),
-    )
+    return 1 / (1 + np.exp((R - T) / S))
+
+
+def radial_profile(
+    data: NDArray[Any], center: Sequence[float]
+) -> tuple[NDArray[np.complex128], NDArray[np.intp]]:
+    """Sum a two-dimensional array over rings of whole-pixel radius around `center`.
+
+    The sums are complex, so a complex array keeps its imaginary part. The
+    second array counts the pixels of each ring.
+    """
+    y, x = np.indices(data.shape)
+    r = np.sqrt((x - center[0]) ** 2 + (y - center[1]) ** 2)
+    r = r.astype(int)
+
+    tbin = np.bincount(r.ravel(), np.real(data).ravel()).astype(np.complex128)
+    tbin += 1j * np.bincount(r.ravel(), np.imag(data).ravel())
+
+    nr = np.bincount(r.ravel())
+    radialprofile = tbin
+
+    return radialprofile, nr
+
+
+def smooth(
+    x: NDArray[Any], y: NDArray[Any]
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Smooth a curve with LOWESS on a grid 100 times finer.
+
+    The curve is first interpolated linearly onto the finer grid, and each
+    point of the result is fitted to the nearest 5 % of the interpolated
+    points.
+    """
+    x_interp = np.linspace(x[0], x[-1], num=100 * len(x))
+    y_interp = np.interp(x_interp, x, y)
+
+    return x_interp, lowess(y_interp, x_interp, 0.05)
 
 
 def lowess(

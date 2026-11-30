@@ -6,6 +6,7 @@ from torch.fft import fftn, ifftn, ifftshift
 
 from brighteyes.common import (
     bin_pixels,
+    hann_window_2d,
     median_filter,
     pad_tensor,
     partial_convolution,
@@ -77,6 +78,15 @@ def test_partial_convolution_matches_the_calibration_copy() -> None:
     assert torch.equal(
         partial_convolution(volume, kernel_fft, "tc", "t", "t", fourier=(False, True)),
         _partial_convolution_fft(volume, kernel_fft, "tc", "t", "t", (False, True)),
+    )
+
+
+def test_hann_window_takes_rows_first() -> None:
+    """Return a window with the rows and columns given, as both old hann2d forms did."""
+    window = hann_window_2d((5, 8))
+    assert window.shape == (5, 8)
+    np.testing.assert_allclose(
+        window, np.outer(np.hanning(5), np.hanning(8)), rtol=0, atol=1e-15
     )
 
 
