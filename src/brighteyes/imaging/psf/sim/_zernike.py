@@ -55,7 +55,8 @@ def zernike_polynomials(
     Raises
     ------
     ValueError
-        If a mode is negative or an unknown name, or the selection is empty.
+        If a mode is negative or an unknown name, or a selected mode is above
+        `mode`.
     TypeError
         If `size` is not a nonnegative integer or a mode is neither an
         integer nor a string.

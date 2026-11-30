@@ -33,7 +33,7 @@ class VectorialCartesianPropagator:
     zernike_coefficients
         Coefficients in radians of the first Zernike polynomials in OSA order.
     special_phase_mask
-        Name of a phase mask that [`create_special_pupil`][] accepts.
+        Name of a phase mask that `create_special_pupil` accepts.
     e0x, e0y
         Components of the incident electric field.
     wavelength
@@ -45,8 +45,8 @@ class VectorialCartesianPropagator:
     apod_factor
         Whether to apply the aplanatic apodization factor `sqrt(s_z)`.
     envelope
-        Width of the Gaussian envelope on the pupil, in units of `s_max`, or
-        `None` for a flat pupil.
+        Width of the Gaussian envelope `exp(-sin(theta)**2 / envelope**2)` on
+        the pupil, or `None` for a flat pupil.
     n_i0
         Refractive index of the immersion medium.
     """
