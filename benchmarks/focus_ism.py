@@ -15,7 +15,6 @@ def benchmark(device: str, repeat: int) -> list[float]:
     """Time `focus_ism` on the packaged TOMM20 image, as the deconvolution notebook calls it.
 
     The central half of the image calibrates the width of the focused signal.
-    The fit runs on the CPU whatever `device` is.
     """
     with np.load(fetch("tomm20-deconv3-raw-small"), allow_pickle=False) as archive:
         image = archive["raw"][0, 0].sum(axis=-2)
@@ -29,7 +28,7 @@ def benchmark(device: str, repeat: int) -> list[float]:
             apr=True,
             calibration=calibration,
             sum_results=True,
-            parallelize=False,
+            device=device,
         ),
         repeat,
     )

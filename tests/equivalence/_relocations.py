@@ -559,6 +559,16 @@ def _without(*names: str) -> Callable[[Any], Any]:
     return adapt
 
 
+def _on_cpu(function: Callable[..., Any]) -> Callable[..., Any]:
+    """Return an adapter that runs the moved function on the CPU, as the old one ran."""
+
+    @wraps(function)
+    def call(*args: Any, **kwargs: Any) -> Any:
+        return function(*args, **kwargs, device="cpu")
+
+    return call
+
+
 def _depth_and_psf(function: Callable[..., Any]) -> Callable[..., Any]:
     """Return an adapter that drops `graph` and the discrepancy curve.
 
@@ -738,7 +748,7 @@ def _fixed_width(function: Callable[..., Any]) -> Callable[..., Any]:
     @wraps(function)
     def call(F: Any, sigma_A: float, sigma_B: float, threshold: float = 0) -> Any:
         background, signal, _, r2 = function(
-            F, sigma_A, sigma_B=sigma_B, threshold=threshold
+            F, sigma_A, sigma_B=sigma_B, threshold=threshold, device="cpu"
         )
         return background, signal, r2
 
@@ -778,6 +788,10 @@ adapters: dict[str, Callable[[Any], Any]] = {
         lambda source, **options: new(source, "reference", **options)
     ),
     "brighteyes_ism.analysis.FocusISM_lib:pixel_fit_1": _fixed_width,
+    "brighteyes_ism.analysis.FocusISM_lib:pixel_fit_2": _on_cpu,
+    "brighteyes_ism.analysis.FocusISM_lib:focusISM": lambda new: _without(
+        "parallelize"
+    )(_on_cpu(new)),
     "birfi.birfi:Birfi": _stepwise,
     "brighteyes_flism.tools_phasor:align_decays": lambda new: (
         lambda data_4D, shift_vec: new(data_4D.sum((0, 1)), shift_vec)
