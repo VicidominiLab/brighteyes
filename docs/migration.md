@@ -173,8 +173,8 @@ names follow the same style as the ones above:
 | `shift_vectors_minimizer.find_parameters` | `estimate_detector_geometry` |
 | `shift_vectors_minimizer.calc_shift_vectors` | `shift_vectors_from_parameters` |
 
-`GridParameters`, `GridFinder`, `combine_psf_irf`, `rotation_matrix`,
-`mirror_matrix` and `transform_shift_vectors` kept their names.
+`GridParameters`, `combine_psf_irf`, `rotation_matrix`, `mirror_matrix` and
+`transform_shift_vectors` kept their names.
 `rect_grid`, `hex_grid`, `pinhole_array` and `transform_detector` are no
 longer public, because they are steps of `detector_mask`.
 
@@ -218,6 +218,96 @@ The tubulin phantoms of `brighteyes.imaging.simulator` follow the same style:
 `tubSettings` became `TubulinSettings`, `functionPhTub` became
 `tubulin_phantom`, `getElipsoid` became `ellipsoid` and `thetaVariation`
 became `theta_variation`.
+
+### Settings with spelled-out fields
+
+`GridParameters`, `SimulationSettings` and `TubulinSettings` are now
+dataclasses. Each takes its fields by keyword, with the defaults they had, and
+the fields spell out what they hold, so code that sets them one by one, as the
+examples do, changes the name it sets. The values derived from the fields,
+such as `field_of_view` or `airy_unit`, are still computed each time you read
+them, so they follow a field you change.
+
+| Class | Before | After |
+| --- | --- | --- |
+| `GridParameters` | `pxsizex` | `pixel_size` |
+| `GridParameters` | `pxsizez` | `plane_spacing` |
+| `GridParameters` | `Nx` | `pixel_count` |
+| `GridParameters` | `Nz` | `plane_count` |
+| `GridParameters` | `pxpitch` | `detector_pitch` |
+| `GridParameters` | `pxdim` | `detector_pixel_size` |
+| `GridParameters` | `N` | `detector_size` |
+| `GridParameters` | `M` | `magnification` |
+| `GridParameters` | `rangex` | `field_of_view` |
+| `GridParameters` | `rangez` | `axial_range` |
+| `GridParameters` | `Nch` | `channel_count` |
+| `SimulationSettings` | `n` | `refractive_index` |
+| `SimulationSettings` | `wl` | `wavelength` |
+| `SimulationSettings` | `h` | `aperture_radius` |
+| `SimulationSettings` | `w0` | `beam_radius` |
+| `SimulationSettings` | `gamma` | `polarization_amplitude` |
+| `SimulationSettings` | `beta` | `polarization_phase` |
+| `SimulationSettings` | `I0` | `intensity` |
+| `SimulationSettings` | `mask_sampl` | `mask_sampling` |
+| `SimulationSettings` | `sted_sat` | `sted_saturation` |
+| `SimulationSettings` | `sted_pulse` | `sted_pulse_width` |
+| `SimulationSettings` | `sted_tau` | `sted_lifetime` |
+| `SimulationSettings` | `abe_index` | `aberration_indices` |
+| `SimulationSettings` | `abe_ampli` | `aberration_amplitudes` |
+| `SimulationSettings` | `f` | `focal_length` |
+| `SimulationSettings` | `alpha` | `aperture_angle` |
+| `TubulinSettings` | `xy_pixel_size` | `pixel_size` |
+| `TubulinSettings` | `xy_dimension` | `image_size` |
+| `TubulinSettings` | `xz_dimension` | `plane_count` |
+| `TubulinSettings` | `z_pixel` | `plane_spacing` |
+| `TubulinSettings` | `n_filament` | `filament_count` |
+| `TubulinSettings` | `radius_filament` | `filament_radius` |
+| `TubulinSettings` | `intensity_filament` | `filament_intensity_range` |
+
+The other fields, such as `na`, `geometry`, `rotation`, `mirroring`,
+`pinhole_shape`, `mask` and `field`, kept their names. Printing a grid or a
+settings object replaces its `Print` method, and lists one field per line,
+under the new names.
+
+```python
+# Before
+grid = sim.GridParameters()
+grid.pxsizex = 40
+grid.Nx = 101
+excitation = sim.simSettings(wl=640)
+grid.Print()
+
+# After
+grid = GridParameters(pixel_size=40, pixel_count=101)
+excitation = SimulationSettings(wavelength=640)
+print(grid)
+```
+
+### Functions in place of `GridFinder` and `ImageSimulator`
+
+`GridFinder` and `ImageSimulator` became functions that return a frozen
+record, so the order of the calls can no longer be wrong. `estimate_grid`
+returns a `GridEstimate`, whose `grid` is a copy of the grid you pass with
+the rotation, the mirroring and the magnification that fit the data, and whose
+`shift` is the shift between neighbouring channels. The grid you pass is left
+unchanged, where `GridFinder.estimate` changed the finder itself.
+`simulate_image` returns a `SimulatedImage` with the `ground_truth`, the
+`clean` image and the `noisy` one, which `ImageSimulator` kept as
+`ground_truth`, `clean_image` and `image`. It draws the noise with the same
+call, so a seeded run gives the same image.
+
+```python
+# Before
+finder = est.GridFinder(grid)
+finder.estimate(data, ex.wl, em.wl, em.na)
+simulator = ImageSimulator(phantom, psf, signal=50)
+simulator.forward()
+noisy = simulator.image
+
+# After
+estimated = estimate_grid(data, grid, ex.wavelength, em.wavelength, em.na).grid
+noisy = simulate_image(phantom, psf, signal=50).noisy
+```
 
 ## Shared helpers in `brighteyes.common`
 
@@ -627,7 +717,7 @@ depth, psf = est.find_out_of_focus(grid, stack, mode="Pearson", graph=True)
 
 # After
 depth, psf, curve = find_out_of_focus_plane(grid=grid, input_psf=stack)
-plot_out_of_focus_curve(curve, grid.pxsizez, depth)
+plot_out_of_focus_curve(curve, grid.plane_spacing, depth)
 ```
 
 Without a grid, `find_out_of_focus_plane` spaces its planes by

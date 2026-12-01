@@ -17,6 +17,9 @@ _psf_sim = "brighteyes_ism.simulation.PSF_sim"
 _tubulin = "brighteyes_ism.simulation.Tubulin_sim"
 _shifts = "s2ism.shift_vectors_minimizer"
 _estimator = "s2ism.psf_estimator"
+_grid = f"{_psf_sim}:GridParameters"
+_settings = f"{_psf_sim}:simSettings"
+_tubulin_settings = f"{_tubulin}:tubSettings"
 
 _module_moves = {
     ("brighteyes_ism.analysis.FRC_lib", "brighteyes.imaging.frc"): ("fixed_threshold",),
@@ -36,17 +39,10 @@ _module_moves = {
         "rotation_matrix",
         "transform_shift_vectors",
     ),
-    ("s2ism.psf_estimator", "brighteyes.imaging.psf"): (
-        "GridFinder",
-        "combine_psf_irf",
-    ),
+    ("s2ism.psf_estimator", "brighteyes.imaging.psf"): ("combine_psf_irf",),
     ("brighteyes_ism.analysis.FocusISM_lib", "brighteyes.imaging.focus_ism"): (
         "fingerprint_model",
     ),
-    (
-        "brighteyes_ism.simulation.simulator",
-        "brighteyes.imaging.simulator",
-    ): ("ImageSimulator",),
     ("brighteyes_ism.simulation.utils", "brighteyes.common"): ("partial_convolution",),
     ("s2ism.s2ism", "brighteyes.common"): ("partial_convolution_rfft",),
     ("birfi.utils", "brighteyes.common"): ("partial_convolution",),
@@ -208,6 +204,10 @@ _renames = {
     ),
     f"{_estimator}:conditioning": "brighteyes.imaging.psf:compare_psf_planes",
     f"{_tubulin}:tubSettings": "brighteyes.imaging.simulator:TubulinSettings",
+    "brighteyes_ism.simulation.simulator:ImageSimulator": (
+        "brighteyes.imaging.simulator:simulate_image"
+    ),
+    f"{_estimator}:GridFinder": "brighteyes.imaging.psf:estimate_grid",
     f"{_tubulin}:thetaVariation": "brighteyes.imaging.simulator:theta_variation",
     f"{_tubulin}:getElipsoid": "brighteyes.imaging.simulator:ellipsoid",
     f"{_tubulin}:functionPhTub": "brighteyes.imaging.simulator:tubulin_phantom",
@@ -378,6 +378,65 @@ members: dict[str, str] = {
     f"{_detector}:transform_detector": (
         "brighteyes.imaging.psf._detector:_transform_detector"
     ),
+    f"{_grid}.pxsizex": "brighteyes.imaging.psf:GridParameters.pixel_size",
+    f"{_grid}.pxsizez": "brighteyes.imaging.psf:GridParameters.plane_spacing",
+    f"{_grid}.Nx": "brighteyes.imaging.psf:GridParameters.pixel_count",
+    f"{_grid}.Nz": "brighteyes.imaging.psf:GridParameters.plane_count",
+    f"{_grid}.pxpitch": "brighteyes.imaging.psf:GridParameters.detector_pitch",
+    f"{_grid}.pxdim": "brighteyes.imaging.psf:GridParameters.detector_pixel_size",
+    f"{_grid}.N": "brighteyes.imaging.psf:GridParameters.detector_size",
+    f"{_grid}.M": "brighteyes.imaging.psf:GridParameters.magnification",
+    f"{_grid}.rangex": "brighteyes.imaging.psf:GridParameters.field_of_view",
+    f"{_grid}.rangez": "brighteyes.imaging.psf:GridParameters.axial_range",
+    f"{_grid}.Nch": "brighteyes.imaging.psf:GridParameters.channel_count",
+    f"{_settings}.n": "brighteyes.imaging.psf:SimulationSettings.refractive_index",
+    f"{_settings}.wl": "brighteyes.imaging.psf:SimulationSettings.wavelength",
+    f"{_settings}.h": "brighteyes.imaging.psf:SimulationSettings.aperture_radius",
+    f"{_settings}.w0": "brighteyes.imaging.psf:SimulationSettings.beam_radius",
+    f"{_settings}.gamma": (
+        "brighteyes.imaging.psf:SimulationSettings.polarization_amplitude"
+    ),
+    f"{_settings}.beta": "brighteyes.imaging.psf:SimulationSettings.polarization_phase",
+    f"{_settings}.I0": "brighteyes.imaging.psf:SimulationSettings.intensity",
+    f"{_settings}.mask_sampl": (
+        "brighteyes.imaging.psf:SimulationSettings.mask_sampling"
+    ),
+    f"{_settings}.sted_sat": (
+        "brighteyes.imaging.psf:SimulationSettings.sted_saturation"
+    ),
+    f"{_settings}.sted_pulse": (
+        "brighteyes.imaging.psf:SimulationSettings.sted_pulse_width"
+    ),
+    f"{_settings}.sted_tau": "brighteyes.imaging.psf:SimulationSettings.sted_lifetime",
+    f"{_settings}.abe_index": (
+        "brighteyes.imaging.psf:SimulationSettings.aberration_indices"
+    ),
+    f"{_settings}.abe_ampli": (
+        "brighteyes.imaging.psf:SimulationSettings.aberration_amplitudes"
+    ),
+    f"{_settings}.f": "brighteyes.imaging.psf:SimulationSettings.focal_length",
+    f"{_settings}.alpha": "brighteyes.imaging.psf:SimulationSettings.aperture_angle",
+    f"{_tubulin_settings}.xy_pixel_size": (
+        "brighteyes.imaging.simulator:TubulinSettings.pixel_size"
+    ),
+    f"{_tubulin_settings}.xy_dimension": (
+        "brighteyes.imaging.simulator:TubulinSettings.image_size"
+    ),
+    f"{_tubulin_settings}.xz_dimension": (
+        "brighteyes.imaging.simulator:TubulinSettings.plane_count"
+    ),
+    f"{_tubulin_settings}.z_pixel": (
+        "brighteyes.imaging.simulator:TubulinSettings.plane_spacing"
+    ),
+    f"{_tubulin_settings}.n_filament": (
+        "brighteyes.imaging.simulator:TubulinSettings.filament_count"
+    ),
+    f"{_tubulin_settings}.radius_filament": (
+        "brighteyes.imaging.simulator:TubulinSettings.filament_radius"
+    ),
+    f"{_tubulin_settings}.intensity_filament": (
+        "brighteyes.imaging.simulator:TubulinSettings.filament_intensity_range"
+    ),
     "birfi.birfi:Birfi.plot_raw_and_fit": "brighteyes.plotting:plot_birfi_fit",
     "birfi.birfi:Birfi.plot_forward_model": (
         "brighteyes.plotting:plot_birfi_forward_model"
@@ -387,6 +446,7 @@ _PHASOR_FOLD = (
     "phasor now divides after the FFT; pinned by tests/data/phase2/phasors.npz"
 )
 _flim_data = "brighteyes_flism.flism_data:FlimData"
+_SPELLED_OUT = "fields are spelled out; printed with print(obj)"
 retired: dict[str, str] = {
     f"{_flim_data}.calculate_phasor_global": _PHASOR_FOLD,
     f"{_flim_data}.calculate_phasor_global_irf": _PHASOR_FOLD,
@@ -404,6 +464,9 @@ retired: dict[str, str] = {
     f"{_calibrator}:H5OutputBuilder.create_sum": (
         "removed with the other deprecated aliases of the output builder"
     ),
+    f"{_grid}.Print": _SPELLED_OUT,
+    f"{_settings}.Print": _SPELLED_OUT,
+    f"{_estimator}:GridFinder.Print": _SPELLED_OUT,
 }
 
 
@@ -471,6 +534,47 @@ def _without_graph(function: Callable[..., Any]) -> Callable[..., Any]:
         return function(correlation, gridpar, mode)
 
     return call
+
+
+def _alias(name: str) -> property:
+    """Return a property that reads and sets the attribute `name`."""
+
+    def read(self: object) -> Any:
+        return getattr(self, name)
+
+    def write(self: object, value: Any) -> None:
+        setattr(self, name, value)
+
+    return property(read, write)
+
+
+def _old_fields(old_class: str) -> Callable[[Any], Any]:
+    """Return an adapter that builds the moved class under the names of `old_class`.
+
+    Its instances are of a subclass on which each old name of a field or a
+    property reads and sets the renamed one, so code written for the old
+    class runs on them, and the constructor takes the old keywords.
+    """
+
+    def adapt(cls: type) -> Callable[..., Any]:
+        prefix = f"{old_class}."
+        renames = {
+            old.removeprefix(prefix): new.rpartition(".")[2]
+            for old, new in members.items()
+            if old.startswith(prefix)
+        }
+        view = type(
+            cls.__name__, (cls,), {old: _alias(new) for old, new in renames.items()}
+        )
+
+        def build(**fields: Any) -> Any:
+            return view(
+                **{renames.get(name, name): value for name, value in fields.items()}
+            )
+
+        return build
+
+    return adapt
 
 
 def _given_stack(function: Callable[..., Any]) -> Callable[..., Any]:
@@ -543,6 +647,9 @@ adapters: dict[str, Callable[[Any], Any]] = {
         lambda width, height=None: new((width if height is None else height, width))
     ),
     "brighteyes_ism.simulation.PSF_sim:SPAD_PSF_2D": _single_plane,
+    _grid: _old_fields(_grid),
+    _settings: _old_fields(_settings),
+    _tubulin_settings: _old_fields(_tubulin_settings),
     "brighteyes_ism.simulation.PSF_sim:SPAD_PSF_3D": _keyword("process", "device"),
     "s2ism.s2ism:batch_reconstruction": _keyword("process", "device"),
     "s2ism.s2ism:max_likelihood_reconstruction": _keyword("process", "device"),

@@ -2,7 +2,8 @@
 """Simulate images and tubulin phantoms."""
 
 from ._image import (
-    ImageSimulator,
+    SimulatedImage,
+    simulate_image,
 )
 from ._tubulin import (
     TubulinSettings,
@@ -12,9 +13,10 @@ from ._tubulin import (
 )
 
 __all__ = [
-    "ImageSimulator",
+    "SimulatedImage",
     "TubulinSettings",
     "ellipsoid",
+    "simulate_image",
     "theta_variation",
     "tubulin_phantom",
 ]

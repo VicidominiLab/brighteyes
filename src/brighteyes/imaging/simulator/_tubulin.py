@@ -4,29 +4,47 @@
 from __future__ import annotations
 
 import math
-from typing import Any, cast
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 FloatArray = NDArray[np.float64]
 
 
+@dataclass(kw_only=True)
 class TubulinSettings:
-    """Hold tubulin phantom simulation parameters."""
+    """The parameters of a simulated tubulin phantom.
 
-    def __init__(self) -> None:
-        """Initialize default simulation parameters."""
-        self.xy_pixel_size: float = 5  # pixel size (nm)
-        self.xy_dimension: int = 256  # dimension image simulation (px)
-        self.xz_dimension: int = 1  # layer for the sample for 3D image (int)
-        self.z_pixel: float = 1  # pixel size for 3D image (nm)
-        self.n_filament: int = 10  # number of filaments (but it can be also random with an interval of [10,100] )
-        self.radius_filament: float = 10  # radius of filaments (but it can be also random with an interval of [8-12] (nm) )
-        self.intensity_filament: list[float] = [
-            1,
-            1,
-        ]  # brightness of filaments [min,max]
+    Attributes
+    ----------
+    pixel_size
+        The lateral size of a pixel, in nanometres.
+    image_size
+        The number of pixels along each lateral axis.
+    plane_count
+        The number of axial planes, 1 for a 2D phantom.
+    plane_spacing
+        The axial size of a pixel, relative to its lateral size.
+    filament_count
+        The number of filaments.
+    filament_radius
+        The radius of a filament, in nanometres.
+    filament_intensity_range
+        The smallest and the largest brightness of a filament.
+    """
+
+    pixel_size: float = 5
+    image_size: int = 256
+    plane_count: int = 1
+    plane_spacing: float = 1
+    filament_count: int = 10
+    filament_radius: float = 10
+    filament_intensity_range: Sequence[float] = (1, 1)
 
 
 def theta_variation(z: int) -> tuple[float, float, float, float, float, float, float]:
@@ -79,42 +97,42 @@ def ellipsoid(
 def tubulin_phantom(tub: TubulinSettings) -> FloatArray:
     """Generate a two- or three-dimensional tubulin phantom."""
     phTub = np.zeros(
-        (tub.xy_dimension, tub.xy_dimension, tub.xz_dimension)
+        (tub.image_size, tub.image_size, tub.plane_count)
     )  # Phantom initialization
-    ps = tub.xy_pixel_size
+    ps = tub.pixel_size
 
-    xR = tub.radius_filament / ps  # the radius of the filament in pixels
-    yR = tub.radius_filament / ps
-    zR = tub.radius_filament / (ps * tub.z_pixel)
+    xR = tub.filament_radius / ps  # the radius of the filament in pixels
+    yR = tub.filament_radius / ps
+    zR = tub.filament_radius / (ps * tub.plane_spacing)
 
     cIn, rIn, dIn = np.meshgrid(
-        np.arange(0, tub.xy_dimension),
-        np.arange(0, tub.xy_dimension),
-        np.arange(1, tub.xz_dimension + 1),
+        np.arange(0, tub.image_size),
+        np.arange(0, tub.image_size),
+        np.arange(1, tub.plane_count + 1),
     )
 
     xy_0, xy_0_var, xy_var, xy_bound, xz_0, xz_0_var, xz_var = theta_variation(
-        tub.xz_dimension
+        tub.plane_count
     )
 
-    for i in range(tub.n_filament):
+    for i in range(tub.filament_count):
         currIntensity: Any
-        currIntensity = tub.intensity_filament[0] + (
-            tub.intensity_filament[1] - tub.intensity_filament[0]
+        currIntensity = tub.filament_intensity_range[0] + (
+            tub.filament_intensity_range[1] - tub.filament_intensity_range[0]
         ) * np.random.rand(1, 1)
         theta_xy: Any = xy_0 - xy_0_var + 2 * xy_0_var * np.random.rand(1)
         theta_xz: Any = xz_0 - xz_0_var + 2 * xz_0_var * np.random.rand(1)
 
-        xyC: Any = np.random.random_integers(0, tub.xy_dimension, 2)
+        xyC: Any = np.random.random_integers(0, tub.image_size, 2)
         yC = xyC[1]
         xC: Any = 1
-        zC: Any = np.random.random_integers(0, tub.xz_dimension, 1)
-        zC = math.ceil(tub.xz_dimension / 2)
+        zC: Any = np.random.random_integers(0, tub.plane_count, 1)
+        zC = math.ceil(tub.plane_count / 2)
 
         elipsoid_vol = ellipsoid(xC, yC, zC, xR, yR, zR, cIn, rIn, dIn)
 
         phTub[elipsoid_vol] = currIntensity[0]
-        max_iterations = tub.xy_dimension * 2
+        max_iterations = tub.image_size * 2
 
         for j in range(max_iterations):
             #       Calculate the next coord
@@ -126,19 +144,19 @@ def tubulin_phantom(tub: TubulinSettings) -> FloatArray:
 
             if (
                 next_xC < 0
-                or next_xC > tub.xy_dimension
+                or next_xC > tub.image_size
                 or next_yC < 0
-                or next_yC > tub.xy_dimension
+                or next_yC > tub.image_size
             ):
                 print(
                     "tubulin filament out of the boundaries",
                     next_xC,
                     next_yC,
-                    tub.xy_dimension,
+                    tub.image_size,
                 )
                 break
 
-            if next_zC < 0 or next_zC > tub.xz_dimension:
+            if next_zC < 0 or next_zC > tub.plane_count:
                 theta_xy = next_theta_xy
                 theta_xz = next_theta_xz + np.pi
                 xC = next_xC
