@@ -11,6 +11,20 @@ from brighteyes.imaging.focus_ism import fit_pixel, focus_ism, two_gaussian_mode
 
 CURVE_FIT = scipy.optimize.curve_fit
 
+# the photon counts of a micro-image whose cost has two minima at a width bound
+# of 2.4: the start at 4 * sigma_A ends on a flat background, and the start at
+# the bound ends there, at a cost lower by 4e-4 relative
+TWO_MINIMA = np.array(
+    [
+        [5, 7, 7, 7, 7],
+        [3, 16, 20, 9, 4],
+        [8, 16, 20, 24, 9],
+        [5, 19, 20, 18, 5],
+        [3, 6, 8, 3, 5],
+    ],
+    dtype=np.float64,
+).ravel()
+
 
 def _micro_image() -> np.ndarray:
     axis = np.linspace(-2, 2, 5)
@@ -59,6 +73,18 @@ def test_fit_pixel_recovers_the_two_gaussians() -> None:
     assert r2 == pytest.approx(1.0, abs=1e-12)
     background, signal, _, _ = fit_pixel(pixel, 1.2, sigma_B=5.0, device="cpu")
     np.testing.assert_allclose(background.sum(), 150.0, rtol=1e-8)
+
+
+def test_fit_keeps_the_start_that_ends_at_the_lower_cost() -> None:
+    """Keep the split from the width bound where it costs less than the usual start's."""
+    _, signal, width, _ = fit_pixel(TWO_MINIMA, 1.2, 2.4, device="cpu")
+    assert width == pytest.approx(2.4, rel=1e-12)
+    image, calibration = _image()
+    image[1:4, 1] = TWO_MINIMA
+    focused, _, _ = focus_ism(
+        image, calibration=calibration, apr=False, sum_results=False, device="cpu"
+    )
+    np.testing.assert_allclose(focused[1:4, 1], np.tile(signal, (3, 1)), rtol=1e-12)
 
 
 @pytest.mark.parametrize("sigma_B", [None, 5.0])
