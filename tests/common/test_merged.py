@@ -116,3 +116,10 @@ def test_bin_pixels_sums_whole_blocks() -> None:
         binned = bin_pixels(data, 3)
         assert binned is not None
         assert np.array_equal(binned, _block_sum(data, 3, first))
+
+
+def test_bin_pixels_does_not_wrap_small_integer_counts() -> None:
+    """Sum a block of 8-bit counts past 255 without wrapping around."""
+    binned = bin_pixels(np.full((8, 8), 255, dtype=np.uint8), 4)
+    assert binned is not None
+    assert np.array_equal(binned, np.full((2, 2), 16 * 255))
