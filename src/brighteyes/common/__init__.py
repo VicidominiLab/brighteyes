@@ -25,6 +25,7 @@ from ._deconvolution import DEFAULT_IRF_ITERATIONS, richardson_lucy
 from ._device import select_device
 from ._fitting import (
     curve_fit_circular,
+    fit_batched,
     fit_gaussian_2d,
     gaussian_2d,
     multivariate_gaussian,
@@ -79,6 +80,7 @@ __all__ = [
     "estimate_lifetime_from_circular_mean",
     "estimate_lifetime_from_decay_window",
     "estimate_lifetime_from_log_fit",
+    "fit_batched",
     "fit_gaussian_2d",
     "flatten_finite",
     "gaussian_2d",

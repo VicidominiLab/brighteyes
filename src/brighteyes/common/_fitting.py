@@ -6,15 +6,17 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, SupportsFloat, cast
+from typing import TYPE_CHECKING, Any, Final, SupportsFloat, cast
 
 import numpy as np
+import torch
 from numpy.linalg import inv
 from numpy.typing import NDArray
 from scipy import optimize as scipy_optimize
 from scipy.optimize import least_squares
 
 from ._arrays import as_numpy
+from ._device import select_device
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -24,6 +26,8 @@ if TYPE_CHECKING:
 Array = NDArray[Any]
 FloatArray = NDArray[np.float64]
 IntArray = NDArray[np.int64]
+
+BATCHED_FIT_TOLERANCE: Final = 1e-10
 
 
 def gaussian_2d(
@@ -302,3 +306,122 @@ def curve_fit_circular(
             pcov *= cost / dof
 
     return popt, pcov
+
+
+def fit_batched(
+    model: Callable[[torch.Tensor, torch.Tensor], torch.Tensor],
+    x: torch.Tensor,
+    y: torch.Tensor,
+    initial: torch.Tensor,
+    lower: torch.Tensor,
+    upper: torch.Tensor,
+    iterations: int = 100,
+    device: str | torch.device = "auto",
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Fit a model to many curves at once by least squares.
+
+    Each row of `y` is an independent fit, whose parameters minimise the sum
+    of squares of `model(x, parameters) - y` along the row within `lower` and
+    `upper`. All fits run together as a damped Levenberg-Marquardt iteration:
+    forward-mode differentiation of `model` gives each fit's Jacobian, and
+    one batched `torch.linalg.solve_ex` solves the damped normal equations of
+    every fit. A parameter at a bound that the step would push out of the
+    bounds stays where it is, and the other parameters of its fit take the
+    step; any step that still leaves the bounds is clipped to them. A fit
+    stops once the gradient along each free parameter is below `1e-10` of the
+    product of the residual's norm and that parameter's Jacobian column norm,
+    or once a step it takes changes no parameter by more than `1e-10` of its
+    size.
+
+    It returns the parameters, one row per fit, and a boolean per fit that is
+    `True` where the fit stopped that way. A fit that runs out of iterations,
+    or whose data hold NaN, is `False` and keeps the last parameters it
+    accepted. Everything runs in the dtype of `y`.
+
+    Parameters
+    ----------
+    model
+        Called as `model(x, parameters)` with parameters shaped
+        `(fits, parameters)`, it returns curves shaped like `y`. Each curve
+        may depend only on its own row of parameters, and the model must be
+        built from differentiable torch operations.
+    y
+        The data, shaped `(fits, points)`.
+    initial
+        Starting parameters, one row per fit or one row for all of them.
+    lower, upper
+        Bounds of the parameters, broadcast against `initial`; an infinite
+        bound leaves that side open.
+    iterations
+        Maximum number of steps.
+    device
+        Where to fit, as [`select_device`][brighteyes.common.select_device]
+        reads it.
+    """
+    target = select_device(device)
+    y = y.to(target)
+    dtype = y.dtype
+    x = x.to(target, dtype)
+    lower = lower.to(target, dtype)
+    upper = upper.to(target, dtype)
+    count = initial.shape[-1]
+    parameters = torch.clamp(
+        initial.to(target, dtype).expand(y.shape[0], count), lower, upper
+    )
+    basis = torch.eye(count, dtype=dtype, device=target)
+    damping = torch.full((y.shape[0],), 1e-3, dtype=dtype, device=target)
+    converged = torch.zeros(y.shape[0], dtype=torch.bool, device=target)
+
+    def residual(values: torch.Tensor) -> torch.Tensor:
+        return model(x, values) - y
+
+    for _ in range(iterations):
+        # each fit depends only on its own row, so one tangent per parameter
+        # gives that column of every fit's Jacobian
+        outputs = [
+            torch.func.jvp(residual, (parameters,), (basis[k].expand_as(parameters),))
+            for k in range(count)
+        ]
+        difference = outputs[0][0]
+        jacobian = torch.stack([output[1] for output in outputs], dim=-1)
+        cost = (difference**2).sum(dim=-1)
+        gradient = (jacobian.mT @ difference[..., None])[..., 0]
+        blocked = ((parameters <= lower) & (gradient > 0)) | (
+            (parameters >= upper) & (gradient < 0)
+        )
+        normal = torch.where(
+            blocked[..., :, None] | blocked[..., None, :], 0.0, jacobian.mT @ jacobian
+        )
+        scale = torch.diagonal(normal, dim1=-2, dim2=-1)
+        scale = torch.maximum(
+            scale, torch.finfo(dtype).eps * scale.amax(dim=-1, keepdim=True)
+        )
+        # a blocked parameter's row holds only its diagonal and a zero
+        # gradient, so its step is exactly zero
+        step, info = torch.linalg.solve_ex(
+            normal + torch.diag_embed(damping[:, None] * scale + blocked.to(dtype)),
+            -torch.where(blocked, 0.0, gradient)[..., None],
+        )
+        trial = torch.clamp(parameters + step[..., 0], lower, upper)
+        trial_cost = (residual(trial) ** 2).sum(dim=-1)
+        # near the minimum the cost changes only by rounding, so a step within
+        # that rounding is taken and the fit keeps following the gradient
+        accepted = (
+            (trial_cost <= cost * (1 + 4 * torch.finfo(dtype).eps))
+            & (info == 0)
+            & ~converged
+        )
+        small_gradient = (
+            torch.where(blocked, 0.0, gradient).abs()
+            <= BATCHED_FIT_TOLERANCE * jacobian.norm(dim=-2) * cost.sqrt()[:, None]
+        ).all(dim=-1)
+        small_step = (
+            (trial - parameters).abs()
+            <= BATCHED_FIT_TOLERANCE * (BATCHED_FIT_TOLERANCE + parameters.abs())
+        ).all(dim=-1)
+        parameters = torch.where(accepted[:, None], trial, parameters)
+        damping = torch.where(accepted, damping / 10, damping * 10)
+        converged |= small_gradient | (accepted & small_step)
+        if converged.all():
+            break
+    return parameters, converged
