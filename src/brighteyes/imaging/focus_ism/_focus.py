@@ -261,10 +261,17 @@ def fit_pixel(
     the width of the background and the r2 of the fit.
 
     The fit runs through [`fit_batched`][brighteyes.common.fit_batched]. The
-    free fit starts twice, from a background of `4 * sigma_A` and from one at
-    `sigma_B_bound`, and keeps the start that fits `F` better. A background
-    that it finds flat across the detector gets an infinite width. A fit that
-    does not converge is fitted again with SciPy's `curve_fit`.
+    free fit starts from a background of `4 * sigma_A` and, when
+    `sigma_B_bound` is positive, from one at `sigma_B_bound`, and keeps the
+    start that fits `F` better. A background that it finds flat across the
+    detector gets an infinite width. A fit that does not converge is fitted
+    again with SciPy's `curve_fit`.
+
+    A batched fit of a single pixel takes longer than SciPy's `curve_fit`, so
+    split many pixels with one call of
+    [`focus_ism`][brighteyes.imaging.focus_ism.focus_ism], which fits them
+    together. When this function runs in a loop, pass `device="cpu"`, so that
+    each pixel is not copied to a GPU on its own.
 
     A pixel whose photon count is not above `threshold` is returned as
     background, with a zero signal, a width of 0 and an r2 of 0. A pixel whose
