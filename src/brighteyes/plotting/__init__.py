@@ -1,16 +1,18 @@
 """Figures of every BrightEyes analysis, and the color maps they use.
 
-The package needs matplotlib, which the `plot` extra of brighteyes installs.
+The package needs matplotlib and matplotlib-scalebar, which the `plot` extra of
+brighteyes installs.
 """
 
 import importlib
 
-try:
-    importlib.import_module("matplotlib")
-except ModuleNotFoundError as error:
-    raise ImportError(
-        "brighteyes.plotting needs matplotlib; install brighteyes[plot]"
-    ) from error
+for name in ("matplotlib", "matplotlib_scalebar"):
+    try:
+        importlib.import_module(name)
+    except ModuleNotFoundError as error:
+        raise ImportError(
+            f"brighteyes.plotting needs {name}; install brighteyes[plot]"
+        ) from error
 
 from ._birfi import plot_birfi_fit, plot_birfi_forward_model, plot_channels
 from ._calibration import (
