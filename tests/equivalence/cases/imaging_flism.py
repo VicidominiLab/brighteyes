@@ -661,7 +661,8 @@ CASES: list[Case] = [
 ]
 
 _SHIFT_ERROR = (
-    "fails with the old code too: ValueError: setting an array element with a sequence."
+    "the original raises under NumPy 2; "
+    "pinned by test_flism_shift_finders_recover_known_shifts"
 )
 
 SKIPPED: dict[str, str] = {
