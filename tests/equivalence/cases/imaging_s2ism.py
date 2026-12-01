@@ -153,26 +153,26 @@ def _sted_settings(
     return _psf_from_data(function, stedPar=_settings(sim, wl=700.0), **options)
 
 
-def _defocus_stack(module: ModuleType, mode: str) -> Any:
-    sim = module.sim
+# the helpers below call the out-of-focus search as `f`, so the adapter that
+# drops the curve it now returns reaches the moved function
+def _defocus_stack(f: Callable[..., Any], mode: str) -> Any:
+    sim = _module(f).sim
     grid = _grid(sim, Nx=15, Nz=60, pxsizex=100, pxsizez=25)
     stack = sim.SPAD_PSF_3D(
         grid, _settings(sim), _settings(sim, wl=600.0), stack="positive"
     )
-    return module.find_out_of_focus(grid, list(stack), mode=mode, graph=mode == "KL")
+    return f(grid, list(stack), mode=mode, graph=mode == "KL")
 
 
-def _from_param(module: ModuleType, **options: Any) -> Any:
-    sim = module.sim
-    return module.find_out_of_focus_from_param(
-        exPar=_settings(sim), emPar=_settings(sim, wl=600.0), **options
-    )
+def _from_param(f: Callable[..., Any], **options: Any) -> Any:
+    sim = _module(f).sim
+    return f(exPar=_settings(sim), emPar=_settings(sim, wl=600.0), **options)
 
 
-def _from_param_grid(module: ModuleType, **options: Any) -> Any:
-    sim = module.sim
+def _from_param_grid(f: Callable[..., Any], **options: Any) -> Any:
+    sim = _module(f).sim
     grid = _grid(sim, Nx=15, Nz=20, pxsizex=100, pxsizez=40)
-    return module.find_out_of_focus_from_param(
+    return f(
         pxsizex=100,
         exPar=_settings(sim),
         emPar=_settings(sim, wl=600.0),
@@ -181,9 +181,9 @@ def _from_param_grid(module: ModuleType, **options: Any) -> Any:
     )
 
 
-def _from_param_sted(module: ModuleType) -> Any:
-    sim = module.sim
-    return module.find_out_of_focus_from_param(
+def _from_param_sted(f: Callable[..., Any]) -> Any:
+    sim = _module(f).sim
+    return f(
         100,
         _settings(sim),
         _settings(sim, wl=600.0),
@@ -193,11 +193,11 @@ def _from_param_sted(module: ModuleType) -> Any:
     )
 
 
-def _max_discrepancy(module: ModuleType, mode: str, graph: bool) -> Any:
-    sim = module.sim
+def _max_discrepancy(f: Callable[..., Any], mode: str, graph: bool) -> Any:
+    sim = _module(f).sim
     grid = _grid(sim, Nz=30, pxsizez=25)
     curve = np.cos(np.linspace(0, 3 * np.pi, 30)) + np.linspace(0, 1, 30)
-    return module.find_max_discrepancy(curve, grid, mode, graph)
+    return f(curve, grid, mode, graph)
 
 
 def _conditioning(module: ModuleType, mode: str, stack: str) -> tuple[Any, Any]:
@@ -582,12 +582,12 @@ CASES: list[Case] = [
     ),
     Case(
         f"{ESTIMATOR}:find_out_of_focus",
-        lambda f: _defocus_stack(_module(f), "KL"),
+        lambda f: _defocus_stack(f, "KL"),
         "KL",
     ),
     Case(
         f"{ESTIMATOR}:find_out_of_focus",
-        lambda f: _defocus_stack(_module(f), "Pearson"),
+        lambda f: _defocus_stack(f, "Pearson"),
         "Pearson",
     ),
     Case(
@@ -603,27 +603,27 @@ CASES: list[Case] = [
     ),
     Case(
         f"{ESTIMATOR}:find_out_of_focus_from_param",
-        lambda f: _from_param(_module(f), pxsizex=100),
+        lambda f: _from_param(f, pxsizex=100),
         "Pearson from pixel size",
     ),
     Case(
         f"{ESTIMATOR}:find_out_of_focus_from_param",
-        lambda f: _from_param_grid(_module(f), mode="KL", stack="positive"),
+        lambda f: _from_param_grid(f, mode="KL", stack="positive"),
         "grid, KL",
     ),
     Case(
         f"{ESTIMATOR}:find_out_of_focus_from_param",
-        lambda f: _raised(lambda: _from_param_sted(_module(f))),
+        lambda f: _raised(lambda: _from_param_sted(f)),
         "STED fails",
     ),
     Case(
         f"{ESTIMATOR}:find_max_discrepancy",
-        lambda f: _max_discrepancy(_module(f), "KL", False),
+        lambda f: _max_discrepancy(f, "KL", False),
         "KL",
     ),
     Case(
         f"{ESTIMATOR}:find_max_discrepancy",
-        lambda f: _max_discrepancy(_module(f), "Pearson", True),
+        lambda f: _max_discrepancy(f, "Pearson", True),
         "Pearson, graph",
     ),
     Case(

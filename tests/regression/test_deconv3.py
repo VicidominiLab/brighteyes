@@ -27,6 +27,20 @@ def _s2ism() -> SimpleNamespace:
     return SimpleNamespace(max_likelihood_reconstruction=reconstruct)
 
 
+def _psf_estimator() -> SimpleNamespace:
+    """Return the PSF estimation the notebook calls, taking its `graph` keyword."""
+    est = import_module("brighteyes.imaging.psf.finder.psf_estimator")
+
+    def find_out_of_focus(*args: Any, graph: bool, **kwargs: Any) -> Any:
+        depth, psf, _ = est.find_out_of_focus_from_param(*args, **kwargs)
+        return depth, psf
+
+    return SimpleNamespace(
+        find_out_of_focus_from_param=find_out_of_focus,
+        psf_estimator_from_data=est.psf_estimator_from_data,
+    )
+
+
 def test_deconv3_matches_saved_notebook_results(
     cpu_environment: None,
     reference_arrays: Callable[..., None],
@@ -53,7 +67,7 @@ def test_deconv3_matches_saved_notebook_results(
         "fISM": import_module("brighteyes.imaging.extraction.focus_ism"),
         "s2": _s2ism(),
         "psf_sim": import_module("brighteyes.imaging.psf.sim"),
-        "est": import_module("brighteyes.imaging.psf.finder.psf_estimator"),
+        "est": _psf_estimator(),
         "psf_ism": psf,
         "psf_in": psf[1],
         "psf_out": psf[0],

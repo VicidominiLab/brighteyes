@@ -6,13 +6,9 @@ from __future__ import annotations
 import multiprocessing
 from typing import TYPE_CHECKING, cast
 
-import matplotlib.pyplot as plt
 import numpy as np
 import scipy.optimize as opt
 from joblib import Parallel, delayed
-from matplotlib.backend_bases import MouseButton
-from matplotlib.patches import Rectangle
-from matplotlib.widgets import RectangleSelector
 
 from ....common import gaussian_2d, normalized_gaussian_2d
 from .. import apr as APR
@@ -21,68 +17,7 @@ from ._r2 import r2_score
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from matplotlib.axes import Axes
-    from matplotlib.backend_bases import MouseEvent
-    from matplotlib.figure import Figure
-
     from ..._types import Array
-
-# %%
-
-
-class Selector:
-    """Select a rectangular region from an image."""
-
-    fig: Figure
-    ax: Axes
-    coord: Array | None
-    rs: RectangleSelector | None
-
-    def __init__(self, img: Array) -> None:
-        """Create a selector and wait for a region."""
-        self.fig, self.ax = plt.subplots()
-        m = self.ax.imshow(img)
-        plt.colorbar(m, ax=self.ax)
-        plt.axis("off")
-        self.ax.set_title("Drag a region with mouse")
-
-        self.coord = None
-        self.rs = None
-
-        self.select()
-
-        while self.coord is None:
-            plt.pause(1)
-
-    def line_select_callback(self, eclick: MouseEvent, erelease: MouseEvent) -> None:
-        """Store the selected image region."""
-        x1, y1 = cast("float", eclick.xdata), cast("float", eclick.ydata)
-        x2, y2 = cast("float", erelease.xdata), cast("float", erelease.ydata)
-
-        self.coord = np.asarray([[x1, y1], [x2, y2]]).astype(int)
-
-        rect = Rectangle(
-            (min(x1, x2), min(y1, y2)), np.abs(x1 - x2), np.abs(y1 - y2), fill=False
-        )
-        self.ax.add_patch(rect)
-
-        assert self.rs is not None
-        self.rs.set_visible(False)
-        self.rs.set_active(False)
-
-    def select(self) -> None:
-        """Create the rectangle selector."""
-        self.rs = RectangleSelector(
-            self.ax,
-            self.line_select_callback,
-            useblit=False,
-            button=[MouseButton.LEFT],
-            minspanx=5,
-            minspany=5,
-            spancoords="pixels",
-            interactive=False,
-        )
-
 
 # %%
 
@@ -266,8 +201,25 @@ def focusISM(
     sum_results: bool = True,
     parallelize: bool = True,
 ) -> tuple[Array, Array, Array]:
-    """Reconstruct focused and background signal from an ISM image."""
-    """Reconstruct focused and background signal from an ISM image."""
+    """Reconstruct focused and background signal from an ISM image.
+
+    Parameters
+    ----------
+    calibration
+        The channels of a region of `img` that holds an isolated structure,
+        whose fingerprint gives the width of the focused signal.
+        `brighteyes.plotting.RegionSelector` draws such a region by hand.
+
+    Raises
+    ------
+    ValueError
+        If `calibration` is a string, such as the default `"manual"`.
+    """
+    if isinstance(calibration, str):
+        raise ValueError(  # noqa: TRY004
+            "focusISM no longer selects the calibration region by hand: draw it "
+            "with brighteyes.plotting.RegionSelector and pass the cropped image"
+        )
 
     sz = img.shape
     Ndet = int(np.sqrt(sz[-1]))
@@ -287,15 +239,7 @@ def focusISM(
 
     ism_sum = np.sum(img_ism, axis=2)
 
-    subimg: Array
-    if isinstance(calibration, str) and calibration == "manual":
-        xy = Selector(ism_sum).coord
-        assert xy is not None
-        subimg = img[xy[0, 1] : xy[1, 1], xy[0, 0] : xy[1, 0], :]
-    else:
-        subimg = cast("Array", calibration)
-
-    _, _, popt = FitFingerprint(subimg)
+    _, _, popt = FitFingerprint(calibration)
     sigma_fing = cast("float", popt[1])
 
     # Fit each micro-image with two Gaussians

@@ -1,12 +1,15 @@
 """Equivalence cases for `birfi`."""
 
 from collections.abc import Callable
+from importlib import import_module
 from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
 from torch.fft import fftn
+
+from brighteyes.imaging.birfi.birfi import Birfi
 
 from .._inputs import decay_histogram, positive_tensor, unit_tensor
 from .._registry import SKIP_PLOT_ONLY, Case
@@ -76,11 +79,18 @@ def _run(cls: Callable[..., Any], **options: Any) -> tuple[Any, dict[str, Any]]:
     return estimator.run(**options), _state(estimator)
 
 
-def _plotted(cls: Callable[..., Any], method: str) -> list[Any]:
-    estimator = _deconvolved(cls, iterations=3)
+def _estimator_class(plot: Callable[..., Any]) -> Any:
+    """Return the estimator class on the side of `plot`."""
+    if plot.__module__.startswith("brighteyes."):
+        return Birfi
+    return import_module(plot.__module__).Birfi
+
+
+def _plotted(plot: Callable[..., Any]) -> list[Any]:
+    estimator = _deconvolved(_estimator_class(plot), iterations=3)
     estimator.generate_data_fit()
     plt.close("all")
-    getattr(estimator, method)()
+    plot(estimator)
     lines = [line.get_ydata() for axis in plt.gcf().axes for line in axis.lines]
     plt.close("all")
     return lines
@@ -178,25 +188,17 @@ CASES: list[Case] = [
         ),
         "run: other parameters",
     ),
+    Case(f"{BIRFI}:Birfi.plot_forward_model", _plotted, "plotted lines"),
     Case(
-        f"{BIRFI}:Birfi",
-        lambda c: _plotted(c, "plot_forward_model"),
-        "plot_forward_model: plotted lines",
+        f"{BIRFI}:Birfi.plot_forward_model",
+        lambda f: _raised(lambda: f(_kernel(_estimator_class(f)))),
+        "before the deconvolution fails",
     ),
+    Case(f"{BIRFI}:Birfi.plot_raw_and_fit", _plotted, "plotted lines"),
     Case(
-        f"{BIRFI}:Birfi",
-        lambda c: _raised(lambda: _kernel(c).plot_forward_model()),
-        "plot_forward_model: before the deconvolution fails",
-    ),
-    Case(
-        f"{BIRFI}:Birfi",
-        lambda c: _plotted(c, "plot_raw_and_fit"),
-        "plot_raw_and_fit: plotted lines",
-    ),
-    Case(
-        f"{BIRFI}:Birfi",
-        lambda c: _raised(lambda: _found(c).plot_raw_and_fit()),
-        "plot_raw_and_fit: before the fit fails",
+        f"{BIRFI}:Birfi.plot_raw_and_fit",
+        lambda f: _raised(lambda: f(_found(_estimator_class(f)))),
+        "before the fit fails",
     ),
     Case(
         f"{BIRFI_UTILS}:pad_tensor",

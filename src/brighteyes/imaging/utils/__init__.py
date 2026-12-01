@@ -9,7 +9,6 @@ from ._frc import (
     FRC_resolution,
     fixed_threshold,
     nsigma_threshold,
-    plotFRC,
     timeFRC,
 )
 
@@ -20,6 +19,5 @@ __all__ = [
     "fixed_threshold",
     "kl_divergence",
     "nsigma_threshold",
-    "plotFRC",
     "timeFRC",
 ]

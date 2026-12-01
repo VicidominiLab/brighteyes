@@ -23,22 +23,14 @@ _module_moves = {
         "FRC_resolution",
         "fixed_threshold",
         "nsigma_threshold",
-        "plotFRC",
         "timeFRC",
     ),
     ("brighteyes_ism.analysis.Tools_lib", "brighteyes.imaging.utils"): (
         "fingerprint",
         "kl_divergence",
     ),
-    ("brighteyes_ism.analysis.Graph_lib", "brighteyes.imaging.plotting"): (
+    ("brighteyes_ism.analysis.Graph_lib", "brighteyes.plotting"): (
         "ColorMap2D",
-        "PlotShiftVectors",
-        "ShowDataset",
-        "ShowFingerprint",
-        "ShowImg",
-        "ShowStack",
-        "StackSlider",
-        "depth_stack",
         "show_flim",
     ),
     ("brighteyes_ism.simulation.detector", "brighteyes.imaging.psf.sim"): (
@@ -109,7 +101,6 @@ _module_moves = {
         "brighteyes.imaging.extraction.focus_ism",
     ): (
         "FitFingerprint",
-        "Selector",
         "fingerprint_model",
         "focusISM",
         "gaussian_model",
@@ -154,11 +145,29 @@ _module_moves = {
         "brighteyes_mcs_dataprep.channel_skew_estimator",
         "brighteyes.calibration",
     ): ("estimate_channel_skew",),
-    (_graph, "brighteyes.calibration"): (
+    (_graph, "brighteyes.plotting"): (
         "plot_calibration_fit_traces",
         "plot_calibration_lifetime_summary",
         "plot_calibration_shift_summary",
         "plot_lifetime_histogram",
+    ),
+    ("brighteyes_flism.graph_tools", "brighteyes.plotting"): (
+        "plot_calibration_fit_traces",
+        "plot_calibration_lifetime_summary",
+        "plot_calibration_shift_summary",
+        "plot_channel_skew_correction",
+        "plot_equalized_lifetime_summary",
+        "plot_lifetime_histogram",
+        "plot_lifetime_summary",
+    ),
+    ("brighteyes_flism.tools_phasor", "brighteyes.plotting"): (
+        "apply_lifetime_equalizer",
+        "build_lifetime_equalizer",
+        "plot_flim_image",
+        "plot_phasor",
+        "plot_tau",
+        "plot_universal_circle",
+        "show_flim_equalized",
     ),
 }
 
@@ -255,6 +264,38 @@ _renames = {
     "brighteyes_flism._fit_maps:generate_fit_maps": (
         "brighteyes.calibration:fit_lifetime_maps"
     ),
+    "brighteyes_ism.analysis.Graph_lib:ShowImg": "brighteyes.plotting:show_image",
+    "brighteyes_ism.analysis.Graph_lib:ShowStack": "brighteyes.plotting:show_stack",
+    "brighteyes_ism.analysis.Graph_lib:StackSlider": (
+        "brighteyes.plotting:add_stack_sliders"
+    ),
+    "brighteyes_ism.analysis.Graph_lib:ShowDataset": (
+        "brighteyes.plotting:show_dataset"
+    ),
+    "brighteyes_ism.analysis.Graph_lib:PlotShiftVectors": (
+        "brighteyes.plotting:plot_shift_vectors"
+    ),
+    "brighteyes_ism.analysis.Graph_lib:ShowFingerprint": (
+        "brighteyes.plotting:show_fingerprint"
+    ),
+    "brighteyes_ism.analysis.Graph_lib:depth_stack": (
+        "brighteyes.plotting:show_depth_stack"
+    ),
+    "brighteyes_ism.analysis.FRC_lib:plotFRC": "brighteyes.plotting:plot_frc",
+    "brighteyes_ism.analysis.FocusISM_lib:Selector": (
+        "brighteyes.plotting:RegionSelector"
+    ),
+    "birfi.utils:plot_dataset": "brighteyes.plotting:plot_channels",
+    "brighteyes_flism.tools_phasor:cmap2d": "brighteyes.plotting:lifetime_colors",
+    "brighteyes_flism.tools_phasor:equalized_lifetime_tick_values": (
+        "brighteyes.plotting:equalized_lifetime_ticks"
+    ),
+    "brighteyes_flism.tools_phasor:plot_funny_single_phasor": (
+        "brighteyes.plotting:plot_single_phasor"
+    ),
+    "brighteyes_flism.tools_phasor:show_lifetime_histogram": (
+        "brighteyes.plotting:plot_lifetime_histogram"
+    ),
 }
 
 paths = {
@@ -311,6 +352,10 @@ members: dict[str, str] = {
     f"{_alignment}.perform_fit_data": "brighteyes.calibration:fit_decay_to_irf",
     f"{_alignment}.generate_fit_maps": "brighteyes.calibration:fit_lifetime_maps",
     f"{_legacy}:MCSMetadata.Print": "brighteyes.io:MCSMetadata.__str__",
+    "birfi.birfi:Birfi.plot_raw_and_fit": "brighteyes.plotting:plot_birfi_fit",
+    "birfi.birfi:Birfi.plot_forward_model": (
+        "brighteyes.plotting:plot_birfi_forward_model"
+    ),
 }
 _PHASOR_FOLD = (
     "phasor now divides after the FFT; pinned by tests/data/phase2/phasors.npz"
@@ -377,6 +422,32 @@ def _without(*names: str) -> Callable[[Any], Any]:
     return adapt
 
 
+def _depth_and_psf(function: Callable[..., Any]) -> Callable[..., Any]:
+    """Return an adapter that drops `graph` and the discrepancy curve.
+
+    The out-of-focus search returns the curve as a third value, which the old
+    code drew when `graph` was true instead.
+    """
+
+    @wraps(function)
+    def call(*args: Any, graph: bool = False, **kwargs: Any) -> Any:
+        depth, psf, _ = function(*args, **kwargs)
+        return depth, psf
+
+    return call
+
+
+def _without_graph(function: Callable[..., Any]) -> Callable[..., Any]:
+    """Return an adapter that drops `graph`, also when passed fourth."""
+
+    @wraps(function)
+    def call(correlation: Any, gridpar: Any, mode: str, graph: bool = False) -> Any:
+        return function(correlation, gridpar, mode)
+
+    return call
+
+
+_estimator = "s2ism.psf_estimator"
 adapters: dict[str, Callable[[Any], Any]] = {
     "brighteyes_ism.analysis.FRC_lib:hann2d": lambda new: (
         lambda width, height=None: new((width if height is None else height, width))
@@ -406,4 +477,7 @@ adapters: dict[str, Callable[[Any], Any]] = {
     f"{_reader}:load_default_ref": lambda new: (
         lambda source, **options: new(source, "reference", **options)
     ),
+    f"{_estimator}:find_out_of_focus": _depth_and_psf,
+    f"{_estimator}:find_out_of_focus_from_param": _depth_and_psf,
+    f"{_estimator}:find_max_discrepancy": _without_graph,
 }

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-import matplotlib.pyplot as plt
 import numpy as np
 from scipy.signal import argrelmax, argrelmin
 from scipy.special import kl_div as kl
@@ -107,7 +106,7 @@ def psf_estimator_from_data(
     # focal PSF and the PSFs along the z-axis.
     if isinstance(z_out_of_focus, str) and z_out_of_focus == "ToFind":
         # generating a stack of PSFs along the z-axis and calculating the correlation curve to minimize
-        pxsizez, _ = find_out_of_focus_from_param(
+        pxsizez, _, _ = find_out_of_focus_from_param(
             grid.pxsizex, exPar, emPar, mode="KL", stack="positive"
         )
     else:
@@ -207,19 +206,25 @@ def find_out_of_focus(
     gridPar: sim.GridParameters,
     input_psf: list[Array] | None,
     mode: str = "Pearson",
-    graph: bool = True,
-) -> tuple[float, list[Array]]:
-    """Find the best out-of-focus plane in a supplied PSF stack."""
+) -> tuple[float, list[Array], Array]:
+    """Find the best out-of-focus plane in a supplied PSF stack.
+
+    The depth of the plane comes first, then the PSF, detection PSF and
+    excitation PSF stacks, then the KL divergence or the Pearson correlation
+    of each plane of the PSF with its first plane.
+    [`plot_out_of_focus_curve`][brighteyes.plotting.plot_out_of_focus_curve]
+    draws that curve.
+    """
     if input_psf is None:
         raise Exception("PSF is not an input.")  # noqa: TRY002
 
     correlation, PSF = conditioning(gridPar=gridPar, input_psf=input_psf, mode=mode)
 
     optimal_depth = find_max_discrepancy(
-        correlation=correlation, gridpar=gridPar, mode=mode, graph=graph
+        correlation=correlation, gridpar=gridPar, mode=mode
     )
 
-    return optimal_depth, PSF
+    return optimal_depth, PSF, correlation
 
 
 def find_out_of_focus_from_param(
@@ -230,9 +235,15 @@ def find_out_of_focus_from_param(
     stedPar: sim.simSettings | None = None,
     mode: str = "Pearson",
     stack: str = "symmetrical",
-    graph: bool = False,
-) -> tuple[float, list[Array]]:
-    """Generate a PSF stack and find its best out-of-focus plane."""
+) -> tuple[float, list[Array], Array]:
+    """Generate a PSF stack and find its best out-of-focus plane.
+
+    The depth of the plane comes first, then the PSF, detection PSF and
+    excitation PSF stacks, then the KL divergence or the Pearson correlation
+    of each plane of the PSF with its first plane.
+    [`plot_out_of_focus_curve`][brighteyes.plotting.plot_out_of_focus_curve]
+    draws that curve.
+    """
     if exPar is None:
         raise Exception("PSF parameters are needed.")  # noqa: TRY002
 
@@ -276,14 +287,14 @@ def find_out_of_focus_from_param(
     )
 
     optimal_depth = find_max_discrepancy(
-        correlation=correlation, gridpar=gridPar, mode=mode, graph=graph
+        correlation=correlation, gridpar=gridPar, mode=mode
     )
 
-    return optimal_depth, PSF
+    return optimal_depth, PSF, correlation
 
 
 def find_max_discrepancy(
-    correlation: Array, gridpar: sim.GridParameters, mode: str, graph: bool
+    correlation: Array, gridpar: sim.GridParameters, mode: str
 ) -> float:
     """Find the axial plane with the greatest discrepancy."""
     if mode == "KL":
@@ -298,20 +309,6 @@ def find_max_discrepancy(
         raise Exception("Discrepancy method unknown.")  # noqa: TRY002
 
     optimal_depth = cast("np.float64", idx * gridpar.pxsizez)
-
-    # plotting the correlation/divergence curve and the optimal out-of-focus depth
-    if graph:
-        z = np.arange(0, gridpar.Nz * gridpar.pxsizez, gridpar.pxsizez)
-        plt.figure()
-        plt.plot(z, correlation)
-        plt.plot(optimal_depth, correlation[idx], "ro")
-        plt.vlines(
-            optimal_depth,
-            0,
-            correlation[idx],
-            linestyles="dashed",
-            label="optimal_depth",
-        )
 
     return optimal_depth
 
