@@ -7,11 +7,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import ScalarFormatter
-from matplotlib_scalebar.scalebar import ScaleBar
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 from ..common import (
@@ -19,7 +17,8 @@ from ..common import (
     threshold_lifetime_map,
     weighted_lifetime_statistics,
 )
-from ._images import show_flim
+from ._colormaps import _equal_luminance_colors
+from ._images import _add_scale_bar, show_flim
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -51,6 +50,16 @@ def _format_histogram_axis(
         ax.yaxis.set_major_formatter(formatter)
     else:
         ax.xaxis.set_major_formatter(formatter)
+
+
+def _gaussian_overlay(
+    centers: FloatArray, counts: FloatArray, mean: float, std: float
+) -> FloatArray:
+    """Return a Gaussian at the bin centers, scaled to the total of the counts."""
+    curve = np.exp(-0.5 * ((centers - mean) / std) ** 2)
+    if np.sum(curve) > 0:
+        curve = curve * (np.sum(counts) / np.sum(curve))
+    return curve
 
 
 def plot_lifetime_histogram(
@@ -110,9 +119,7 @@ def plot_lifetime_histogram(
     if gaussian and values.size > 1:
         mean, rms = weighted_lifetime_statistics(values, weights=weights)
         if np.isfinite(mean) and np.isfinite(rms) and rms > 0:
-            curve = np.exp(-0.5 * ((centers - mean) / rms) ** 2)
-            if np.sum(curve) > 0:
-                curve = curve * (np.sum(hist) / np.sum(curve))
+            curve = _gaussian_overlay(centers, hist, mean, rms)
             if lifetime_axis == "x":
                 ax.plot(
                     centers,
@@ -137,6 +144,34 @@ def plot_lifetime_histogram(
     return ax
 
 
+def _prepare_lifetime_display(
+    intensity: ArrayLike, lifetime: ArrayLike, crop: int, threshold: float
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray | None]:
+    """Crop a FLIM map for display, and keep the lifetimes of its bright pixels.
+
+    The cropped intensity and lifetime come first, then the lifetimes and
+    intensities of the pixels above `threshold` of the whole map.
+
+    Raises
+    ------
+    ValueError
+        If the intensity and the lifetime differ in shape.
+    """
+    intensity = np.asarray(intensity, dtype=float)
+    lifetime = np.asarray(lifetime, dtype=float)
+    if intensity.shape != lifetime.shape:
+        raise ValueError("intensity and lifetime must have the same shape")
+
+    display_intensity = crop_border(intensity, crop)
+    display_lifetime = crop_border(lifetime, crop)
+    hist_lifetime, hist_intensity, _ = threshold_lifetime_map(
+        lifetime,
+        intensity=intensity,
+        threshold=threshold,
+    )
+    return display_intensity, display_lifetime, hist_lifetime, hist_intensity
+
+
 def plot_lifetime_summary(
     intensity: ArrayLike,
     lifetime: ArrayLike,
@@ -151,17 +186,8 @@ def plot_lifetime_summary(
     fig: Any = None,
 ) -> Any:
     """Show a FLIM map together with a thresholded lifetime histogram."""
-    intensity = np.asarray(intensity, dtype=float)
-    lifetime = np.asarray(lifetime, dtype=float)
-    if intensity.shape != lifetime.shape:
-        raise ValueError("intensity and lifetime must have the same shape")
-
-    display_intensity = crop_border(intensity, crop)
-    display_lifetime = crop_border(lifetime, crop)
-    hist_lifetime, hist_intensity, _ = threshold_lifetime_map(
-        lifetime,
-        intensity=intensity,
-        threshold=threshold,
+    display_intensity, display_lifetime, hist_lifetime, hist_intensity = (
+        _prepare_lifetime_display(intensity, lifetime, crop, threshold)
     )
     hist_weights = hist_intensity if weighted_histogram else None
 
@@ -212,15 +238,8 @@ def plot_equalized_lifetime_summary(
     fig: Any = None,
 ) -> Any:
     """Compare linear and equalized FLIM hue axes and show the lifetime histogram."""
-    intensity = np.asarray(intensity, dtype=float)
-    lifetime = np.asarray(lifetime, dtype=float)
-    if intensity.shape != lifetime.shape:
-        raise ValueError("intensity and lifetime must have the same shape")
-
-    display_intensity = crop_border(intensity, crop)
-    display_lifetime = crop_border(lifetime, crop)
-    hist_lifetime, _, _ = threshold_lifetime_map(
-        lifetime, intensity=intensity, threshold=threshold
+    display_intensity, display_lifetime, hist_lifetime, _ = _prepare_lifetime_display(
+        intensity, lifetime, crop, threshold
     )
     if equalization_reference is None:
         equalization_reference = hist_lifetime
@@ -383,20 +402,6 @@ def equalized_lifetime_ticks(
     return tick_pos, tick_values
 
 
-def _equal_luminance_colormap_array(colormap: str) -> FloatArray:
-    """Return colormap colors scaled to equal luminance."""
-    cmap = mpl.colormaps[colormap]
-    colors = cmap(np.linspace(0.0, 1.0, cmap.N))[:, :3].copy()
-    luminance = (299 * colors[:, 0] + 587 * colors[:, 1] + 114 * colors[:, 2]) / 1000.0
-    max_luminance = np.max(luminance)
-    for idx, lum in enumerate(luminance):
-        if lum <= 0:
-            continue
-        scale = min(max_luminance / lum, 1.0 / max(np.max(colors[idx]), 1e-12))
-        colors[idx] *= scale
-    return colors
-
-
 def _normalize_intensity(
     image: ArrayLike, intensity_bounds: Sequence[float]
 ) -> FloatArray:
@@ -416,7 +421,7 @@ def _flim_rgb_from_equalized_axis(
     colormap: str,
 ) -> FloatArray:
     """Map intensity and equalized lifetime arrays to RGB values."""
-    cmap_array = _equal_luminance_colormap_array(colormap)
+    cmap_array = _equal_luminance_colors(colormap)
     n_colors = cmap_array.shape[0]
     intensity = _normalize_intensity(image, intensity_bounds)
     equalized_lifetime = np.asarray(equalized_lifetime, dtype=float)
@@ -507,7 +512,6 @@ def show_flim_equalized(
     cax.yaxis.tick_right()
     cax.yaxis.set_label_position("right")
 
-    scalebar = ScaleBar(1, "um", box_alpha=0, color="w", length_fraction=0.25)
-    ax.add_artist(scalebar)
+    _add_scale_bar(ax, 1)
     plt.tight_layout()
     return fig, ax

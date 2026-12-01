@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from ..common import normalize_histogram
-from ._lifetime import plot_lifetime_histogram
+from ._lifetime import _gaussian_overlay, plot_lifetime_histogram
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -83,11 +83,8 @@ def _plot_vertical_value_histogram(
     ax.fill_betweenx(centers, hist, step="mid", color=color, alpha=alpha)
 
     if can_plot_gaussian:
-        curve = np.exp(-0.5 * ((centers - mean) / std) ** 2)
-        if np.sum(curve) > 0:
-            curve = curve * (np.sum(hist) / np.sum(curve))
         ax.plot(
-            curve,
+            _gaussian_overlay(centers, hist, mean, std),
             centers,
             color=color,
             linewidth=2,
@@ -411,6 +408,30 @@ def plot_calibration_fit_traces(
     return ax
 
 
+def _plot_trace_panel(
+    ax: Any,
+    uncorrected: ArrayLike,
+    corrected: ArrayLike,
+    reversed_correction: ArrayLike | None,
+    name: str,
+) -> None:
+    """Draw one summed trace before and after the channel-skew correction."""
+    ax.plot(uncorrected, label="No correction", color="tab:blue", linewidth=1)
+    if reversed_correction is not None:
+        ax.plot(
+            reversed_correction,
+            label="Reversed correction",
+            color="tab:orange",
+            linewidth=1,
+        )
+    ax.plot(corrected, label="Corrected", color="black", linewidth=2)
+    ax.set_title(f"Summed {name}")
+    ax.set_xlabel("Time bin")
+    ax.set_ylabel("Counts")
+    ax.grid(True, linestyle=":")
+    ax.legend()
+
+
 def plot_channel_skew_correction(
     irf_no_alignment: ArrayLike,
     irf_aligned: ArrayLike,
@@ -425,30 +446,9 @@ def plot_channel_skew_correction(
     if fig is None or axs is None:
         fig, axs = plt.subplots(1, 2, figsize=(15, 5))
 
-    axs[0].plot(irf_no_alignment, label="No correction", color="tab:blue", linewidth=1)
-    if irf_reversed is not None:
-        axs[0].plot(
-            irf_reversed, label="Reversed correction", color="tab:orange", linewidth=1
-        )
-    axs[0].plot(irf_aligned, label="Corrected", color="black", linewidth=2)
-    axs[0].set_title("Summed IRF")
-    axs[0].set_xlabel("Time bin")
-    axs[0].set_ylabel("Counts")
-    axs[0].grid(True, linestyle=":")
-    axs[0].legend()
-
-    axs[1].plot(data_no_alignment, label="No correction", color="tab:blue", linewidth=1)
-    if data_reversed is not None:
-        axs[1].plot(
-            data_reversed, label="Reversed correction", color="tab:orange", linewidth=1
-        )
-    axs[1].plot(data_aligned, label="Corrected", color="black", linewidth=2)
-    axs[1].set_title("Summed data")
-    axs[1].set_xlabel("Time bin")
-    axs[1].set_ylabel("Counts")
+    _plot_trace_panel(axs[0], irf_no_alignment, irf_aligned, irf_reversed, "IRF")
+    _plot_trace_panel(axs[1], data_no_alignment, data_aligned, data_reversed, "data")
     axs[1].set_yscale("log")
-    axs[1].grid(True, linestyle=":")
-    axs[1].legend()
 
     fig.tight_layout()
     return fig, axs

@@ -430,6 +430,14 @@ color_map.int_bounds = [0, 100]
 color_map = ColorMap2D(value_range=[1, 4], intensity_range=[0, 100])
 ```
 
+When `ColorMap2D` equalizes the luminance of its colors, a black entry of the
+color map, such as the first one of `Greys` or `bone`, now stays black, where
+it turned into NaN.
+
+`plot_single_phasor` draws on new axes when you pass none. Its original,
+`plot_funny_single_phasor`, failed without axes and also with them, because it
+set the axis limits through methods that matplotlib axes do not have.
+
 FLISM's `show_lifetime_histogram` computed the lifetimes of a phasor map and
 drew their histogram in one call. Compute the lifetimes with
 `brighteyes.common.tau_phi` or `brighteyes.common.tau_m` instead, and pass

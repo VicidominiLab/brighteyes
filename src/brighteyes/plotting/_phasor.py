@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib import colors
+from matplotlib.colors import LogNorm
 from matplotlib.pyplot import gca
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 
@@ -78,7 +78,12 @@ def plot_single_phasor(
     correction_m: float = 1.0,
     ax: Any = None,
 ) -> None:
-    """Plot a histogram and its corrected phasor points."""
+    """Plot a histogram and its corrected phasor points.
+
+    Without `ax`, the points are drawn on new axes.
+    """
+    if ax is None:
+        _, ax = plt.subplots()
     N = sum(data)
     l = data.shape[0]
     w = np.linspace(0, 2 * np.pi, l)
@@ -88,8 +93,8 @@ def plot_single_phasor(
     s0 = s * data
     ax.plot(len(g0) * g0 / N, len(s0) * s0 / N, ".k")
     ax.plot(sum(g0 / N), sum(s0 / N), "or")
-    ax.ylim(-10, 10)
-    ax.xlim(-10, 10)
+    ax.set_ylim(-10, 10)
+    ax.set_xlim(-10, 10)
     ax.plot(np.cos(np.linspace(0, 2 * np.pi)), np.sin(np.linspace(0, 2 * np.pi)))
 
 
@@ -115,23 +120,14 @@ def plot_phasor(
     if draw_universal_circle == True:
         plot_universal_circle(ax)
 
-    if log_scale:
-        im = ax.hist2d(
-            np.real(phasors_flat),
-            np.imag(phasors_flat),
-            range=[[-1, 1], [-1, 1]],
-            bins=bins_2dplot,
-            norm=colors.LogNorm(),
-            cmap=cmap,
-        )
-    else:
-        im = ax.hist2d(
-            np.real(phasors_flat),
-            np.imag(phasors_flat),
-            range=[[-1, 1], [-1, 1]],
-            bins=bins_2dplot,
-            cmap=cmap,
-        )
+    im = ax.hist2d(
+        np.real(phasors_flat),
+        np.imag(phasors_flat),
+        range=[[-1, 1], [-1, 1]],
+        bins=bins_2dplot,
+        norm=LogNorm() if log_scale else None,
+        cmap=cmap,
+    )
 
     if quadrant == "all":
         ax.set_xlim(-1.1, 1.1)
@@ -168,59 +164,41 @@ def plot_flim_image(
     log_scale: bool = False,
     dfd_freq: float = 40e6,
 ) -> None:
-    """Plot a lifetime map and its calibrated phasors."""
-    if method == "tau_phi":
-        data_histograms = data_4D.sum((-2, -1))
-        lifetime = tau_phi(
-            np.real(phasors_calibrated), np.imag(phasors_calibrated), dfd_freq=dfd_freq
-        )
-        fig = plt.figure(figsize=(9, 6))
-        gs = fig.add_gridspec(4, 4)
-        ax1 = fig.add_subplot(gs[0:2, 0:2])
-        ax2 = fig.add_subplot(gs[2:4, 0:2])
-        plot_phasor(
-            phasors_calibrated,
-            bins_2dplot=200,
-            log_scale=log_scale,
-            quadrant="first",
-            fig=fig,
-            ax=ax1,
-        )
-        show_flim(
-            data_histograms,
-            lifetime * 1e9,
-            pxsize=pxsize,
-            pxdwelltime=pxdwelltime,
-            lifetime_bounds=lifetime_bounds,
-            fig=fig,
-            ax=ax2,
-        )
-        fig.tight_layout()
+    """Plot a lifetime map and its calibrated phasors.
 
-    if method == "tau_m":
-        data_histograms = data_4D.sum((-2, -1))
-        lifetime = tau_m(
-            np.real(phasors_calibrated), np.imag(phasors_calibrated), dfd_freq=dfd_freq
-        )
-        fig = plt.figure(figsize=(9, 6))
-        gs = fig.add_gridspec(4, 4)
-        ax1 = fig.add_subplot(gs[0:2, 0:2])
-        ax2 = fig.add_subplot(gs[2:4, 0:2])
-        plot_phasor(
-            phasors_calibrated,
-            bins_2dplot=200,
-            log_scale=log_scale,
-            quadrant="first",
-            fig=fig,
-            ax=ax1,
-        )
-        show_flim(
-            data_histograms,
-            lifetime * 1e9,
-            pxsize=pxsize,
-            pxdwelltime=pxdwelltime,
-            lifetime_bounds=lifetime_bounds,
-            fig=fig,
-            ax=ax2,
-        )
-        fig.tight_layout()
+    `method` names the lifetime the map shows, `"tau_phi"` or `"tau_m"`; any
+    other value draws nothing.
+    """
+    match method:
+        case "tau_phi":
+            lifetime_of = tau_phi
+        case "tau_m":
+            lifetime_of = tau_m
+        case _:
+            return
+    data_histograms = data_4D.sum((-2, -1))
+    lifetime = lifetime_of(
+        np.real(phasors_calibrated), np.imag(phasors_calibrated), dfd_freq=dfd_freq
+    )
+    fig = plt.figure(figsize=(9, 6))
+    gs = fig.add_gridspec(4, 4)
+    ax1 = fig.add_subplot(gs[0:2, 0:2])
+    ax2 = fig.add_subplot(gs[2:4, 0:2])
+    plot_phasor(
+        phasors_calibrated,
+        bins_2dplot=200,
+        log_scale=log_scale,
+        quadrant="first",
+        fig=fig,
+        ax=ax1,
+    )
+    show_flim(
+        data_histograms,
+        lifetime * 1e9,
+        pxsize=pxsize,
+        pxdwelltime=pxdwelltime,
+        lifetime_bounds=lifetime_bounds,
+        fig=fig,
+        ax=ax2,
+    )
+    fig.tight_layout()

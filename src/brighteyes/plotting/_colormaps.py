@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import matplotlib as mpl
 import numpy as np
@@ -33,6 +33,24 @@ _greenhot[:, 0] = _hot_array[:, 1]
 _greenhot[:, 1] = _hot_array[:, 0]
 
 greenhot = ListedColormap(_greenhot)
+
+
+def _equal_luminance_colors(colormap: str) -> FloatArray:
+    """Return the RGB colors of a color map, each scaled to the same luminance.
+
+    A color is scaled up to the luminance of the brightest color, unless one
+    of its channels would pass 1 first. A black color stays black.
+    """
+    cmap = mpl.colormaps[colormap]
+    colors = cmap(np.arange(cmap.N))[:, :3]
+    luminance = (299 * colors[:, 0] + 587 * colors[:, 1] + 114 * colors[:, 2]) / 1000
+    max_luminance = np.max(luminance)
+    for index, value in enumerate(luminance):
+        if value > 0:
+            colors[index] *= min(
+                max_luminance / value, 1.0 / max(np.max(colors[index]), 1e-12)
+            )
+    return cast("FloatArray", colors)
 
 
 @dataclass
@@ -69,25 +87,10 @@ class ColorMap2D:
 
         cmap = mpl.colormaps[self.colormap]
         N = cmap.N
-        cmapArray = np.zeros((N, 3))
-
-        for i in range(N):
-            cmapArray[i, :] = cmap(i)[0:3]
-
-        # equalize luminescence
         if self.equalize:
-            lmax = np.max(
-                (299 * cmapArray[:, 0] + 587 * cmapArray[:, 1] + 114 * cmapArray[:, 2])
-                / 1000
-            )
-            for i in range(N):
-                lum = (
-                    299 * cmapArray[i, 0]
-                    + 587 * cmapArray[i, 1]
-                    + 114 * cmapArray[i, 2]
-                ) / 1000
-                lumfactor = np.min((lmax / lum, 1 / np.max(cmapArray[i, :])))
-                cmapArray[i, :] *= lumfactor
+            cmapArray = _equal_luminance_colors(self.colormap)
+        else:
+            cmapArray = cmap(np.arange(N))[:, :3]
 
         # get index of color map for lifetime
         variable = np.clip(variable_map, self.value_range[0], self.value_range[1])
