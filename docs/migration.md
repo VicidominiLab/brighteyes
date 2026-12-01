@@ -30,16 +30,17 @@ that names it.
 
 Each module of BrightEyes-ISM and s2ISM now lives at one of the import paths
 below. Import its names from that path exactly, for example
-`from brighteyes.imaging.extraction.apr import APR`, and not from the private
-files inside it, which may change.
+`from brighteyes.imaging.apr import apr`, and not from the private files
+inside it, which may change.
 
 | Original module | New import |
 | --- | --- |
-| `brighteyes_ism.analysis.APR_lib` | `brighteyes.imaging.extraction.apr` |
-| `brighteyes_ism.analysis.FocusISM_lib` | `brighteyes.imaging.extraction.focus_ism` |
-| `brighteyes_ism.analysis.Deconv_lib` | `brighteyes.imaging.extraction.deconv.ism` |
-| `brighteyes_ism.analysis.FRC_lib` | `brighteyes.imaging.utils` |
-| `brighteyes_ism.analysis.Tools_lib` | `brighteyes.imaging.utils` |
+| `brighteyes_ism.analysis.APR_lib` | `brighteyes.imaging.apr` |
+| `brighteyes_ism.analysis.FocusISM_lib` | `brighteyes.imaging.focus_ism` |
+| `brighteyes_ism.analysis.Deconv_lib` | `brighteyes.imaging.deconvolution` |
+| `brighteyes_ism.analysis.FRC_lib` | `brighteyes.imaging.frc` |
+| `brighteyes_ism.analysis.Tools_lib` (`fingerprint`) | `brighteyes.imaging` |
+| `brighteyes_ism.analysis.Tools_lib` (`kl_divergence`) | `brighteyes.imaging.s2ism` |
 | `brighteyes_ism.analysis.Graph_lib` | `brighteyes.plotting`, see below |
 | `brighteyes_ism.simulation.detector` | `brighteyes.imaging.psf.sim` |
 | `brighteyes_ism.simulation.PSF_sim` | `brighteyes.imaging.psf.sim` |
@@ -47,7 +48,7 @@ files inside it, which may change.
 | `brighteyes_ism.simulation.Tubulin_sim` | `brighteyes.imaging.simulator` |
 | `brighteyes_ism.simulation.utils` (`partial_convolution`) | `brighteyes.common` |
 | `brighteyes_ism.dataio` | `brighteyes.io`, see below |
-| `s2ism.s2ism` | `brighteyes.imaging.extraction.deconv.s2ism` |
+| `s2ism.s2ism` | `brighteyes.imaging.s2ism` |
 | `s2ism.s2ism` (`partial_convolution_rfft`) | `brighteyes.common` |
 | `s2ism.dataio` | `brighteyes.io`, see below |
 | `s2ism.psf_estimator` | `brighteyes.imaging.psf.finder.psf_estimator` |
@@ -79,13 +80,38 @@ import brighteyes_ism.analysis.FRC_lib as frc
 import s2ism.s2ism as s2
 
 # After
-from brighteyes.imaging import utils as frc
-from brighteyes.imaging.extraction import apr
-from brighteyes.imaging.extraction.deconv import s2ism as s2
+from brighteyes.imaging import apr, frc
+from brighteyes.imaging import s2ism as s2
 ```
 
-The calls that follow, such as `apr.APR(...)`, `frc.FRC(...)` and
-`s2.max_likelihood_reconstruction(...)`, stay the same.
+The functions of these modules also follow the naming style of the rest of
+brighteyes, so the calls that follow change too: `apr.APR(...)` becomes
+`apr.apr(...)`, `frc.FRC(...)` becomes `frc.curve(...)` and
+`s2.max_likelihood_reconstruction(...)` becomes
+`s2.reconstruct_max_likelihood(...)`. Each of them takes the same arguments
+as before:
+
+| Original | New |
+| --- | --- |
+| `APR_lib.APR` | `brighteyes.imaging.apr.apr` |
+| `APR_lib.ShiftVectors` | `brighteyes.imaging.apr.estimate_shift_vectors` |
+| `APR_lib.Reassignment` | `brighteyes.imaging.apr.reassign_channels` |
+| `FocusISM_lib.focusISM` | `brighteyes.imaging.focus_ism.focus_ism` |
+| `FocusISM_lib.FitFingerprint` | `brighteyes.imaging.focus_ism.fit_fingerprint` |
+| `FocusISM_lib.gaussian_model` | `brighteyes.imaging.focus_ism.two_gaussian_model` |
+| `Deconv_lib.MultiImg_RL_FFT` | `brighteyes.imaging.deconvolution.richardson_lucy_multi_image` |
+| `FRC_lib.FRC` | `brighteyes.imaging.frc.curve` |
+| `FRC_lib.FRC_resolution` | `brighteyes.imaging.frc.resolution` |
+| `FRC_lib.nsigma_threshold` | `brighteyes.imaging.frc.sigma_threshold` |
+| `FRC_lib.timeFRC` | `brighteyes.imaging.frc.over_time` |
+| `Tools_lib.fingerprint` | `brighteyes.imaging.fingerprint` |
+| `Tools_lib.kl_divergence` | `brighteyes.imaging.s2ism.kl_divergence` |
+| `s2ism.s2ism.max_likelihood_reconstruction` | `brighteyes.imaging.s2ism.reconstruct_max_likelihood` |
+| `s2ism.s2ism.batch_reconstruction` | `brighteyes.imaging.s2ism.reconstruct_in_batches` |
+| `s2ism.s2ism.data_driven_reconstruction` | `brighteyes.imaging.s2ism.reconstruct_data_driven` |
+
+`amd_update_fft` and `amd_stop` of `s2ism.s2ism` are no longer public, because
+they are inner steps of the reconstruction.
 
 ## Shared helpers in `brighteyes.common`
 
@@ -465,9 +491,9 @@ lifetime = 1e9 * tau_phi(phasors.real, phasors.imag, dfd_freq=40e6)
 plot_lifetime_histogram(lifetime, lifetime_bounds=(-2, 6), bins=50, gaussian=False)
 ```
 
-Two computations no longer draw while they run. `focusISM` no longer opens a
-window to select its calibration region by hand, so the default
-`calibration="manual"` raises `ValueError`. Draw the region with
+Two computations no longer draw while they run. `focus_ism`, formerly
+`focusISM`, no longer opens a window to select its calibration region by hand,
+so the default `calibration="manual"` raises `ValueError`. Draw the region with
 `RegionSelector` and pass the channels inside it as `calibration`:
 
 ```python
@@ -477,7 +503,7 @@ focus, background, ism = focusISM(image)
 # After
 selector = RegionSelector(image.sum(-1))
 (x0, y0), (x1, y1) = selector.coord
-focus, background, ism = focusISM(image, calibration=image[y0:y1, x0:x1])
+focus, background, ism = focus_ism(image, calibration=image[y0:y1, x0:x1])
 ```
 
 The out-of-focus search of s2ISM drew its curve when `graph` was true.
@@ -516,7 +542,7 @@ way:
 
 | Function | Before | After |
 | --- | --- | --- |
-| `max_likelihood_reconstruction`, `batch_reconstruction` | `process="gpu"`, which fell back to the CPU without CUDA, and any other string ran on the CPU | `device="auto"` |
+| `reconstruct_max_likelihood`, `reconstruct_in_batches` | `process="gpu"`, which fell back to the CPU without CUDA, and any other string ran on the CPU | `device="auto"` |
 | `SPAD_PSF_3D`, `SPAD_PSF_2D` | `process="gpu"`, read the same way | `device="auto"` |
 | `Birfi` | `device=None`, or any device name torch accepts, such as `"mps"` | `device="auto"`, or a `torch.device` for a device other than the CPU and CUDA |
 | `sum_shifted_channels`, formerly `Alignment.sum_channel_applying_shifts` | `backend="auto"`, which warned when it fell back to the CPU, ignored case and surrounding spaces, and took `"numpy"` and `"np"` as names of the CPU | `device="auto"` |
@@ -536,7 +562,7 @@ s2.max_likelihood_reconstruction(dset, psf, process="cpu")
 Alignment.sum_channel_applying_shifts(data, shifts, backend="numpy")
 
 # After
-s2.max_likelihood_reconstruction(dset, psf, device="cpu")
+s2.reconstruct_max_likelihood(dset, psf, device="cpu")
 sum_shifted_channels(data, shifts, device="cpu")
 ```
 
@@ -553,9 +579,9 @@ included.
 
 - From `Deconv_lib`: `FRC_MultiImg_RL_FFT`, `FRC_MultiImg_RL_FFT_2`,
   `MultiImg_RL_FFT_2`, `PSF_FRC`, `convolution_matrix`, `deconv_RL_FFT`,
-  `deconv_Wiener`, `deconv_Wiener_FFT`, `disk2d` and `gauss2d`. The module
-  keeps `MultiImg_RL_FFT`, and `PadDataset` and `UnpadDataset` moved to
-  `brighteyes.common`.
+  `deconv_Wiener`, `deconv_Wiener_FFT`, `disk2d` and `gauss2d`.
+  `MultiImg_RL_FFT` became `richardson_lucy_multi_image`, and `PadDataset`
+  and `UnpadDataset` moved to `brighteyes.common`.
 - From `Tools_lib`: `ArgMaxND`, `FWHM`, `RadialSpectrum`, `check_saturation`,
   `fit_to_gaussian`, `low_pass`, `normalized_absolute_difference` and
   `point_cloud_from_img`.

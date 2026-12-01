@@ -8,13 +8,13 @@ from typing import TYPE_CHECKING
 import numpy as np
 from scipy.signal import convolve
 
-from .....common import pad_spatial, unpad_spatial
+from ...common import pad_spatial, unpad_spatial
 
 if TYPE_CHECKING:
-    from ...._types import Array
+    from .._types import Array
 
 
-def MultiImg_RL_FFT(
+def richardson_lucy_multi_image(
     h: Array,
     i: Array,
     bkg: Array | None = None,

@@ -10,14 +10,14 @@ import numpy as np
 import scipy.optimize as opt
 from joblib import Parallel, delayed
 
-from ....common import gaussian_2d, normalized_gaussian_2d
-from .. import apr as APR
+from ...common import gaussian_2d, normalized_gaussian_2d
+from ..apr import apr as reassign_pixels
 from ._r2 import r2_score
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from ..._types import Array
+    from .._types import Array
 
 # %%
 
@@ -29,7 +29,7 @@ def fingerprint_model(xdata: Array, A: float, sigma: float, BKG: float = 0) -> A
     return gaussian_2d((A, 0, 0, sigma, BKG), x, y)
 
 
-def gaussian_model(xdata: Array, sigma_A: float, B: float, sigma_B: float) -> Array:
+def two_gaussian_model(xdata: Array, sigma_A: float, B: float, sigma_B: float) -> Array:
     """Evaluate the two-component Gaussian model."""
     x = xdata[0, :]
     y = xdata[1, :]
@@ -43,7 +43,7 @@ def gaussian_model(xdata: Array, sigma_A: float, B: float, sigma_B: float) -> Ar
 # %%
 
 
-def FitFingerprint(
+def fit_fingerprint(
     sub_img: Array,
     p0: Sequence[float] = (1, 1),
     Ndet: int = 5,
@@ -70,9 +70,9 @@ def FitFingerprint(
     sigma_fing = cast("float", popt[1])
     BKG = 0
 
-    fit_fingerprint = fingerprint_model(xdata, A, sigma_fing, BKG).reshape(Ndet, Ndet)
+    fitted = fingerprint_model(xdata, A, sigma_fing, BKG).reshape(Ndet, Ndet)
 
-    return fingerprint, fit_fingerprint, popt
+    return fingerprint, fitted, popt
 
 
 # %%
@@ -111,7 +111,9 @@ def pixel_fit_2(
         # Perform fitting
 
         p0 = [0.1, 4 * sigma_A]
-        fit_model = lambda xdata, B, sigma_B: gaussian_model(xdata, sigma_A, B, sigma_B)
+        fit_model = lambda xdata, B, sigma_B: two_gaussian_model(
+            xdata, sigma_A, B, sigma_B
+        )
 
         try:
             popt, _ = opt.curve_fit(
@@ -169,7 +171,7 @@ def pixel_fit_1(
         # Perform fitting
 
         p0 = [0.5]
-        fit_model = lambda xdata, B: gaussian_model(xdata, sigma_A, B, sigma_B)
+        fit_model = lambda xdata, B: two_gaussian_model(xdata, sigma_A, B, sigma_B)
         popt, _ = opt.curve_fit(fit_model, xdata, F, p0, bounds=(0, [1]))
 
         # Classify signal and background
@@ -192,7 +194,7 @@ def pixel_fit_1(
 # %%
 
 
-def focusISM(
+def focus_ism(
     img: Array,
     sigma_B_bound: float | None = None,
     threshold: float = 0,
@@ -217,7 +219,7 @@ def focusISM(
     """
     if isinstance(calibration, str):
         raise ValueError(  # noqa: TRY004
-            "focusISM no longer selects the calibration region by hand: draw it "
+            "focus_ism no longer selects the calibration region by hand: draw it "
             "with brighteyes.plotting.RegionSelector and pass the cropped image"
         )
 
@@ -230,7 +232,7 @@ def focusISM(
     # Adaptive pixel reassignment
 
     if apr == True:
-        _, img_ism = APR.APR(img, usf, ref, filter_sigma=1)
+        _, img_ism = reassign_pixels(img, usf, ref, filter_sigma=1)
         img_ism[img_ism < 0] = 0
     else:
         img_ism = img
@@ -239,7 +241,7 @@ def focusISM(
 
     ism_sum = np.sum(img_ism, axis=2)
 
-    _, _, popt = FitFingerprint(calibration)
+    _, _, popt = fit_fingerprint(calibration)
     sigma_fing = cast("float", popt[1])
 
     # Fit each micro-image with two Gaussians

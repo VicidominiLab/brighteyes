@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     FloatArray = NDArray[np.float64]
 
 
-def FRC(im1: Array, im2: Array) -> Array:
+def curve(im1: Array, im2: Array) -> Array:
     """Calculate Fourier ring correlation for two images."""
     M, N = np.shape(im1)
     cx = int((N + np.mod(N, 2)) / 2)
@@ -56,7 +56,7 @@ def fixed_threshold(frc: Array, y: float) -> tuple[Array, int | np.integer[Any]]
     return th, idx
 
 
-def nsigma_threshold(
+def sigma_threshold(
     k: Array, frc: Array, img: Array, sigma: int
 ) -> tuple[Array, int | np.integer[Any]]:
     """Estimate an FRC threshold from image noise."""
@@ -79,7 +79,7 @@ def nsigma_threshold(
     return th_interp, idx2
 
 
-def FRC_resolution(
+def resolution(
     I1: Array,
     I2: Array,
     px: float = 1,
@@ -87,7 +87,7 @@ def FRC_resolution(
     smoothing: str = "lowess",
 ) -> tuple[float, Array, Array, Array, Array, Array]:
     """Estimate image resolution from two independent images."""
-    frc = FRC(I1, I2)
+    frc = curve(I1, I2)
     F = len(frc)
 
     max_kpx = 1 / np.sqrt(2)
@@ -123,16 +123,16 @@ def FRC_resolution(
     if method == "fixed":
         th, idx = fixed_threshold(frc_smooth, 1 / 7)
     elif method == "3sigma":
-        th, idx = nsigma_threshold(k, frc_smooth, I1, 3)
+        th, idx = sigma_threshold(k, frc_smooth, I1, 3)
     elif method == "5sigma":
-        th, idx = nsigma_threshold(k, frc_smooth, I1, 5)
+        th, idx = sigma_threshold(k, frc_smooth, I1, 5)
 
     res_um = 1 / k_interp[idx]
 
     return res_um, k, frc, k_interp, frc_smooth, th
 
 
-def timeFRC(
+def over_time(
     dset: Array,
     px: float = 1,
     method: str = "fixed",
@@ -146,7 +146,7 @@ def timeFRC(
         img_even = dset[:, :, 0:-1:2].sum(axis=-1)
         img_odd = dset[:, :, 1::2].sum(axis=-1)
 
-    res_um, k, frc, k_interp, frc_smooth, th = FRC_resolution(
+    res_um, k, frc, k_interp, frc_smooth, th = resolution(
         img_even, img_odd, px=px, method=method, smoothing=smoothing
     )
 

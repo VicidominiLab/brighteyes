@@ -12,8 +12,8 @@ import numpy as np
 import torch
 from threadpoolctl import threadpool_info
 
-from brighteyes.imaging.extraction.apr import APR
-from brighteyes.imaging.extraction.focus_ism import FitFingerprint
+from brighteyes.imaging.apr import apr
+from brighteyes.imaging.focus_ism import fit_fingerprint
 
 array_tolerances: Final[dict[str, tuple[float, float]]] = {
     # Bounded fits on different BLAS paths split near-zero signals differently.
@@ -170,9 +170,9 @@ def assert_reference(
 def record_focus_inputs(
     image: np.ndarray, calibration: np.ndarray, directory: Path
 ) -> None:
-    """Save fingerprint calibration and reassigned micro-images for focusISM."""
-    fingerprint, model, parameters = FitFingerprint(calibration)
-    shifts, reassigned = APR(image, 10, image.shape[-1] // 2, filter_sigma=1)
+    """Save fingerprint calibration and reassigned micro-images for focus_ism."""
+    fingerprint, model, parameters = fit_fingerprint(calibration)
+    shifts, reassigned = apr(image, 10, image.shape[-1] // 2, filter_sigma=1)
     reassigned[reassigned < 0] = 0
     directory.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(

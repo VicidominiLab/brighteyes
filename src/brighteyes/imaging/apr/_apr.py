@@ -8,16 +8,16 @@ from typing import TYPE_CHECKING, cast
 import numpy as np
 from scipy.ndimage import fourier_shift, shift
 
-from ....common import hann_window_2d, phase_cross_correlation
+from ...common import hann_window_2d, phase_cross_correlation
 from ._blur import gaussian_blur
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from ..._types import Array
+    from .._types import Array
 
 
-def APR(
+def apr(
     dset: Array,
     usf: int,
     ref: int,
@@ -29,20 +29,20 @@ def APR(
     """Reassign detector images using phase-correlation shifts."""
     # Calculate shifts
 
-    shift_vec, _ = cast("Callable[..., tuple[np.ndarray, np.ndarray]]", ShiftVectors)(
-        dset, usf, ref, apodize=apodize, filter_sigma=filter_sigma
-    )
+    shift_vec, _ = cast(
+        "Callable[..., tuple[np.ndarray, np.ndarray]]", estimate_shift_vectors
+    )(dset, usf, ref, apodize=apodize, filter_sigma=filter_sigma)
 
     # Register images
 
-    result_ism_pc = Reassignment(shift_vec, dset, mode=mode)
+    result_ism_pc = reassign_channels(shift_vec, dset, mode=mode)
 
     shift_vec *= pxsize
 
     return shift_vec, result_ism_pc
 
 
-def ShiftVectors(
+def estimate_shift_vectors(
     dset: Array,
     usf: int,
     ref: int,
@@ -77,7 +77,7 @@ def ShiftVectors(
     return shift_vec, error
 
 
-def Reassignment(shift_vec: Array, dset: Array, mode: str = "interp") -> Array:
+def reassign_channels(shift_vec: Array, dset: Array, mode: str = "interp") -> Array:
     """Shift each detector channel and clip negative values."""
     sz = dset.shape
     result_ism_pc = np.empty(sz)
