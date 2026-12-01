@@ -94,7 +94,7 @@ def _resolve_dataset(h5_file: h5py.File, key: object) -> h5py.Dataset:
     return dataset
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MCSMetadata:
     """Metadata read from a BrightEyes MCS HDF5 file.
 
