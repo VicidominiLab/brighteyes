@@ -177,7 +177,7 @@ uses it.
 Every phasor now comes from `phasor`, which divides by the total count after
 the Fourier transform. `calculate_phasor` divided before it, so the phasors of
 `calculate_phasor`, `calculate_irf_correction`, `phasor_delay` and the
-`FlimData` phasor methods can change in the last bit. Three other changes
+`FlimData` phasor methods can change in the last bit. Four other changes
 follow from the merge:
 
 - `phasor` takes the time axis last by default, where `calculate_phasor` took
@@ -185,7 +185,12 @@ follow from the merge:
   `calculate_phasor` also defaulted to `threshold=1`, and `phasor` to
   `threshold=0`.
 - One histogram gives a 0-d array, where `calculate_phasor` returned a complex
-  scalar.
+  scalar. `phasor_delay` returns its phasor as a 0-d array too, and so do
+  the laser phasor methods of `FlimData`, so a check such as
+  `isinstance(value, complex)` is now false for them.
+- `phasor` computes in the precision of its input, so a `float32` histogram
+  gives `complex64` phasors. `calculate_phasor` converted its input to
+  `float64` first; pass `histograms.astype(float)` to keep that.
 - A histogram with no counts gives NaN in every shape, without a divide
   warning. `calculate_phasor` gave 0 for such a channel of a (time, channel)
   stack at `threshold=0`.

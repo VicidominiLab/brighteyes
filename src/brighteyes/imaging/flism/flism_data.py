@@ -45,8 +45,8 @@ class FlimData:
         pre_filter: str | float | None = None,
     ) -> None:
         """Load data, aggregate histograms, and initialize phasor state."""
-        self.phasor_laser: complex = 0.0j
-        self.phasor_laser_irf: complex = 0.0j
+        self.phasor_laser: complex | ComplexArray = 0.0j
+        self.phasor_laser_irf: complex | ComplexArray = 0.0j
         self.freq_exc: float = freq_exc
 
         self.sub_image_dim: int = sub_image_dim
@@ -202,17 +202,17 @@ class FlimData:
         self.phasors_global_irf = phasors
         return phasors
 
-    def calculate_phasor_laser(self) -> complex:
-        """Calculate the sample laser phasor."""
-        self.phasor_laser = cast("complex", phasor(self.data_laser_hist, threshold=1))
-        return self.phasor_laser
+    def calculate_phasor_laser(self) -> ComplexArray:
+        """Calculate the sample laser phasor, as a 0-d array."""
+        phasor_laser = phasor(self.data_laser_hist, threshold=1)
+        self.phasor_laser = phasor_laser
+        return phasor_laser
 
-    def calculate_phasor_laser_irf(self) -> complex:
-        """Calculate the reference laser phasor."""
-        self.phasor_laser_irf = cast(
-            "complex", phasor(self.data_laser_hist_irf, threshold=1)
-        )
-        return self.phasor_laser_irf
+    def calculate_phasor_laser_irf(self) -> ComplexArray:
+        """Calculate the reference laser phasor, as a 0-d array."""
+        phasor_laser_irf = phasor(self.data_laser_hist_irf, threshold=1)
+        self.phasor_laser_irf = phasor_laser_irf
+        return phasor_laser_irf
 
     def calculate_correction_coeff(
         self, dfd_freq: float = 41.48e6, tau: float = 10e-9
@@ -238,11 +238,10 @@ class FlimData:
     ) -> ComplexArray:
         """Apply correction to the sample's global phasors."""
         if laser_correction:
-            return cast(
-                "ComplexArray",
+            return (
                 cast("ComplexArray", self.phasors_global)
                 * coeff
-                * np.exp(1j * (-np.angle(self.phasor_laser))),
+                * np.exp(1j * (-np.angle(self.phasor_laser)))
             )
         else:
             return cast("ComplexArray", self.phasors_global) * coeff
@@ -252,11 +251,10 @@ class FlimData:
     ) -> ComplexArray:
         """Apply correction to the reference's global phasors."""
         if laser_correction:
-            return cast(
-                "ComplexArray",
+            return (
                 cast("ComplexArray", self.phasors_global_irf)
                 * coeff
-                * np.exp(1j * (-np.angle(self.phasor_laser))),
+                * np.exp(1j * (-np.angle(self.phasor_laser)))
             )
         else:
             return cast("ComplexArray", self.phasors_global_irf) * coeff
