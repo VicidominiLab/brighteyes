@@ -34,18 +34,26 @@ def _ism() -> tuple[SimpleNamespace, SimpleNamespace]:
     return SimpleNamespace(APR=apr.apr), SimpleNamespace(focusISM=focus.focus_ism)
 
 
-def _psf_estimator() -> SimpleNamespace:
-    """Return the PSF estimation the notebook calls, taking its `graph` keyword."""
-    est = import_module("brighteyes.imaging.psf.finder.psf_estimator")
+def _psf() -> tuple[SimpleNamespace, SimpleNamespace]:
+    """Return the PSF simulation and estimation under the names the notebook calls.
+
+    The out-of-focus search takes the notebook's `graph` keyword and returns
+    two values, as the notebook expects.
+    """
+    psf = import_module("brighteyes.imaging.psf")
 
     def find_out_of_focus(*args: Any, graph: bool, **kwargs: Any) -> Any:
-        depth, psf, _ = est.find_out_of_focus_from_param(*args, **kwargs)
-        return depth, psf
+        depth, stack, _ = psf.find_out_of_focus_plane(*args, **kwargs)
+        return depth, stack
 
-    return SimpleNamespace(
-        find_out_of_focus_from_param=find_out_of_focus,
-        psf_estimator_from_data=est.psf_estimator_from_data,
+    simulation = SimpleNamespace(
+        simSettings=psf.SimulationSettings, GridParameters=psf.GridParameters
     )
+    estimation = SimpleNamespace(
+        find_out_of_focus_from_param=find_out_of_focus,
+        psf_estimator_from_data=psf.estimate_psf_from_data,
+    )
+    return simulation, estimation
 
 
 def test_deconv3_matches_saved_notebook_results(
@@ -65,6 +73,7 @@ def test_deconv3_matches_saved_notebook_results(
     np.random.seed(0)
     torch.manual_seed(0)
     apr, focus_ism = _ism()
+    psf_sim, est = _psf()
     namespace: dict[str, Any] = {
         "np": np,
         "torch": torch,
@@ -74,8 +83,8 @@ def test_deconv3_matches_saved_notebook_results(
         "apr": apr,
         "fISM": focus_ism,
         "s2": _s2ism(),
-        "psf_sim": import_module("brighteyes.imaging.psf.sim"),
-        "est": _psf_estimator(),
+        "psf_sim": psf_sim,
+        "est": est,
         "psf_ism": psf,
         "psf_in": psf[1],
         "psf_out": psf[0],

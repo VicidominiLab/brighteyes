@@ -14,11 +14,11 @@ import torch.nn.functional as torchpad
 from torch.fft import rfftn
 
 from ...common import partial_convolution_rfft, select_device
-from ..psf.finder import psf_estimator as svr
+from ..psf import estimate_psf_from_data
 
 if TYPE_CHECKING:
     from .. import _types
-    from ..psf import sim
+    from ..psf import GridParameters, SimulationSettings
 
     Array = _types.Array
 
@@ -381,9 +381,9 @@ def reconstruct_max_likelihood(
 
 def reconstruct_data_driven(
     dset: Array,
-    gridPar: sim.GridParameters,
-    exPar: sim.simSettings,
-    emPar: sim.simSettings,
+    gridPar: GridParameters,
+    exPar: SimulationSettings,
+    emPar: SimulationSettings,
     rep_to_save: str = "last",
     initialization: str = "flat",
     max_iter: int = 100,
@@ -393,7 +393,7 @@ def reconstruct_data_driven(
     z_out_of_focus: str | float = "ToFind",
 ) -> tuple[Array, Array, Array, int, Array]:
     """Estimate a PSF and reconstruct the measured image."""
-    psf, _, _ = svr.psf_estimator_from_data(
+    psf, _, _ = estimate_psf_from_data(
         dset,
         exPar,
         emPar,

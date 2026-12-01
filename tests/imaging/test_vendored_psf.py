@@ -4,9 +4,9 @@ from typing import Any
 import numpy as np
 import torch
 
-from brighteyes.imaging.psf.sim._polygon import polygon
-from brighteyes.imaging.psf.sim._propagator import VectorialCartesianPropagator
-from brighteyes.imaging.psf.sim._zernike import (
+from brighteyes.imaging.psf._polygon import polygon
+from brighteyes.imaging.psf._propagator import VectorialCartesianPropagator
+from brighteyes.imaging.psf._zernike import (
     ZERNIKE_NAMES,
     create_special_pupil,
     create_zernike_aberrations,
