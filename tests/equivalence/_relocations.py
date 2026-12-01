@@ -83,8 +83,6 @@ _module_moves = {
     ),
     ("brighteyes_ism.analysis.FocusISM_lib", "brighteyes.imaging.focus_ism"): (
         "fingerprint_model",
-        "pixel_fit_1",
-        "pixel_fit_2",
     ),
     (
         "brighteyes_ism.simulation.Tubulin_sim",
@@ -202,6 +200,12 @@ _renames = {
     ),
     "brighteyes_ism.analysis.FocusISM_lib:gaussian_model": (
         "brighteyes.imaging.focus_ism:two_gaussian_model"
+    ),
+    "brighteyes_ism.analysis.FocusISM_lib:pixel_fit_1": (
+        "brighteyes.imaging.focus_ism:fit_pixel"
+    ),
+    "brighteyes_ism.analysis.FocusISM_lib:pixel_fit_2": (
+        "brighteyes.imaging.focus_ism:fit_pixel"
     ),
     "s2ism.s2ism:batch_reconstruction": (
         "brighteyes.imaging.s2ism:reconstruct_in_batches"
@@ -459,6 +463,23 @@ def _without_graph(function: Callable[..., Any]) -> Callable[..., Any]:
     return call
 
 
+def _fixed_width(function: Callable[..., Any]) -> Callable[..., Any]:
+    """Return an adapter that passes the background width as `sigma_B`.
+
+    The merged pixel fit returns the width as its third value, which the fit
+    with a fixed width did not return.
+    """
+
+    @wraps(function)
+    def call(F: Any, sigma_A: float, sigma_B: float, threshold: float = 0) -> Any:
+        background, signal, _, r2 = function(
+            F, sigma_A, sigma_B=sigma_B, threshold=threshold
+        )
+        return background, signal, r2
+
+    return call
+
+
 _estimator = "s2ism.psf_estimator"
 adapters: dict[str, Callable[[Any], Any]] = {
     "brighteyes_ism.analysis.FRC_lib:hann2d": lambda new: (
@@ -489,6 +510,7 @@ adapters: dict[str, Callable[[Any], Any]] = {
     f"{_reader}:load_default_ref": lambda new: (
         lambda source, **options: new(source, "reference", **options)
     ),
+    "brighteyes_ism.analysis.FocusISM_lib:pixel_fit_1": _fixed_width,
     f"{_estimator}:find_out_of_focus": _depth_and_psf,
     f"{_estimator}:find_out_of_focus_from_param": _depth_and_psf,
     f"{_estimator}:find_max_discrepancy": _without_graph,
