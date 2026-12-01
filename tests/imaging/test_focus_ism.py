@@ -43,6 +43,12 @@ def test_failed_fit_keeps_a_programming_error(
         fit_pixel(_micro_image(), 1.2)
 
 
+def test_width_bound_above_the_start_raises() -> None:
+    """Raise ValueError for a width bound above the width the free fit starts from."""
+    with pytest.raises(ValueError, match="sigma_B_bound"):
+        fit_pixel(_micro_image(), 1.2, sigma_B_bound=6.0)
+
+
 def test_fixed_width_fit_returns_the_given_width() -> None:
     """Return the background width passed in, and 0 below the threshold."""
     pixel = _micro_image()

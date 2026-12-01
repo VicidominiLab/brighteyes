@@ -122,7 +122,16 @@ def fit_pixel(
     sigma_B_bound
         The lower bound of the fitted background width, `3 * sigma_A` when not
         given. Ignored when `sigma_B` is given.
+
+    Raises
+    ------
+    ValueError
+        If `sigma_B_bound` is above `4 * sigma_A`, the width the fit starts from.
     """
+    if sigma_B is None and sigma_B_bound is not None and sigma_B_bound > 4 * sigma_A:
+        raise ValueError(
+            "sigma_B_bound must not exceed 4 * sigma_A, the width the fit starts from"
+        )
     counts = F
     N = np.sum(F)  # Normalization factor - sum of all pixels
     if not N > threshold:
@@ -174,6 +183,9 @@ def focus_ism(
 
     Parameters
     ----------
+    sigma_B_bound
+        The lower bound of the fitted background width, as a multiple of the
+        width of the focused signal, 2 when not given.
     calibration
         The channels of a region of `img` that holds an isolated structure,
         whose fingerprint gives the width of the focused signal.
@@ -182,7 +194,8 @@ def focus_ism(
     Raises
     ------
     ValueError
-        If `calibration` is a string, such as the default `"manual"`.
+        If `calibration` is a string, such as the default `"manual"`, or if
+        `sigma_B_bound` is above 4.
     """
     if isinstance(calibration, str):
         raise ValueError(  # noqa: TRY004
