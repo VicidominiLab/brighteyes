@@ -214,6 +214,11 @@ def convert_channel_layout(
     of a hexagonal grid seven pinholes wide. `"airyscan"` takes those 32
     channels out of data on the hexagonal grid, and `"hexagonal"` places the
     32 channels on the grid, filling the other 13 positions with NaN.
+
+    Raises
+    ------
+    ValueError
+        If `to` is neither `"airyscan"` nor `"hexagonal"`.
     """
     match to:
         case "airyscan":
@@ -222,3 +227,5 @@ def convert_channel_layout(
             hexagonal = np.full(data.shape[:-1] + (45,), np.nan)
             hexagonal[..., _AIRYSCAN_POSITIONS] = data
             return hexagonal
+        case _:
+            raise ValueError("to must be 'airyscan' or 'hexagonal'")
