@@ -1,0 +1,31 @@
+name: Benchmarks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmarks:
+    name: Benchmarks (Windows, CPU)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.0
+        with:
+          python-version: "3.11"
+
+      - name: Install the package
+        run: uv sync --locked --group dev
+
+      - name: Time the algorithms
+        run: uv run --no-sync python benchmarks/run.py --device cpu --repeat 3 --output benchmark-results.json
+
+      - name: Upload the timings
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-results
+          path: benchmark-results.json
