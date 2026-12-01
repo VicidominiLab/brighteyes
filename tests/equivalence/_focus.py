@@ -56,14 +56,14 @@ def assert_focus_split(
     *,
     sigma_B_bound: float = 2,
     apr: bool = True,
-    atol: float,
+    atol: tuple[float, float],
 ) -> None:
     """Check focusISM's signal and background against older ones, pixel by pixel.
 
     `new` and `old` each hold a signal and a background, summed over the
     channels or not, of `focus_ism` called on `image` with `calibration`,
     `sigma_B_bound` and `apr`. A pixel passes when its values are within
-    `atol` of the old ones. The batched fit stops closer to the least-squares
+    `atol`, a tolerance for each map, of the old ones. The batched fit stops closer to the least-squares
     minimum than SciPy did, so where the cost is nearly flat along the weight
     or the width of the background, the two can split a pixel differently by
     more than `atol`. Such a pixel passes when the cost of its new split is
@@ -84,8 +84,8 @@ def assert_focus_split(
     sigma_A = float(fit_fingerprint(calibration)[2][1])
     rows, columns = micro_images.shape[:2]
     close = np.ones((rows, columns), dtype=bool)
-    for new_map, old_map in zip(new, old, strict=True):
-        within = np.isclose(new_map, old_map, rtol=0, atol=atol, equal_nan=True)
+    for new_map, old_map, map_atol in zip(new, old, atol, strict=True):
+        within = np.isclose(new_map, old_map, rtol=0, atol=map_atol, equal_nan=True)
         close &= within.reshape(rows, columns, -1).all(axis=-1)
     worse = {}
     for y, x in np.argwhere(~close):

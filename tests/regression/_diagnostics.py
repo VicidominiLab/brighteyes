@@ -152,19 +152,30 @@ def assert_reference(
         passed = True
     finally:
         if directory is not None:
-            directory.mkdir(parents=True, exist_ok=True)
-            report = comparison_report(actual, expected)
-            report["passed"] = passed
-            report["tolerance"] = {"rtol": rtol, "atol": atol}
-            report["comparison"] = label
-            name = re.sub(r"[^a-zA-Z0-9_-]+", "-", label).strip("-")
-            (directory / f"{name}.json").write_text(
-                json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
-            )
-            if not report["exact"]:
-                np.savez_compressed(
-                    directory / f"{name}.npz", actual=actual, expected=expected
-                )
+            write_report(actual, expected, label, directory, passed=passed)
+
+
+def write_report(
+    actual: np.ndarray,
+    expected: np.ndarray,
+    label: str,
+    directory: Path,
+    *,
+    passed: bool,
+) -> None:
+    """Save the comparison report of `label`, and both arrays when they differ."""
+    rtol, atol = array_tolerances.get(label, (0.0, 0.0))
+    directory.mkdir(parents=True, exist_ok=True)
+    report = comparison_report(actual, expected)
+    report["passed"] = passed
+    report["tolerance"] = {"rtol": rtol, "atol": atol}
+    report["comparison"] = label
+    name = re.sub(r"[^a-zA-Z0-9_-]+", "-", label).strip("-")
+    (directory / f"{name}.json").write_text(
+        json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+    )
+    if not report["exact"]:
+        np.savez_compressed(directory / f"{name}.npz", actual=actual, expected=expected)
 
 
 def record_focus_inputs(
