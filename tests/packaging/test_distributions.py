@@ -79,7 +79,9 @@ def test_wheel_keeps_matplotlib_in_the_plot_extra(tmp_path: Path) -> None:
             marker.replace(" ", "").replace("'", '"')
         )
     assert metadata.get_all("Provides-Extra") == ["plot"]
-    for name in ("torch", "numpy", "scipy", "h5py", "pooch"):
+    required = ("torch", "numpy", "scipy", "h5py", "pooch")
+    assert {name for name, found in markers.items() if "" in found} == set(required)
+    for name in required:
         assert markers[name] == {""}, name
     for name in ("matplotlib", "matplotlib-scalebar"):
         assert markers[name] == {'extra=="plot"'}, name
