@@ -139,8 +139,6 @@ _module_moves = {
         "DatasetInfo",
         "Signal",
         "list_datasets",
-        "load_default_irf",
-        "load_default_ref",
         "load_raw",
         "load_virtual_channel",
         "read_signal",
@@ -228,7 +226,9 @@ _renames = {
     f"{_legacy}:load": "brighteyes.io:load_legacy",
     f"{_legacy}:metadata": "brighteyes.io:MCSMetadata",
     f"{_legacy}:metadata_load": "brighteyes.io:load_legacy_metadata",
-    f"{_legacy}:metadata_print": "brighteyes.io:print_legacy_metadata",
+    f"{_legacy}:metadata_print": "brighteyes.io:load_legacy_metadata",
+    f"{_reader}:load_default_irf": "brighteyes.io:load_default_trace",
+    f"{_reader}:load_default_ref": "brighteyes.io:load_default_trace",
     f"{_writers}:H5OutputProduct": "brighteyes.io:OutputProduct",
     f"{_writers}:resolve_output_run_id": "brighteyes.io:resolve_run_id",
     f"{_writers}:write_attrs": "brighteyes.io:write_attributes",
@@ -354,5 +354,12 @@ adapters: dict[str, Callable[[Any], Any]] = {
     ),
     f"{_legacy}:MCSMetadata.Print": lambda new: wraps(new)(
         lambda metadata: print(new(metadata))
+    ),
+    f"{_legacy}:metadata_print": lambda new: lambda path: print(new(path)),
+    f"{_reader}:load_default_irf": lambda new: (
+        lambda source, **options: new(source, "irf", **options)
+    ),
+    f"{_reader}:load_default_ref": lambda new: (
+        lambda source, **options: new(source, "reference", **options)
     ),
 }

@@ -228,9 +228,9 @@ calibration loaders of FLISM and the file helpers of s2ISM, so import them from
 it, for example `from brighteyes.io import read_signal`. The modules
 `brighteyes.mcs.reader` and `brighteyes.imaging.io` are gone.
 
-Most functions and classes kept their names in the move: `Signal`, `DatasetInfo`,
-`list_datasets`, `read_signal`, `load_raw`, `load_virtual_channel`,
-`load_default_irf`, `load_default_ref`, `MCSMetadata`, `ensure_output_group`,
+Most functions and classes kept their names in the move: `Signal`,
+`DatasetInfo`, `list_datasets`, `read_signal`, `load_raw`,
+`load_virtual_channel`, `MCSMetadata`, `ensure_output_group`,
 `channel_fingerprint`, `load_calibration_summary` and
 `load_calibration_fit_traces`. The others were renamed, and the copies that
 did the same job under two names became one:
@@ -239,9 +239,11 @@ did the same job under two names became one:
 | --- | --- |
 | `brighteyes_mcs_reader.reader.is_brighteyes_mcs_h5`, `brighteyes_mcs_reader.reader.is_brightemcs_h5`, `s2ism.dataio.is_mcs_file` | `is_mcs_file` |
 | `brighteyes_mcs_reader.reader.load_default_output_spad` | `load_default_output` |
+| `brighteyes_mcs_reader.reader.load_default_irf` | `load_default_trace(source, "irf")` |
+| `brighteyes_mcs_reader.reader.load_default_ref` | `load_default_trace(source, "reference")` |
 | `brighteyes_mcs_reader.reader_legacy.load`, `s2ism.dataio.load_mcs`, `brighteyes_ism.dataio.mcs.load` | `load_legacy` |
 | `brighteyes_mcs_reader.reader_legacy.metadata_load` | `load_legacy_metadata` |
-| `brighteyes_mcs_reader.reader_legacy.metadata_print` | `print_legacy_metadata` |
+| `brighteyes_mcs_reader.reader_legacy.metadata_print` | `print(load_legacy_metadata(path))` |
 | `brighteyes_mcs_reader.reader_legacy.metadata` | `MCSMetadata` |
 | `s2ism.dataio.list_mcs_datasets` | `list_datasets` |
 | `s2ism.dataio.read_mcs_signal` | `read_signal` |
@@ -255,6 +257,10 @@ did the same job under two names became one:
 | `brighteyes_mcs_dataprep.h5_data_calibrator.build_h5_output`, `brighteyes_mcs_dataprep.h5_data_calibrator.add_output_to_h5_file` | `build_output` |
 | `brighteyes_mcs_dataprep.h5_data_calibrator.show_h5_structure` | `show_structure` |
 | `brighteyes_mcs_dataprep.h5_data_calibrator.show_h5_structure_html` | `show_structure_html` |
+
+`load_default_trace` reads the summed IRF and the summed reference trace with
+the same checks the two loaders made, and raises `ValueError` for any other
+`kind`.
 
 `brighteyes_flism` also exported several of these names at its top level, such
 as `load_raw` and `write_h5_output_run`. `brighteyes.imaging.flism` no longer
