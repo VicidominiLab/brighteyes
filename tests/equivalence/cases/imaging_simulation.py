@@ -59,7 +59,6 @@ def _grid_case(module: ModuleType) -> tuple[Any, ...]:
         grid.spad_size("real"),
         grid.spad_size(simPar=_settings(module)),
         grid.copy(),
-        _printed(grid.Print),
         grid,
     )
 
@@ -74,7 +73,6 @@ def _settings_case(module: ModuleType, **changes: Any) -> tuple[Any, ...]:
         settings.aberration,
         settings.wavefront,
         settings.copy(),
-        _printed(settings.Print),
         settings,
     )
 
@@ -151,17 +149,15 @@ def _psf_2d_stack() -> np.ndarray:
 
 
 def _simulator(
-    cls: Callable[..., Any], phantom: np.ndarray, psf: np.ndarray, **options: Any
+    f: Callable[..., Any], phantom: np.ndarray, psf: np.ndarray, **options: Any
 ) -> tuple[Any, ...]:
-    simulator = cls(phantom, psf, **options)
-    simulator.forward()
-    return (
-        simulator.ground_truth,
-        simulator.clean_image,
-        simulator.image,
-        simulator.copy(),
-        simulator,
-    )
+    """Return the ground truth, the clean image and the noisy image of a simulation."""
+    if f.__module__.startswith("brighteyes_ism."):
+        simulator = f(phantom, psf, **options)
+        simulator.forward()
+        return simulator.ground_truth, simulator.clean_image, simulator.image
+    image = f(phantom, psf, **options)
+    return image.ground_truth, image.clean, image.noisy
 
 
 def _partial_convolution(module: ModuleType, **options: Any) -> Any:

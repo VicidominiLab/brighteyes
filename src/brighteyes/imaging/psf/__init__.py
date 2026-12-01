@@ -1,7 +1,6 @@
 """Point spread function simulation and estimation."""
 
 from ._detector import (
-    GridParametersLike,
     PinholeShape,
     convert_channel_layout,
     detector_coordinates,
@@ -9,10 +8,11 @@ from ._detector import (
     pinhole_mask,
 )
 from ._estimation import (
-    GridFinder,
+    GridEstimate,
     choose_upsampling,
     combine_psf_irf,
     compare_psf_planes,
+    estimate_grid,
     estimate_psf_from_data,
     estimate_psf_width,
     find_max_discrepancy_plane,
@@ -46,9 +46,8 @@ from ._shift_vectors import (
 )
 
 __all__ = [
-    "GridFinder",
+    "GridEstimate",
     "GridParameters",
-    "GridParametersLike",
     "PinholeShape",
     "SimulationSettings",
     "center_psf",
@@ -60,6 +59,7 @@ __all__ = [
     "detector_mask",
     "detector_shift_vectors",
     "estimate_detector_geometry",
+    "estimate_grid",
     "estimate_magnification",
     "estimate_misalignment",
     "estimate_psf_from_data",

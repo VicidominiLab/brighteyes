@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, Protocol, TypeAlias, cast
+from typing import TYPE_CHECKING, Literal, TypeAlias, cast
 
 import numpy as np
 import torch
@@ -12,6 +12,9 @@ from numpy.typing import NDArray
 from ...common import partial_convolution
 from ._polygon import polygon
 from ._rotate import rotate_nearest
+
+if TYPE_CHECKING:
+    from ._psf import GridParameters
 
 Array = NDArray[np.int64]
 FloatArray = NDArray[np.float64]
@@ -22,23 +25,6 @@ _AIRYSCAN_POSITIONS = [
     22, 28, 29, 23, 16, 15, 21, 27, 34, 35, 36, 30, 24, 17, 10, 9,
     8, 14, 20, 26, 33, 41, 42, 37, 31, 18, 11, 3, 2, 7, 13, 19,
 ]  # fmt: skip
-
-
-class GridParametersLike(Protocol):
-    """Describe the grid values used to build and transform detector masks."""
-
-    Nx: int
-    N: int | tuple[int, int]
-    Nz: int
-    geometry: str
-    pxpitch: float
-    M: float
-    pxsizex: float
-    pxdim: float
-    pinhole_shape: str
-    name: str | None
-    mirroring: int
-    rotation: float
 
 
 def pinhole_mask(
@@ -158,7 +144,7 @@ def _place_pinholes(
 
 
 def _transform_detector(
-    gridPar: GridParametersLike, detector: torch.Tensor
+    gridPar: GridParameters, detector: torch.Tensor
 ) -> torch.Tensor:
     """Apply the grid's mirroring and rotation to a detector mask."""
     Nch = detector.shape[-1]
@@ -166,14 +152,15 @@ def _transform_detector(
     spad_rot = detector.clone()
 
     if gridPar.mirroring == -1:
-        if np.ndim(gridPar.N) == 0:
-            nx = ny = cast("int", gridPar.N)
+        if np.ndim(gridPar.detector_size) == 0:
+            nx = ny = cast("int", gridPar.detector_size)
         else:
-            nx, ny = cast("tuple[int, int]", gridPar.N)
+            nx, ny = cast("tuple[int, int]", gridPar.detector_size)
 
-        spad_rot = spad_rot.reshape(gridPar.Nx, gridPar.Nx, nx, ny)
+        pixels = gridPar.pixel_count
+        spad_rot = spad_rot.reshape(pixels, pixels, nx, ny)
         spad_rot = torch.flip(spad_rot, dims=[-1])
-        spad_rot = spad_rot.reshape(gridPar.Nx, gridPar.Nx, Nch)
+        spad_rot = spad_rot.reshape(pixels, pixels, Nch)
 
     if gridPar.rotation != 0:
         theta = np.rad2deg(gridPar.rotation)
@@ -186,7 +173,7 @@ def _transform_detector(
     return spad_rot
 
 
-def detector_mask(grid: GridParametersLike, device: torch.device | str) -> torch.Tensor:
+def detector_mask(grid: GridParameters, device: torch.device | str) -> torch.Tensor:
     """Return the mask of each detector channel in the image plane.
 
     The masks are the pinholes of the detector that `grid` describes, imaged
@@ -197,20 +184,21 @@ def detector_mask(grid: GridParametersLike, device: torch.device | str) -> torch
         s = convert_channel_layout(detector_coordinates(7, "hex"), "airyscan")
     else:
         s = detector_coordinates(
-            cast("int", grid.N), cast("Literal['rect', 'hex']", grid.geometry)
+            cast("int", grid.detector_size),
+            cast("Literal['rect', 'hex']", grid.geometry),
         )
 
-    s *= grid.pxpitch
+    s *= grid.detector_pitch
 
-    s = np.round(s / grid.M / grid.pxsizex).astype("int")
+    s = np.round(s / grid.magnification / grid.pixel_size).astype("int")
 
     detector = _place_pinholes(
         cast("Array", s),
-        grid.Nx,
-        grid.M,
-        grid.pxsizex,
-        grid.pxdim,
-        cast("PinholeShape", grid.pinhole_shape),
+        grid.pixel_count,
+        grid.magnification,
+        grid.pixel_size,
+        grid.detector_pixel_size,
+        grid.pinhole_shape,
         device,
     )
 

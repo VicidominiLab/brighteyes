@@ -2,6 +2,7 @@
 
 import tempfile
 from collections.abc import Callable
+from dataclasses import fields
 from importlib import import_module
 from pathlib import Path
 from types import ModuleType
@@ -11,6 +12,8 @@ import h5py
 import numpy as np
 import torch
 from torch.fft import rfftn
+
+from brighteyes.imaging.psf import GridParameters
 
 from .._capture import printed as _printed
 from .._inputs import (
@@ -30,6 +33,19 @@ SHIFTS = "s2ism.shift_vectors_minimizer"
 DATAIO = "s2ism.dataio"
 PSF_SIM = "brighteyes_ism.simulation.PSF_sim"
 DETECTOR = "brighteyes_ism.simulation.detector"
+
+# the names of the fields of the grid, and of the shift the old estimation kept
+_GRID_TABLE = {
+    "pxsizex",
+    "pxsizez",
+    "Nx",
+    "Nz",
+    "pxpitch",
+    "pxdim",
+    "N",
+    "M",
+    "shift",
+} | {field.name for field in fields(GridParameters)}
 
 
 def _module(obj: Any, old: str) -> Any:
@@ -118,10 +134,30 @@ def _find_misalignment(function: Callable[..., Any], dataset: np.ndarray) -> Any
     return function(dataset, 75e3, 400.0, 1.4, 640.0)
 
 
-def _grid_finder(finder: Callable[..., Any]) -> tuple[Any, tuple[Any, str], Any]:
-    estimator = finder(_grid(_sim(finder)))
-    estimator.estimate(shifted_spot_dataset(), 485.0, 600.0, 1.4)
-    return estimator, _printed(estimator.Print), finder()
+def _grid_finder(f: Callable[..., Any]) -> tuple[Any, Any]:
+    """Return the channel shift and the grid that the grid estimation found."""
+    grid = _grid(_sim(f))
+    if f.__module__.startswith("s2ism."):
+        estimator = f(grid)
+        estimator.estimate(shifted_spot_dataset(), 485.0, 600.0, 1.4)
+        vars(grid).update(
+            (name, value) for name, value in vars(estimator).items() if name != "shift"
+        )
+        return estimator.shift, grid
+    estimate = f(shifted_spot_dataset(), grid, 485.0, 600.0, 1.4)
+    return estimate.shift, estimate.grid
+
+
+def _without_grid_table(printed: tuple[Any, str]) -> tuple[Any, str]:
+    """Drop the lines of the grid table that the PSF estimation prints.
+
+    The table lists the fields of the grid, whose names changed.
+    """
+    result, text = printed
+    lines = text.splitlines(keepends=True)
+    return result, "".join(
+        line for line in lines if line.split(" ", 1)[0] not in _GRID_TABLE
+    )
 
 
 def _psf_from_data(
@@ -134,7 +170,7 @@ def _psf_from_data(
     result = _printed(
         lambda: function(shifted_spot_dataset(), excitation, emission, grid, **options)
     )
-    return result, excitation, emission, grid
+    return _without_grid_table(result), excitation, emission, grid
 
 
 # the helpers below call the out-of-focus search as `f`, so the adapter that
@@ -253,7 +289,7 @@ def _data_driven(
             **{"max_iter": 3, "z_out_of_focus": 300.0, **options},
         )
     )
-    return result, grid
+    return _without_grid_table(result), grid
 
 
 def _stop_inputs() -> tuple[torch.Tensor, torch.Tensor]:
