@@ -178,18 +178,21 @@ focus, background, ism = focus_ism(image, calibration=image[y0:y1, x0:x1])
 `brighteyes.common.fit_batched`, on the device its new `device` argument
 names, so it no longer takes `parallelize`, which spread the pixels over
 joblib threads. Drop it from your calls. `fit_pixel` takes the same `device`
-and uses the same batched fit for its one pixel. A pixel whose batched fit
-does not converge is fitted again on its own with SciPy's `curve_fit`, as the
-old functions fitted every pixel, and keeps its counts as background only when
-that fit fails too. The batched fit stops closer to the least-squares minimum
-than `curve_fit` did, so a pixel whose cost changes little along the weight or
-the width of the background can get a different split than before. It also
-starts each pixel twice, from the width the old fit started from and from the
-lower bound of the width, and keeps the start that fits the pixel better, so
-a pixel whose cost has two minima can end in the deeper one. The batched fit
-can also reach a background that is flat across the detector, which
-`fit_pixel` returns with an infinite width where the old fit stopped at a
-large finite one.
+and fits its one pixel with the same batched fit, which is slower than the
+old SciPy fit of one pixel, so a loop of `fit_pixel` calls over an image runs
+slower than before. Split the image with one `focus_ism` call instead, and
+where you keep such a loop, pass `device="cpu"`, so that each pixel is not
+copied to a GPU on its own. A pixel whose batched fit does not converge is
+fitted again on its own with SciPy's `curve_fit`, as the old functions fitted
+every pixel, and keeps its counts as background only when that fit fails too.
+The batched fit stops closer to the least-squares minimum than `curve_fit`
+did, so a pixel whose cost changes little along the weight or the width of the
+background can get a different split than before. It also starts each pixel
+twice, from the width the old fit started from and from the lower bound of the
+width, and keeps the start that fits the pixel better, so a pixel whose cost
+has two minima can end in the deeper one. The batched fit can also reach a
+background that is flat across the detector, which `fit_pixel` returns with
+an infinite width where the old fit stopped at a large finite one.
 
 ### FRC in `brighteyes.imaging.frc`
 
