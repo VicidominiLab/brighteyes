@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -46,19 +46,6 @@ def find_temporal_shifts(data_4D: Array) -> FloatArray:
         )
 
     return shift_vec
-
-
-def align_decays(data_4D: Array, shift_vec: Array) -> FloatArray:
-    """Align decay histograms after summing spatial dimensions."""
-    nch = data_4D.shape[-1]
-    data_hist = data_4D.sum((0, 1))
-    data_hist_shift = np.empty_like(data_hist)
-    for i in range(nch):
-        data_hist_shift[:, i] = shift(
-            data_hist[:, i], shift_vec[i], order=1, mode="grid-wrap"
-        )
-
-    return cast("FloatArray", data_hist_shift)
 
 
 def align_image(data_4D: Array, shift_vector: Array) -> Array:

@@ -75,6 +75,29 @@ So `birfi.utils`, `brighteyes_flism.graph_tools` and
 `brighteyes_mcs_dataprep.tools_phasor` have no counterpart in brighteyes,
 because all of their functions moved.
 
+Three functions of FLISM merged into another that does the same job:
+
+- `align_decays(data, shifts)` is gone, because
+  `align_image(data.sum((0, 1)), shifts)` gives the same array.
+- `phasor_h5` became `write_pixel_phasors`, which writes the same file,
+  `<name>_phasors_matrix.h5`, and takes a (y, x, time) stack as well as a
+  (y, x, time, channel) one. It returns nothing, where `phasor_h5` returned a
+  dataset of the file it had already closed. It takes the threshold as
+  `threshold`, where `phasor_h5` used its `harmonic` as the threshold.
+- `richardson_lucy_deconvolution` became `estimate_irf`, which takes the same
+  arguments but runs 300 iterations by default,
+  `brighteyes.common.DEFAULT_IRF_ITERATIONS`, where
+  `richardson_lucy_deconvolution` ran 30. Pass `iterations=30` to keep its
+  result.
+
+```python
+# Before
+irf = richardson_lucy_deconvolution(reference, t, 1.0, 2.5, period)
+
+# After
+irf = estimate_irf(reference, t, 1.0, 2.5, period, iterations=30)
+```
+
 A script that used the ISM and s2ISM packages changes like this:
 
 ```python
