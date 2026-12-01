@@ -48,7 +48,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install the package
-        run: uv sync --locked --group dev
+        run: uv sync --locked --group dev --extra plot
 
       - name: Run the import tests
         run: uv run --no-sync pytest tests/imports
@@ -84,7 +84,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install the package
-        run: uv sync --locked --group dev
+        run: uv sync --locked --group dev --extra plot
 
       - name: Check types
         run: uv run --no-sync mypy
@@ -123,7 +123,7 @@ jobs:
       - name: Rerun the capture from the fixed source with the reference packages
         if: ${{ !cancelled() }}
         run: |
-          uv sync --locked --group dev --group reference
+          uv sync --locked --group dev --group reference --extra plot
           uv run --no-sync pytest tests/regression/test_capture.py
 
       - name: Upload numerical comparison diagnostics
