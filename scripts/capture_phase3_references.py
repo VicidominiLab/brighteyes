@@ -1,14 +1,16 @@
-"""Capture the results of the original code that phase 3 rewrites.
+"""Capture results of the original packages for the regression tests to compare with.
 
-The originals come from the `reference` dependency group, and the inputs from
-the packaged crops and a seeded generator. Run the script from the repository
-root with that group, naming the directory to write to:
+The captures cover the lifetime fit maps, the phasor map and both phasor
+writers, the shifted channel sums, FLISM's IRF estimate and the multi-image
+deconvolution. The originals come from the `reference` dependency group, and
+the inputs from the packaged crops and a seeded generator. Run the script from
+the repository root with that group, naming the directory to write to:
 
     uv run --group reference python scripts/capture_phase3_references.py tests/data/phase3
 
 Each file holds the inputs, the results and the name, version and git commit
-of the package that computed them. A capture already in the directory is kept, so
-only missing files are written.
+of the package that computed them. A capture already in the directory is
+kept, so only missing files are written.
 """
 
 import argparse
