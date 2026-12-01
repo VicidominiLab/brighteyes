@@ -6,7 +6,14 @@ from ._alignment import (
     find_irf_shifts,
     find_temporal_shifts,
 )
-from ._data import FlimData
+from ._data import (
+    FlimData,
+    corrected_global_phasor,
+    correction_coefficient,
+    global_phasor,
+    laser_phasor,
+    load_flim_data,
+)
 from ._phasor import (
     calibrate_phasor,
     estimate_irf,
@@ -18,9 +25,14 @@ __all__ = [
     "FlimData",
     "align_image",
     "calibrate_phasor",
+    "corrected_global_phasor",
+    "correction_coefficient",
     "estimate_irf",
     "find_irf_shifts",
     "find_temporal_shifts",
+    "global_phasor",
+    "laser_phasor",
+    "load_flim_data",
     "write_channel_phasors",
     "write_pixel_phasors",
 ]
