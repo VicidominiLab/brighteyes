@@ -5,6 +5,8 @@ from typing import Any, cast
 
 import numpy as np
 
+from .._compare import assert_same
+from .._focus import assert_focus_split
 from .._inputs import CHANNELS, SIZE, ism_dataset, ism_psf, ism_series
 from .._registry import SKIP_GUI, SKIP_PLOT_ONLY, Case
 
@@ -35,6 +37,38 @@ def _meshgrid() -> tuple[np.ndarray, np.ndarray]:
 
 def _focus_calibration() -> np.ndarray:
     return _summed_series()[8:24, 8:24]
+
+
+def _close_fit(old: object, new: object) -> None:
+    # the batched fit reaches the least-squares minimum, which SciPy's fit
+    # missed by up to 1.2e-7 relative on this pixel
+    for old_value, new_value in zip(
+        cast("tuple[Any, ...]", old), cast("tuple[Any, ...]", new), strict=True
+    ):
+        np.testing.assert_allclose(new_value, old_value, rtol=1e-6)
+
+
+def _focus_split(
+    sigma_B_bound: float = 2, apr: bool = True
+) -> Callable[[object, object], None]:
+    """Return a comparison of focusISM's results by the rule of the deconv3 reference."""
+
+    def compare(old: object, new: object) -> None:
+        old_maps = cast("tuple[np.ndarray, ...]", old)
+        new_maps = cast("tuple[np.ndarray, ...]", new)
+        assert_same(old_maps[2], new_maps[2])
+        assert_focus_split(
+            (new_maps[0], new_maps[1]),
+            (old_maps[0], old_maps[1]),
+            _summed_series()[:20, :20],
+            _focus_calibration(),
+            sigma_B_bound=sigma_B_bound,
+            apr=apr,
+            # the tolerance of the deconv3 focus-ISM reference, in counts
+            atol=0.1,
+        )
+
+    return compare
 
 
 # each field of the original color map, with its name on the moved class
@@ -183,14 +217,22 @@ CASES: list[Case] = [
     ),
     Case(f"{FOCUS}:FitFingerprint", lambda f: f(_focus_calibration())),
     Case(
-        f"{FOCUS}:pixel_fit_1", lambda f: f(_summed_series()[10, 10], 1.2, 4.0), "fit"
+        f"{FOCUS}:pixel_fit_1",
+        lambda f: f(_summed_series()[10, 10], 1.2, 4.0),
+        "fit",
+        _close_fit,
     ),
     Case(
         f"{FOCUS}:pixel_fit_1",
         lambda f: f(_summed_series()[10, 10], 1.2, 4.0, threshold=1e9),
         "below threshold",
     ),
-    Case(f"{FOCUS}:pixel_fit_2", lambda f: f(_summed_series()[10, 10], 1.2), "fit"),
+    Case(
+        f"{FOCUS}:pixel_fit_2",
+        lambda f: f(_summed_series()[10, 10], 1.2),
+        "fit",
+        _close_fit,
+    ),
     Case(
         f"{FOCUS}:pixel_fit_2",
         lambda f: f(_summed_series()[10, 10], 1.2, 2.0, threshold=1e9),
@@ -204,6 +246,7 @@ CASES: list[Case] = [
             parallelize=False,
         ),
         "apr, summed",
+        _focus_split(),
     ),
     Case(
         f"{FOCUS}:focusISM",
@@ -216,6 +259,7 @@ CASES: list[Case] = [
             parallelize=False,
         ),
         "no apr, per channel",
+        _focus_split(sigma_B_bound=3, apr=False),
     ),
     Case(f"{GRAPH}:ColorMap2D", _color_map),
     Case(f"{TOOLS}:sigmoid", lambda f: f(np.linspace(0, 1, 50), 0.3, 0.05)),
