@@ -4,6 +4,11 @@ from typing import Any
 import h5py
 import numpy as np
 
+RENAMED = {
+    "H5OutputBuilder.build": "OutputBuilder.build",
+    "Alignment.sum_channel_applying_shifts(": "sum_shifted_channels(",
+}
+
 
 def _clean(value: Any, folder: str) -> Any:
     match value:
@@ -11,6 +16,8 @@ def _clean(value: Any, folder: str) -> Any:
             posix = Path(folder).as_posix()
             for variant in (folder, folder.replace("\\", "\\\\"), posix):
                 value = value.replace(variant, "<dir>")
+            for old, new in RENAMED.items():
+                value = value.replace(old, new)
             return value
         case np.ndarray() if value.dtype == object:
             return np.array([_clean(item, folder) for item in value.tolist()], object)
@@ -23,8 +30,9 @@ def h5_contents(
 ) -> dict[str, Any]:
     """Return every group, dataset and attribute of an HDF5 file keyed by path.
 
-    Strings holding `folder` have it replaced by `<dir>`, and attributes named
-    in `drop` are left out.
+    Strings holding `folder` have it replaced by `<dir>`, the names of the
+    builder and of the channel sum that the move renamed are replaced by their
+    new names, and attributes named in `drop` are left out.
     """
     folder = str(folder)
     contents: dict[str, Any] = {}
