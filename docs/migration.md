@@ -222,13 +222,16 @@ way:
 | `max_likelihood_reconstruction`, `batch_reconstruction` | `process="gpu"`, which fell back to the CPU without CUDA, and any other string ran on the CPU | `device="auto"` |
 | `SPAD_PSF_3D`, `SPAD_PSF_2D` | `process="gpu"`, read the same way | `device="auto"` |
 | `Birfi` | `device=None` | `device="auto"` |
-| `Alignment.sum_channel_applying_shifts` | `backend="auto"`, which warned when it fell back to the CPU, with `"numpy"` and `"np"` as names of the CPU | `device="auto"` |
+| `Alignment.sum_channel_applying_shifts` | `backend="auto"`, which warned when it fell back to the CPU, ignored case and surrounding spaces, and took `"numpy"` and `"np"` as names of the CPU | `device="auto"` |
 
 A call that passed `process="gpu"` to keep the reconstruction on the GPU when
 one is present passes `device="auto"`, because `device="gpu"` now stops on a
 machine without CUDA. A call that passed `backend="numpy"` or `backend="np"`
 passes `device="cpu"`, and so does an `H5OutputBuilder` given
-`shifted_sum_backend="numpy"`, which now raises `ValueError` there:
+`shifted_sum_backend="numpy"`. The builder checks `shifted_sum_backend` when
+it is created, so a name such as `"numpy"` or `"GPU"` raises `ValueError`, and
+`"gpu"` on a machine without CUDA raises `RuntimeError`, before `build` changes
+any file:
 
 ```python
 # Before
