@@ -106,3 +106,24 @@ def test_fit_lifetime_maps_fits_unconverged_pixels_with_scipy(
     np.testing.assert_array_equal(
         [maps[name][2, 1] for name in ("C", "dT", "tau")], expected["param_values"]
     )
+
+
+def test_fit_lifetime_maps_fits_the_pixels_in_blocks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Give each batched fit at most one block of pixels and return the maps of one block."""
+    image = _image()
+    whole = fit_lifetime_maps(image, IRF, TIME, PERIOD, device="cpu")
+    fits: list[int] = []
+
+    def recorded(*args: Any, **kwargs: Any) -> tuple[torch.Tensor, torch.Tensor]:
+        fits.append(len(args[2]))
+        return fit_batched(*args, **kwargs)
+
+    monkeypatch.setattr("brighteyes.calibration._fitting.fit_batched", recorded)
+    monkeypatch.setattr("brighteyes.calibration._fitting._PIXELS_PER_BLOCK", 2)
+    maps = fit_lifetime_maps(image, IRF, TIME, PERIOD, device="cpu")
+    # each pixel is fitted from three starts
+    assert max(fits) <= 3 * 2
+    for name in ("C", "dT", "tau", "C_err", "dT_err", "tau_err"):
+        np.testing.assert_allclose(maps[name], whole[name], rtol=1e-12, err_msg=name)
