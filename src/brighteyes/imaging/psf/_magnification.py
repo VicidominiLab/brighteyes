@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 FloatArray = NDArray[np.floating[Any]]
 
 
-def scalar_psf(r: FloatArray, wl: float, na: float) -> FloatArray:
+def simulate_scalar_psf(r: FloatArray, wl: float, na: float) -> FloatArray:
     """Calculate a scalar point-spread function for a circular aperture."""
     k = 2 * np.pi / wl
     x = k * r * na
@@ -29,7 +29,7 @@ def scalar_psf(r: FloatArray, wl: float, na: float) -> FloatArray:
     return psf
 
 
-def scalar_psf_det(
+def simulate_scalar_detection_psf(
     r: FloatArray,
     wl: float,
     na: float,
@@ -38,20 +38,20 @@ def scalar_psf_det(
     m: float | FloatArray,
 ) -> FloatArray:
     """Calculate a scalar detection point-spread function."""
-    psf = scalar_psf(r, wl, na)
-    pinhole = rect(r - pxpitch / m, pxdim / m)
+    psf = simulate_scalar_psf(r, wl, na)
+    pinhole = rectangle_function(r - pxpitch / m, pxdim / m)
     psf_det = convolve(psf, pinhole, mode="same")
 
     return cast("FloatArray", psf_det)
 
 
-def rect(r: FloatArray, d: float | FloatArray) -> FloatArray:
+def rectangle_function(r: FloatArray, d: float | FloatArray) -> FloatArray:
     """Evaluate a normalized rectangular function."""
     r = np.where(abs(r) <= d / 2, 1, 0)
     return r / d
 
 
-def shift_value(
+def theoretical_shift(
     m: float | FloatArray,
     wl_ex: float,
     wl_em: float,
@@ -65,8 +65,8 @@ def shift_value(
     range_x = int(airy_unit / pxsize)
     ref = np.arange(-range_x, range_x + 1) * pxsize
 
-    psf_det = scalar_psf_det(ref, wl_em, na, pxdim, pxpitch, m)
-    psf_ex = scalar_psf(ref, wl_ex, na)
+    psf_det = simulate_scalar_detection_psf(ref, wl_em, na, pxdim, pxpitch, m)
+    psf_ex = simulate_scalar_psf(ref, wl_ex, na)
     psf_conf = psf_det * psf_ex
 
     shift = cast("np.float64", ref[np.argmax(psf_conf)])
@@ -74,7 +74,7 @@ def shift_value(
     return shift
 
 
-def loss_shift(
+def magnification_loss(
     x: float | FloatArray,
     shift_exp: float,
     wl_ex: float,
@@ -84,27 +84,35 @@ def loss_shift(
     na: float,
 ) -> np.float64:
     """Return squared error between theoretical and measured channel shifts."""
-    shift_t = shift_value(x, wl_ex, wl_em, pxpitch, pxdim, na)
+    shift_t = theoretical_shift(x, wl_ex, wl_em, pxpitch, pxdim, na)
     loss_func = np.linalg.norm(shift_t - shift_exp) ** 2
     return cast("np.float64", loss_func)
 
 
-def loss_minimizer(
-    shift_t: float,
+def estimate_magnification(
+    shift: float,
     wl_ex: float,
     wl_em: float,
     pxpitch: float,
     pxdim: float,
     na: float,
-    m_0: float,
-    tol: float,
-    opt: Mapping[str, int],
+    m_0: float = 500,
+    tol: float = 1e-6,
+    opt: Mapping[str, int] | None = None,
 ) -> np.float64:
-    """Estimate magnification by minimizing channel-shift error."""
+    """Estimate the magnification whose theoretical channel shift is `shift`.
+
+    The Nelder-Mead search starts from `m_0` and stops at `tol`, with the
+    options `opt` of [`scipy.optimize.minimize`][], by default at most 10000
+    iterations. A search that does not converge prints its message and returns
+    the last magnification it reached.
+    """
+    if opt is None:
+        opt = {"maxiter": 10000}
     result = minimize(
-        loss_shift,
+        magnification_loss,
         x0=m_0,
-        args=(shift_t, wl_ex, wl_em, pxpitch, pxdim, na),
+        args=(shift, wl_ex, wl_em, pxpitch, pxdim, na),
         options=opt,
         tol=tol,
         method="Nelder-Mead",
@@ -115,20 +123,3 @@ def loss_minimizer(
         print(result.message)
 
     return cast("np.float64", result.x[0])
-
-
-def find_mag(
-    shift: float,
-    wl_ex: float,
-    wl_em: float,
-    pxpitch: float,
-    pxdim: float,
-    na: float,
-) -> np.float64:
-    """Estimate magnification from a measured channel shift."""
-    opt = {"maxiter": 10000}
-    tol = 1e-6
-    m_0 = 500
-    m = loss_minimizer(shift, wl_ex, wl_em, pxpitch, pxdim, na, m_0, tol, opt)
-
-    return m

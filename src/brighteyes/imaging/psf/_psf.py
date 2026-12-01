@@ -5,14 +5,14 @@ from __future__ import annotations
 
 import copy as cp
 from numbers import Number
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, cast, overload
 
 import numpy as np
 import torch
 from numpy.typing import NDArray
 
-from ....common import partial_convolution, select_device
-from ._detector import custom_detector
+from ...common import partial_convolution, select_device
+from ._detector import detector_mask
 from ._propagator import VectorialCartesianPropagator
 from ._zernike import ZERNIKE_NAMES, create_special_pupil, create_zernike_aberrations
 
@@ -101,7 +101,7 @@ class GridParameters:
         return Ntot
 
     def spad_size(
-        self, mode: str = "magnified", simPar: simSettings | None = None
+        self, mode: str = "magnified", simPar: SimulationSettings | None = None
     ) -> float | None:
         """Return the detector size in the selected coordinate space."""
         size = self.pxpitch * (cast("int", self.N) - 1) + self.pxdim
@@ -133,7 +133,7 @@ class GridParameters:
                 print(values[n])
 
 
-class simSettings:
+class SimulationSettings:
     """Hold optical settings used to calculate point-spread functions."""
 
     # __slots__ = ['na', 'n', 'wl', 'h', 'gamma', 'beta', 'w0', 'I0', 'field', 'mask', 'mask_sampl', 'sted_sat', 'sted_pulse', 'sted_tau', 'abe_index', 'abe_ampli']
@@ -263,7 +263,7 @@ class simSettings:
 
         return wf * pupil
 
-    def copy(self) -> simSettings:
+    def copy(self) -> SimulationSettings:
         """Return a shallow copy of the optical settings."""
         return cp.copy(self)
 
@@ -278,8 +278,8 @@ class simSettings:
             print(str(values[n]))
 
 
-def singlePSF(
-    par: simSettings,
+def simulate_psf(
+    par: SimulationSettings,
     pxsizex: float,
     Nx: int,
     rangez: Sequence[float],
@@ -328,26 +328,99 @@ def singlePSF(
     return psf, fields
 
 
-def SPAD_PSF_3D(
+@overload
+def simulate_spad_psf(
     gridPar: GridParameters,
-    exPar: simSettings,
-    emPar: simSettings,
-    stedPar: simSettings | None = None,
+    exPar: SimulationSettings,
+    emPar: SimulationSettings,
+    stedPar: SimulationSettings | None = None,
+    spad: torch.Tensor | Array | None = None,
+    n_photon_excitation: int = 1,
+    stack: str | Sequence[float] = "symmetrical",
+    normalize: bool = True,
+    device: str | torch.device = "auto",
+    output: Literal["numpy"] = "numpy",
+    *,
+    plane: float | None = None,
+) -> tuple[Array, Array, Array]: ...
+
+
+@overload
+def simulate_spad_psf(
+    gridPar: GridParameters,
+    exPar: SimulationSettings,
+    emPar: SimulationSettings,
+    stedPar: SimulationSettings | None = None,
+    spad: torch.Tensor | Array | None = None,
+    n_photon_excitation: int = 1,
+    stack: str | Sequence[float] = "symmetrical",
+    normalize: bool = True,
+    device: str | torch.device = "auto",
+    *,
+    output: Literal["tensor"],
+    plane: float | None = None,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]: ...
+
+
+def simulate_spad_psf(
+    gridPar: GridParameters,
+    exPar: SimulationSettings,
+    emPar: SimulationSettings,
+    stedPar: SimulationSettings | None = None,
     spad: torch.Tensor | Array | None = None,
     n_photon_excitation: int = 1,
     stack: str | Sequence[float] = "symmetrical",
     normalize: bool = True,
     device: str | torch.device = "auto",
     output: str = "numpy",
+    *,
+    plane: float | None = None,
 ) -> tuple[Array | torch.Tensor, Array | torch.Tensor, Array | torch.Tensor]:
-    """Simulate excitation and detection point-spread functions over a z-stack.
+    """Simulate the PSF of each detector channel, its detection and excitation PSFs.
+
+    Without `plane`, the PSFs are simulated over the `gridPar.Nz` planes that
+    `stack` places: `"symmetrical"` around the focus, `"positive"` or
+    `"negative"` from it, or at the depths it lists. Normalising divides every
+    plane by the flux of the focal plane. With `plane`, the PSFs are simulated
+    in that one plane and returned without the plane axis, each normalised to
+    a total of 1. STED settings deplete the excitation with a vortex donut.
 
     Parameters
     ----------
     device
         Where the simulation runs, as
         [`select_device`][brighteyes.common.select_device] reads it.
+    output
+        `"numpy"` for arrays or `"tensor"` for torch tensors.
     """
+    if plane is not None:
+        grid = gridPar.copy()
+        grid.Nz = 1
+        psf_2d, detection_2d, excitation_2d = simulate_spad_psf(
+            grid,
+            exPar,
+            emPar,
+            stedPar,
+            spad,
+            n_photon_excitation,
+            [plane, plane],
+            False,
+            device,
+            # the overloads take a literal, and the caller's choice passes through
+            cast("Literal['numpy']", output),
+        )
+
+        psf_2d = np.squeeze(psf_2d)
+        detection_2d = np.squeeze(detection_2d)
+        excitation_2d = np.squeeze(excitation_2d)
+
+        if normalize is True:
+            psf_2d = psf_2d / psf_2d.sum()
+            detection_2d = detection_2d / detection_2d.sum()
+            excitation_2d = excitation_2d / excitation_2d.sum()
+
+        return psf_2d, detection_2d, excitation_2d
+
     device = select_device(device)
 
     zeta: Sequence[float] | Array
@@ -367,16 +440,16 @@ def SPAD_PSF_3D(
 
     pinholes: torch.Tensor
     if spad is None:
-        pinholes = custom_detector(gridPar, device)
+        pinholes = detector_mask(gridPar, device)
     else:
         pinholes = cast("torch.Tensor", spad)
 
     # Simulate ism psfs
 
-    exPSF, _ = singlePSF(
+    exPSF, _ = simulate_psf(
         exPar, gridPar.pxsizex, gridPar.Nx, [zeta[0], zeta[-1]], gridPar.Nz, device
     )
-    emPSF, _ = singlePSF(
+    emPSF, _ = simulate_psf(
         emPar, gridPar.pxsizex, gridPar.Nx, [zeta[0], zeta[-1]], gridPar.Nz, device
     )
 
@@ -389,14 +462,14 @@ def SPAD_PSF_3D(
 
     # Simulate donut
 
-    if type(stedPar) == simSettings:
-        stedPar.mask = "VP"
-        donut = singlePSF(
-            stedPar, gridPar.pxsizex, gridPar.Nx, [zeta[0], zeta[-1]], gridPar.Nz
+    if stedPar is not None:
+        vortex = stedPar.copy()
+        vortex.mask = "vortex"
+        donut, _ = simulate_psf(
+            vortex, gridPar.pxsizex, gridPar.Nx, [zeta[0], zeta[-1]], gridPar.Nz, device
         )
-        donut *= stedPar.sted_sat / np.max(donut)
-        stedPSF = np.exp(-donut * stedPar.sted_pulse / stedPar.sted_tau)
-        exPSF *= stedPSF
+        donut = donut * stedPar.sted_sat / torch.max(donut)
+        exPSF = exPSF * torch.exp(-donut * stedPar.sted_pulse / stedPar.sted_tau)
 
     # Calculate total PSF
 
@@ -418,54 +491,3 @@ def SPAD_PSF_3D(
         return PSF, detPSF, exPSF
     else:
         raise Exception("Output unknown")  # noqa: TRY002
-
-
-def SPAD_PSF_2D(
-    gridPar: GridParameters,
-    exPar: simSettings,
-    emPar: simSettings,
-    n_photon_excitation: int = 1,
-    stedPar: simSettings | None = None,
-    z_shift: float = 0,
-    spad: torch.Tensor | Array | None = None,
-    normalize: bool = True,
-    device: str | torch.device = "auto",
-    output: str = "numpy",
-) -> tuple[Array | torch.Tensor, Array | torch.Tensor, Array | torch.Tensor]:
-    """Simulate excitation and detection point-spread functions in one plane.
-
-    Parameters
-    ----------
-    device
-        Where the simulation runs, as
-        [`select_device`][brighteyes.common.select_device] reads it.
-    """
-    # simulate detector array
-
-    grid = gridPar.copy()
-    grid.Nz = 1
-    stack = [z_shift, z_shift]
-
-    PSF, detPSFrot, exPSF = SPAD_PSF_3D(
-        grid,
-        exPar,
-        emPar,
-        stedPar,
-        spad,
-        n_photon_excitation,
-        stack,
-        False,
-        device,
-        output=output,
-    )
-
-    PSF = np.squeeze(PSF)
-    detPSFrot = np.squeeze(detPSFrot)
-    exPSF = np.squeeze(exPSF)
-
-    if normalize is True:
-        PSF = PSF / PSF.sum()
-        detPSFrot = detPSFrot / detPSFrot.sum()
-        exPSF = exPSF / exPSF.sum()
-
-    return PSF, detPSFrot, exPSF

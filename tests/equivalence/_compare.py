@@ -9,9 +9,14 @@ import torch
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
+from ._relocations import paths
+
 
 def _same_name(old: object, new: object) -> bool:
-    return type(old).__name__ == type(new).__name__
+    """Return whether `new` is of the class of `old`, or of the class it became."""
+    old_type = type(old)
+    moved = paths.get(f"{old_type.__module__}:{old_type.__qualname__}", "")
+    return type(new).__name__ in (old_type.__name__, moved.rpartition(":")[2])
 
 
 def _key(key: object) -> str:

@@ -3,15 +3,14 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 from numpy.typing import NDArray
 
-from brighteyes.common import fit_gaussian_2d
-from brighteyes.imaging.apr import estimate_shift_vectors
-
-from ..shift_vectors_minimizer import find_parameters, rotation_matrix
+from ...common import fit_gaussian_2d
+from .._fingerprint import fingerprint
+from ._shift_vectors import _detector_geometry, rotation_matrix
 
 if TYPE_CHECKING:
     from brighteyes.imaging._types import Array
@@ -20,19 +19,11 @@ FloatArray = NDArray[np.float64]
 IntArray = NDArray[np.int64]
 
 
-def find_misalignment(
+def estimate_misalignment(
     dset: Array, pxpitch: float, mag: float, na: float, wl: float
 ) -> tuple[np.float64, np.float64]:
     """Estimate detector tip and tilt from a PSF dataset."""
-    nch = int(np.sqrt(dset.shape[-1]))
-
-    axis_to_sum = tuple(
-        np.arange(dset.ndim - 1)
-    )  # It automatically takes into account time, if present
-
-    fingerprint: FloatArray = dset.sum(axis_to_sum).reshape(nch, nch)
-
-    gauss = fit_gaussian_2d(fingerprint)
+    gauss = fit_gaussian_2d(cast("FloatArray", fingerprint(dset)))
 
     if gauss is None:
         print("\n Warning: Fitting not successful. Using no tip and no tilt.\n")
@@ -43,10 +34,7 @@ def find_misalignment(
 
         coords = -np.asarray([gauss[1], gauss[0]])
 
-        shift, _ = estimate_shift_vectors(
-            dset[5:-5, 5:-5], 50, dset.shape[-1] // 2, filter_sigma=1
-        )
-        _, rotation, mirroring = find_parameters(shift)
+        _, rotation, mirroring = _detector_geometry(dset)
 
         if mirroring == -1:
             coords[1] *= -1
@@ -60,7 +48,7 @@ def find_misalignment(
     return tip, tilt
 
 
-def realign_psf(psf: FloatArray) -> FloatArray:
+def center_psf(psf: FloatArray) -> FloatArray:
     """Center the brightest pixel in a PSF stack."""
     nz, ny, nx, _ = psf.shape
     patch = psf[0].sum(-1)

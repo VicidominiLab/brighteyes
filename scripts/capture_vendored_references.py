@@ -165,7 +165,7 @@ def capture_zernike() -> Arrays:
 
 
 def capture_propagator() -> Arrays:
-    """Compute the focus fields of three propagators set up as `singlePSF` does."""
+    """Compute the focus fields of three propagators set up as `simulate_psf` does."""
     gamma, beta, n = np.deg2rad(45.0), np.deg2rad(90.0), 1.5
     common = {
         "apod_factor": True,

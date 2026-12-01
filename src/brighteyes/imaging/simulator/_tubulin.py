@@ -12,7 +12,7 @@ from numpy.typing import NDArray
 FloatArray = NDArray[np.float64]
 
 
-class tubSettings:
+class TubulinSettings:
     """Hold tubulin phantom simulation parameters."""
 
     def __init__(self) -> None:
@@ -29,7 +29,7 @@ class tubSettings:
         ]  # brightness of filaments [min,max]
 
 
-def thetaVariation(z: int) -> tuple[float, float, float, float, float, float, float]:
+def theta_variation(z: int) -> tuple[float, float, float, float, float, float, float]:
     """Return angular parameters for filament growth."""
     initial_theta_xy = 0
     initial_theta_variation_xy = 2 * np.pi / 20
@@ -58,7 +58,7 @@ def thetaVariation(z: int) -> tuple[float, float, float, float, float, float, fl
     )
 
 
-def getElipsoid(
+def ellipsoid(
     xC: Any,
     yC: Any,
     zC: Any,
@@ -76,7 +76,7 @@ def getElipsoid(
     return cast("NDArray[np.bool_]", elipsoidVol)
 
 
-def functionPhTub(tub: tubSettings) -> FloatArray:
+def tubulin_phantom(tub: TubulinSettings) -> FloatArray:
     """Generate a two- or three-dimensional tubulin phantom."""
     phTub = np.zeros(
         (tub.xy_dimension, tub.xy_dimension, tub.xz_dimension)
@@ -93,7 +93,7 @@ def functionPhTub(tub: tubSettings) -> FloatArray:
         np.arange(1, tub.xz_dimension + 1),
     )
 
-    xy_0, xy_0_var, xy_var, xy_bound, xz_0, xz_0_var, xz_var = thetaVariation(
+    xy_0, xy_0_var, xy_var, xy_bound, xz_0, xz_0_var, xz_var = theta_variation(
         tub.xz_dimension
     )
 
@@ -111,7 +111,7 @@ def functionPhTub(tub: tubSettings) -> FloatArray:
         zC: Any = np.random.random_integers(0, tub.xz_dimension, 1)
         zC = math.ceil(tub.xz_dimension / 2)
 
-        elipsoid_vol = getElipsoid(xC, yC, zC, xR, yR, zR, cIn, rIn, dIn)
+        elipsoid_vol = ellipsoid(xC, yC, zC, xR, yR, zR, cIn, rIn, dIn)
 
         phTub[elipsoid_vol] = currIntensity[0]
         max_iterations = tub.xy_dimension * 2
@@ -151,7 +151,7 @@ def functionPhTub(tub: tubSettings) -> FloatArray:
                 yC = next_yC
                 zC = next_zC
 
-            elipsoid_vol = getElipsoid(
+            elipsoid_vol = ellipsoid(
                 next_xC, next_yC, next_zC, xR, yR, zR, cIn, rIn, dIn
             )
 

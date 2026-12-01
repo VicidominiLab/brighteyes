@@ -12,9 +12,9 @@ license = "GPL-3.0-or-later"
 license-files = [
   "LICENSE",
   "src/brighteyes/common/LICENSE-scikit-image",
-  "src/brighteyes/imaging/psf/sim/LICENSE-psf-generator",
-  "src/brighteyes/imaging/psf/sim/LICENSE-torchvision",
-  "src/brighteyes/imaging/psf/sim/LICENSE-zernikepy",
+  "src/brighteyes/imaging/psf/LICENSE-psf-generator",
+  "src/brighteyes/imaging/psf/LICENSE-torchvision",
+  "src/brighteyes/imaging/psf/LICENSE-zernikepy",
   "src/brighteyes/io/LICENSE-mcs-reader",
 ]
 authors = [

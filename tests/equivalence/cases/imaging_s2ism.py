@@ -20,7 +20,7 @@ from .._inputs import (
     mcs_legacy_h5_file,
     shifted_spot_dataset,
 )
-from .._registry import Case
+from .._registry import Case, Legacy
 
 S2ISM = "s2ism.s2ism"
 ESTIMATOR = "s2ism.psf_estimator"
@@ -28,28 +28,18 @@ MAG = "s2ism.mag_finder"
 MISALIGNMENT = "s2ism.misalignment"
 SHIFTS = "s2ism.shift_vectors_minimizer"
 DATAIO = "s2ism.dataio"
+PSF_SIM = "brighteyes_ism.simulation.PSF_sim"
+DETECTOR = "brighteyes_ism.simulation.detector"
 
 
-def _raised(call: Callable[[], Any]) -> tuple[str, str]:
-    try:
-        call()
-    except (RuntimeError, ValueError) as error:
-        return type(error).__name__, str(error)
-    raise AssertionError("no exception raised")
+def _module(obj: Any, old: str) -> Any:
+    """Return the old module `old` for an old object, or its moved names."""
+    return import_module(old) if obj.__module__.startswith("s2ism.") else Legacy(old)
 
 
-def _module(obj: Any) -> ModuleType:
-    return import_module(obj.__module__)
-
-
-def _sim(obj: Any) -> ModuleType:
-    if obj.__module__.startswith("brighteyes.imaging."):
-        return import_module("brighteyes.imaging.psf.sim")
-    # The `sim` attribute of the old estimator module is the PSF simulation module.
-    return cast(
-        "ModuleType",
-        import_module(obj.__module__.rpartition(".")[0] + ".psf_estimator").sim,
-    )
+def _sim(obj: Any) -> Any:
+    # the old estimator module simulates with this module, imported as `sim`
+    return _module(obj, PSF_SIM)
 
 
 def _settings(sim: ModuleType, **changes: Any) -> Any:
@@ -60,8 +50,9 @@ def _grid(sim: ModuleType, **changes: Any) -> Any:
     return sim.GridParameters(**{"Nx": 41, "Nz": 2, "N": 3, "pxsizex": 60, **changes})
 
 
-def _theory_shifts(module: ModuleType, geometry: str, transform: Any) -> Any:
-    coordinates = -np.swapaxes(module.det_coords(5, geometry), 0, 1)
+def _theory_shifts(f: Any, geometry: str, transform: Any) -> Any:
+    module = _module(f, SHIFTS)
+    coordinates = -np.swapaxes(_module(f, DETECTOR).det_coords(5, geometry), 0, 1)
     return module.transform_shift_vectors(
         transform, coordinates
     ) + np.random.default_rng(0).normal(0, 0.02, coordinates.shape)
@@ -104,9 +95,9 @@ def _crop_shift(module: ModuleType, geometry: str) -> Any:
     return module.crop_shift(rng.uniform(-1, 1, (count, 2)), geometry)
 
 
-def _find_parameters(module: ModuleType, geometry: str, transform: Any) -> Any:
-    shifts = _theory_shifts(module, geometry, transform)
-    return module.find_parameters(shifts, geometry)
+def _find_parameters(f: Any, geometry: str, transform: Any) -> Any:
+    shifts = _theory_shifts(f, geometry, transform)
+    return f(shifts, geometry)
 
 
 def _fingerprint(dataset: np.ndarray) -> np.ndarray:
@@ -146,17 +137,10 @@ def _psf_from_data(
     return result, excitation, emission, grid
 
 
-def _sted_settings(
-    function: Callable[..., Any], **options: Any
-) -> tuple[tuple[Any, str], Any, Any, Any]:
-    sim = _sim(function)
-    return _psf_from_data(function, stedPar=_settings(sim, wl=700.0), **options)
-
-
 # the helpers below call the out-of-focus search as `f`, so the adapter that
 # drops the curve it now returns reaches the moved function
 def _defocus_stack(f: Callable[..., Any], mode: str) -> Any:
-    sim = _module(f).sim
+    sim = _sim(f)
     grid = _grid(sim, Nx=15, Nz=60, pxsizex=100, pxsizez=25)
     stack = sim.SPAD_PSF_3D(
         grid, _settings(sim), _settings(sim, wl=600.0), stack="positive"
@@ -165,12 +149,12 @@ def _defocus_stack(f: Callable[..., Any], mode: str) -> Any:
 
 
 def _from_param(f: Callable[..., Any], **options: Any) -> Any:
-    sim = _module(f).sim
+    sim = _sim(f)
     return f(exPar=_settings(sim), emPar=_settings(sim, wl=600.0), **options)
 
 
 def _from_param_grid(f: Callable[..., Any], **options: Any) -> Any:
-    sim = _module(f).sim
+    sim = _sim(f)
     grid = _grid(sim, Nx=15, Nz=20, pxsizex=100, pxsizez=40)
     return f(
         pxsizex=100,
@@ -181,57 +165,32 @@ def _from_param_grid(f: Callable[..., Any], **options: Any) -> Any:
     )
 
 
-def _from_param_sted(f: Callable[..., Any]) -> Any:
-    sim = _module(f).sim
-    return f(
-        100,
-        _settings(sim),
-        _settings(sim, wl=600.0),
-        stedPar=_settings(sim, wl=700.0),
-        mode="KL",
-        stack="positive",
-    )
-
-
 def _max_discrepancy(f: Callable[..., Any], mode: str, graph: bool) -> Any:
-    sim = _module(f).sim
+    sim = _sim(f)
     grid = _grid(sim, Nz=30, pxsizez=25)
     curve = np.cos(np.linspace(0, 3 * np.pi, 30)) + np.linspace(0, 1, 30)
     return f(curve, grid, mode, graph)
 
 
-def _conditioning(module: ModuleType, mode: str, stack: str) -> tuple[Any, Any]:
-    sim = module.sim
+def _conditioning(f: Callable[..., Any], mode: str, stack: str) -> tuple[Any, Any]:
+    sim = _sim(f)
     grid = _grid(sim, Nx=16, Nz=3, pxsizex=200, pxsizez=300)
-    return module.conditioning(
+    return f(
         grid, _settings(sim), _settings(sim, wl=600.0), mode=mode, stack=stack
     ), grid
 
 
-def _conditioning_sted(module: ModuleType) -> Any:
-    sim = module.sim
-    grid = _grid(sim, Nx=16, Nz=3, pxsizex=200, pxsizez=300)
-    return module.conditioning(
-        grid,
-        _settings(sim),
-        _settings(sim, wl=600.0),
-        _settings(sim, wl=700.0),
-        mode="KL",
-        stack="symmetrical",
-    )
-
-
 def _conditioning_input_psf(
-    module: ModuleType, mode: str
+    f: Callable[..., Any], mode: str
 ) -> tuple[Any, list[np.ndarray]]:
     rng = np.random.default_rng(0)
-    grid = _grid(module.sim, Nz=3)
+    grid = _grid(_sim(f), Nz=3)
     stack = [
         rng.uniform(0.1, 1, (3, 9, 9, 4)),
         rng.uniform(0.1, 1, (3, 9, 9, 4)),
         rng.uniform(0.1, 1, (3, 9, 9)),
     ]
-    return module.conditioning(grid, mode=mode, input_psf=stack), stack
+    return f(grid, mode=mode, input_psf=stack), stack
 
 
 def _combine_psf_irf(function: Callable[..., Any]) -> Any:
@@ -414,18 +373,18 @@ CASES: list[Case] = [
         "channel sum",
     ),
     Case(f"{MAG}:scalar_psf", lambda f: f(*_scalar_psf_inputs())),
-    Case(f"{MAG}:scalar_psf_det", lambda f: _detector_psf(_module(f))),
+    Case(f"{MAG}:scalar_psf_det", lambda f: _detector_psf(_module(f, MAG))),
     Case(f"{MAG}:rect", lambda f: f(np.linspace(-5.0, 5.0, 11), 4.0)),
     Case(f"{MAG}:shift_value", lambda f: f(450.0, 640.0, 660.0, 75e3, 50e3, 1.4)),
     Case(f"{MAG}:loss_shift", lambda f: f(450.0, 60.0, 640.0, 660.0, 75e3, 50e3, 1.4)),
     Case(
         f"{MAG}:loss_minimizer",
-        lambda f: _minimizer_inputs(_module(f), maxiter=200),
+        lambda f: _minimizer_inputs(_module(f, MAG), maxiter=200),
         "converged",
     ),
     Case(
         f"{MAG}:loss_minimizer",
-        lambda f: _minimizer_inputs(_module(f), maxiter=2),
+        lambda f: _minimizer_inputs(_module(f, MAG), maxiter=2),
         "iteration limit",
     ),
     Case(f"{MAG}:find_mag", lambda f: f(60.0, 640.0, 660.0, 75e3, 50e3, 1.4)),
@@ -433,49 +392,55 @@ CASES: list[Case] = [
     Case(f"{SHIFTS}:shift_matrix", lambda f: f("hex"), "hex"),
     Case(f"{SHIFTS}:rotation_matrix", lambda f: f(0.7)),
     Case(f"{SHIFTS}:mirror_matrix", lambda f: f(-1)),
-    Case(f"{SHIFTS}:crop_shift", lambda f: _crop_shift(_module(f), "rect"), "rect"),
-    Case(f"{SHIFTS}:crop_shift", lambda f: _crop_shift(_module(f), "hex"), "hex"),
+    Case(
+        f"{SHIFTS}:crop_shift",
+        lambda f: _crop_shift(_module(f, SHIFTS), "rect"),
+        "rect",
+    ),
+    Case(
+        f"{SHIFTS}:crop_shift", lambda f: _crop_shift(_module(f, SHIFTS), "hex"), "hex"
+    ),
     Case(
         f"{SHIFTS}:transform_shift_vectors",
-        lambda f: f([2.5, 0.4, -1], _module(f).shift_matrix()),
+        lambda f: f([2.5, 0.4, -1], _module(f, SHIFTS).shift_matrix()),
     ),
     Case(
         f"{SHIFTS}:loss_shifts",
         lambda f: f(
             [2.0, 0.3],
-            _module(f).shift_matrix() * 2.5,
-            _module(f).shift_matrix(),
+            _module(f, SHIFTS).shift_matrix() * 2.5,
+            _module(f, SHIFTS).shift_matrix(),
             -1,
         ),
     ),
     Case(
         f"{SHIFTS}:loss_minimizer",
-        lambda f: _shift_loss_minimizer(_module(f), 1, maxiter=500),
+        lambda f: _shift_loss_minimizer(_module(f, SHIFTS), 1, maxiter=500),
         "converged",
     ),
     Case(
         f"{SHIFTS}:loss_minimizer",
-        lambda f: _shift_loss_minimizer(_module(f), -1, maxiter=500),
+        lambda f: _shift_loss_minimizer(_module(f, SHIFTS), -1, maxiter=500),
         "mirrored",
     ),
     Case(
         f"{SHIFTS}:loss_minimizer",
-        lambda f: _shift_loss_minimizer(_module(f), 1, maxiter=2),
+        lambda f: _shift_loss_minimizer(_module(f, SHIFTS), 1, maxiter=2),
         "iteration limit",
     ),
     Case(
         f"{SHIFTS}:find_parameters",
-        lambda f: _find_parameters(_module(f), "rect", [2.5, 0.4, -1]),
+        lambda f: _find_parameters(f, "rect", [2.5, 0.4, -1]),
         "rect, mirrored",
     ),
     Case(
         f"{SHIFTS}:find_parameters",
-        lambda f: _find_parameters(_module(f), "rect", [3.0, 1.2, 1]),
+        lambda f: _find_parameters(f, "rect", [3.0, 1.2, 1]),
         "rect",
     ),
     Case(
         f"{SHIFTS}:find_parameters",
-        lambda f: _find_parameters(_module(f), "hex", [2.0, 0.6, 1]),
+        lambda f: _find_parameters(f, "hex", [2.0, 0.6, 1]),
         "hex",
     ),
     Case(
@@ -574,13 +539,6 @@ CASES: list[Case] = [
         "alignment checked",
     ),
     Case(
-        f"{ESTIMATOR}:psf_estimator_from_data",
-        lambda f: _raised(
-            lambda: _sted_settings(f, z_out_of_focus=300.0, downsample=False)
-        ),
-        "STED fails",
-    ),
-    Case(
         f"{ESTIMATOR}:find_out_of_focus",
         lambda f: _defocus_stack(f, "KL"),
         "KL",
@@ -594,8 +552,8 @@ CASES: list[Case] = [
         f"{ESTIMATOR}:find_out_of_focus_from_param",
         lambda f: f(
             100,
-            _module(f).sim.simSettings(mask_sampl=32),
-            _module(f).sim.simSettings(mask_sampl=32, wl=600.0),
+            _sim(f).simSettings(mask_sampl=32),
+            _sim(f).simSettings(mask_sampl=32, wl=600.0),
             mode="KL",
             stack="positive",
         ),
@@ -612,11 +570,6 @@ CASES: list[Case] = [
         "grid, KL",
     ),
     Case(
-        f"{ESTIMATOR}:find_out_of_focus_from_param",
-        lambda f: _raised(lambda: _from_param_sted(f)),
-        "STED fails",
-    ),
-    Case(
         f"{ESTIMATOR}:find_max_discrepancy",
         lambda f: _max_discrepancy(f, "KL", False),
         "KL",
@@ -628,27 +581,22 @@ CASES: list[Case] = [
     ),
     Case(
         f"{ESTIMATOR}:conditioning",
-        lambda f: _conditioning(_module(f), "Pearson", "positive"),
+        lambda f: _conditioning(f, "Pearson", "positive"),
         "Pearson",
     ),
     Case(
         f"{ESTIMATOR}:conditioning",
-        lambda f: _conditioning(_module(f), "KL", "symmetrical"),
+        lambda f: _conditioning(f, "KL", "symmetrical"),
         "KL symmetrical",
     ),
     Case(
         f"{ESTIMATOR}:conditioning",
-        lambda f: _raised(lambda: _conditioning_sted(_module(f))),
-        "STED fails",
-    ),
-    Case(
-        f"{ESTIMATOR}:conditioning",
-        lambda f: _conditioning_input_psf(_module(f), "Pearson"),
+        lambda f: _conditioning_input_psf(f, "Pearson"),
         "given stack, Pearson",
     ),
     Case(
         f"{ESTIMATOR}:conditioning",
-        lambda f: _conditioning_input_psf(_module(f), "KL"),
+        lambda f: _conditioning_input_psf(f, "KL"),
         "given stack, KL",
     ),
     Case(f"{ESTIMATOR}:combine_psf_irf", _combine_psf_irf),

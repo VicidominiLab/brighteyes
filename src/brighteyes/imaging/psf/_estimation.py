@@ -10,44 +10,37 @@ from scipy.signal import argrelmax, argrelmin
 from scipy.special import kl_div as kl
 from scipy.stats import pearsonr as pearson
 
-from brighteyes import common
-from brighteyes.imaging.apr import estimate_shift_vectors
-from brighteyes.imaging.psf import sim
-
-from .. import mag_finder as mag
-from .. import misalignment as mis
-from .. import shift_vectors_minimizer as svm
+from ... import common
+from ._magnification import estimate_magnification
+from ._misalignment import center_psf, estimate_misalignment
+from ._psf import GridParameters, SimulationSettings, simulate_spad_psf
+from ._shift_vectors import _detector_geometry
 
 if TYPE_CHECKING:
-    from brighteyes.imaging._types import Array
+    from .._types import Array
 
 
-class GridFinder(sim.GridParameters):
+class GridFinder(GridParameters):
     """Find detector settings that match measured channel shifts."""
 
     shift: float | None
 
-    def __init__(self, grid_par: sim.GridParameters | None = None) -> None:
+    def __init__(self, grid_par: GridParameters | None = None) -> None:
         """Initialize detector grid parameters."""
-        sim.GridParameters.__init__(self)
+        GridParameters.__init__(self)
         if grid_par is not None:
             vars(self).update(vars(grid_par))
         self.shift = None  # um
 
     def estimate(self, dset: Array, wl_ex: float, wl_em: float, na: float) -> None:
         """Estimate detector rotation, mirroring, and magnification."""
-        ref = dset.shape[-1] // 2
-        usf = 50
-        # assuming a dataset with shape (Ny x Nx x Nch), we crop the outer frame of 5 pixels
-
-        shift, _ = estimate_shift_vectors(dset[5:-5, 5:-5, :], usf, ref, filter_sigma=1)
-        par = svm.find_parameters(shift, self.geometry, self.name)
+        par = _detector_geometry(dset, self.geometry, self.name)
         shift_value = par[0] * self.pxsizex
         self.shift = shift_value  # um
         self.rotation = par[1]  # rad
         self.mirroring = par[2]  # +/- 1
         self.M = np.round(
-            mag.find_mag(
+            estimate_magnification(
                 shift_value,
                 wl_ex=wl_ex,
                 wl_em=wl_em,
@@ -58,11 +51,11 @@ class GridFinder(sim.GridParameters):
         )
 
 
-def psf_width(
+def estimate_psf_width(
     pxsizex: float,
     pxsizez: float,
     Nz: int,
-    simPar: sim.simSettings,
+    simPar: SimulationSettings,
     spad_size: float,
     stack: str = "positive",
 ) -> int:
@@ -87,13 +80,13 @@ def psf_width(
     return Nx
 
 
-def psf_estimator_from_data(
+def estimate_psf_from_data(
     data: Array,
-    exPar: sim.simSettings,
-    emPar: sim.simSettings,
-    grid: sim.GridParameters,
+    exPar: SimulationSettings,
+    emPar: SimulationSettings,
+    grid: GridParameters,
     downsample: bool = True,
-    stedPar: sim.simSettings | None = None,
+    stedPar: SimulationSettings | None = None,
     z_out_of_focus: str | float = "ToFind",
     n_photon_excitation: int = 1,
     stack: str = "symmetrical",
@@ -106,7 +99,7 @@ def psf_estimator_from_data(
     # focal PSF and the PSFs along the z-axis.
     if isinstance(z_out_of_focus, str) and z_out_of_focus == "ToFind":
         # generating a stack of PSFs along the z-axis and calculating the correlation curve to minimize
-        pxsizez, _, _ = find_out_of_focus_from_param(
+        pxsizez, _, _ = find_out_of_focus_plane(
             grid.pxsizex, exPar, emPar, mode="KL", stack="positive"
         )
     else:
@@ -120,13 +113,13 @@ def psf_estimator_from_data(
 
     if downsample is True:
         ups = int(
-            find_upsampling(grid_simul.pxsizex, pxsize_sim=int(emPar.airy_unit / 100))
+            choose_upsampling(grid_simul.pxsizex, pxsize_sim=int(emPar.airy_unit / 100))
         )
     else:
         ups = 1
 
     # calculate optimal simulation range
-    Nx_simul = psf_width(
+    Nx_simul = estimate_psf_width(
         grid_simul.pxsizex,
         grid_simul.pxsizez,
         grid_simul.Nz,
@@ -145,27 +138,24 @@ def psf_estimator_from_data(
     grid_simul.N = N
 
     if check_alignment is True:
-        tip, tilt = mis.find_misalignment(
+        tip, tilt = estimate_misalignment(
             data, grid.pxpitch, grid.M, exPar.na, exPar.wl
         )
         exPar.abe_index = [1, 2]
         exPar.abe_ampli = [tip, tilt]
 
-    Psf, detPsf, exPsf = cast(
-        "tuple[np.ndarray, np.ndarray, np.ndarray]",
-        sim.SPAD_PSF_3D(
-            grid_simul,
-            exPar,
-            emPar,
-            n_photon_excitation=n_photon_excitation,
-            stedPar=stedPar,
-            spad=None,
-            stack=stack,
-        ),
+    Psf, detPsf, exPsf = simulate_spad_psf(
+        grid_simul,
+        exPar,
+        emPar,
+        n_photon_excitation=n_photon_excitation,
+        stedPar=stedPar,
+        spad=None,
+        stack=stack,
     )
 
     if check_alignment is True:
-        Psf = mis.realign_psf(Psf)
+        Psf = center_psf(Psf)
 
     # downsampling the PSFs to the original pixel size
     if downsample:
@@ -180,7 +170,7 @@ def psf_estimator_from_data(
     return Psf_ds, detPsf_ds, exPsf_ds
 
 
-def find_upsampling(pxsize_exp: float, pxsize_sim: float = 4) -> np.int64:
+def choose_upsampling(pxsize_exp: float, pxsize_sim: float = 4) -> np.int64:
     """Choose an upsampling factor for point-spread function simulation."""
     # generating an array containing a set of valid values as up sampling factors
     ups = np.arange(1, np.floor(pxsize_exp)).astype(int)
@@ -202,48 +192,41 @@ def find_upsampling(pxsize_exp: float, pxsize_sim: float = 4) -> np.int64:
     return cast("np.int64", ups_opt)
 
 
-def find_out_of_focus(
-    gridPar: sim.GridParameters,
-    input_psf: list[Array] | None,
-    mode: str = "Pearson",
-) -> tuple[float, list[Array], Array]:
-    """Find the best out-of-focus plane in a supplied PSF stack.
-
-    The depth of the plane comes first, then the PSF, detection PSF and
-    excitation PSF stacks, then the KL divergence or the Pearson correlation
-    of each plane of the PSF with its first plane.
-    [`plot_out_of_focus_curve`][brighteyes.plotting.plot_out_of_focus_curve]
-    draws that curve.
-    """
-    if input_psf is None:
-        raise Exception("PSF is not an input.")  # noqa: TRY002
-
-    correlation, PSF = conditioning(gridPar=gridPar, input_psf=input_psf, mode=mode)
-
-    optimal_depth = find_max_discrepancy(
-        correlation=correlation, gridpar=gridPar, mode=mode
-    )
-
-    return optimal_depth, PSF, correlation
-
-
-def find_out_of_focus_from_param(
+def find_out_of_focus_plane(
     pxsizex: float | None = None,
-    exPar: sim.simSettings | None = None,
-    emPar: sim.simSettings | None = None,
-    grid: sim.GridParameters | None = None,
-    stedPar: sim.simSettings | None = None,
+    exPar: SimulationSettings | None = None,
+    emPar: SimulationSettings | None = None,
+    grid: GridParameters | None = None,
+    stedPar: SimulationSettings | None = None,
     mode: str = "Pearson",
     stack: str = "symmetrical",
+    input_psf: list[Array] | None = None,
 ) -> tuple[float, list[Array], Array]:
-    """Generate a PSF stack and find its best out-of-focus plane.
+    """Find the plane of a PSF stack that differs most from its first plane.
 
-    The depth of the plane comes first, then the PSF, detection PSF and
-    excitation PSF stacks, then the KL divergence or the Pearson correlation
-    of each plane of the PSF with its first plane.
+    With `input_psf`, the PSF, detection PSF and excitation PSF stacks it holds
+    are compared on the planes of `grid`. Otherwise the stacks are simulated
+    from `exPar` and `emPar` on the planes of `grid`, or, without a grid, on
+    60 planes spaced by a fortieth of the depth of field, with pixels of
+    `pxsizex`.
+
+    The depth of the plane comes first, then the three stacks, then the KL
+    divergence or the Pearson correlation of each plane of the PSF with its
+    first plane, as `mode` says.
     [`plot_out_of_focus_curve`][brighteyes.plotting.plot_out_of_focus_curve]
     draws that curve.
     """
+    if input_psf is not None:
+        if grid is None:
+            raise Exception("Grid parameters are needed with an input PSF.")  # noqa: TRY002
+        correlation, PSF = compare_psf_planes(
+            gridPar=grid, input_psf=input_psf, mode=mode
+        )
+        optimal_depth = find_max_discrepancy_plane(
+            correlation=correlation, gridpar=grid, mode=mode
+        )
+        return optimal_depth, PSF, correlation
+
     if exPar is None:
         raise Exception("PSF parameters are needed.")  # noqa: TRY002
 
@@ -257,27 +240,15 @@ def find_out_of_focus_from_param(
         range_z = 1.5 * exPar.depth_of_field
         nz = 60
 
-        gridPar = sim.GridParameters()
+        gridPar = GridParameters()
         gridPar.Nz = nz
         gridPar.pxsizez = np.round(range_z / nz)
         gridPar.pxsizex = cast("float", pxsizex)
     else:
         gridPar = grid.copy()
 
-    # finding the minimum number of pixels needed to have the simulated PSFs contained in the FOV (in order to
-    # minimize the time complexity of the simulation process)
-
-    Nx_temp = psf_width(
-        pxsizex if pxsizex is not None else gridPar.pxsizex,
-        gridPar.pxsizez,
-        gridPar.Nz,
-        exPar,
-        cast("float", gridPar.spad_size()),
-    )
-    gridPar.Nx = Nx_temp
-
     # function calculating the correlation curve with Pearson correlation or Kullback-Leibler divergence
-    correlation, PSF = conditioning(
+    correlation, PSF = compare_psf_planes(
         gridPar=gridPar,
         emPar=emPar,
         exPar=exPar,
@@ -286,15 +257,15 @@ def find_out_of_focus_from_param(
         stack=stack,
     )
 
-    optimal_depth = find_max_discrepancy(
+    optimal_depth = find_max_discrepancy_plane(
         correlation=correlation, gridpar=gridPar, mode=mode
     )
 
     return optimal_depth, PSF, correlation
 
 
-def find_max_discrepancy(
-    correlation: Array, gridpar: sim.GridParameters, mode: str
+def find_max_discrepancy_plane(
+    correlation: Array, gridpar: GridParameters, mode: str
 ) -> float:
     """Find the axial plane with the greatest discrepancy."""
     if mode == "KL":
@@ -313,11 +284,11 @@ def find_max_discrepancy(
     return optimal_depth
 
 
-def conditioning(
-    gridPar: sim.GridParameters,
-    exPar: sim.simSettings | None = None,
-    emPar: sim.simSettings | None = None,
-    stedPar: sim.simSettings | None = None,
+def compare_psf_planes(
+    gridPar: GridParameters,
+    exPar: SimulationSettings | None = None,
+    emPar: SimulationSettings | None = None,
+    stedPar: SimulationSettings | None = None,
     mode: str = "Pearson",
     stack: str = "positive",
     input_psf: tuple[Array, Array, Array] | list[Array] | None = None,
@@ -327,7 +298,7 @@ def conditioning(
         if exPar is None or emPar is None:
             raise Exception("PSF is not an input. PSF parameters are needed.")  # noqa: TRY002
 
-        gridPar.Nx = psf_width(
+        gridPar.Nx = estimate_psf_width(
             gridPar.pxsizex,
             gridPar.pxsizez,
             gridPar.Nz,
@@ -338,11 +309,8 @@ def conditioning(
         # (in order to minimize the time complexity of the simulation process)
 
         # Simulating PSFs stack
-        PSF, detPSF, exPSF = cast(
-            "tuple[np.ndarray, np.ndarray, np.ndarray]",
-            sim.SPAD_PSF_3D(
-                gridPar, exPar, emPar, stedPar=stedPar, spad=None, stack=stack
-            ),
+        PSF, detPSF, exPSF = simulate_spad_psf(
+            gridPar, exPar, emPar, stedPar=stedPar, spad=None, stack=stack
         )
 
         # calculating crop value taking into account that PSFs inherently contain a shift as we move apart from the

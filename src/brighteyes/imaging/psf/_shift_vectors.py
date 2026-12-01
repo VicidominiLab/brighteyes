@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy.optimize import minimize
 
-from brighteyes.imaging.psf.sim import airy_to_hex, det_coords
+from ..apr import estimate_shift_vectors
+from ._detector import convert_channel_layout, detector_coordinates
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -17,9 +18,9 @@ if TYPE_CHECKING:
 FloatArray = NDArray[np.float64]
 
 
-def shift_matrix(geometry: str = "rect") -> FloatArray:
+def detector_shift_vectors(geometry: str = "rect") -> FloatArray:
     """Return theoretical shifts for a detector layout."""
-    coordinates = -det_coords(3, geometry)
+    coordinates = -detector_coordinates(3, cast("Literal['rect', 'hex']", geometry))
     coordinates = np.swapaxes(coordinates, 0, 1)
 
     return coordinates
@@ -42,7 +43,7 @@ def mirror_matrix(alpha: float) -> FloatArray:
     return mirror
 
 
-def crop_shift(shift_exp: FloatArray, geometry: str = "rect") -> FloatArray:
+def select_central_shifts(shift_exp: FloatArray, geometry: str = "rect") -> FloatArray:
     """Select central shifts for a three-by-three detector region."""
     n_crop = 3
     shift_cropped: FloatArray
@@ -88,7 +89,7 @@ def transform_shift_vectors(param: Sequence[float], shift: FloatArray) -> FloatA
     return shift_transf
 
 
-def loss_shifts(
+def shift_vector_loss(
     x0: Sequence[float] | FloatArray,
     shift_exp: FloatArray,
     shift_theor: FloatArray,
@@ -102,7 +103,7 @@ def loss_shifts(
     return cast("float", loss_func)
 
 
-def loss_minimizer(
+def fit_shift_vectors(
     shift_m: FloatArray,
     shift_t: FloatArray,
     alpha_0: float,
@@ -113,38 +114,29 @@ def loss_minimizer(
 ) -> tuple[float, float, int]:
     """Fit magnification and rotation to measured shifts."""
     results = minimize(
-        loss_shifts,
+        shift_vector_loss,
         x0=(alpha_0, theta_0),
         args=(shift_m, shift_t, mirror),
         options=opt,
         tol=tol,
         method="Nelder-Mead",
     )
-    if results.success:
-        alpha = results.x[0]
-        theta = results.x[1]
-
-        if alpha < 0:
-            alpha = abs(alpha)
-            theta += np.pi
-
-        return cast("tuple[float, float, int]", (alpha, theta, mirror))
-
-    else:
+    if not results.success:
         print("Minimization did not succeed.")
         print(results.message)
 
-        alpha = results.x[0]
-        theta = results.x[1]
+    alpha = results.x[0]
+    theta = results.x[1]
 
-        if alpha < 0:
-            alpha = abs(alpha)
-            theta += np.pi
+    # a negative scale is the same transform turned by half a turn
+    if alpha < 0:
+        alpha = abs(alpha)
+        theta += np.pi
 
-        return cast("tuple[float, float, int]", (alpha, theta, mirror))
+    return cast("tuple[float, float, int]", (alpha, theta, mirror))
 
 
-def find_parameters(
+def estimate_detector_geometry(
     shift_exp: FloatArray,
     geometry: str = "rect",
     name: str | None = None,
@@ -153,23 +145,23 @@ def find_parameters(
 ) -> tuple[float, float, int]:
     """Fit detector magnification, rotation, and mirroring."""
     if name == "airyscan":
-        shift_vectors = airy_to_hex(shift_exp)
+        shift_vectors = convert_channel_layout(shift_exp, "hexagonal")
     else:
         shift_vectors = shift_exp
 
-    shift_crop = crop_shift(shift_vectors, geometry)
-    shift_theor = shift_matrix(geometry)
+    shift_crop = select_central_shifts(shift_vectors, geometry)
+    shift_theor = detector_shift_vectors(geometry)
     tol = 1e-6
     opt = {"maxiter": 10000}
-    params = loss_minimizer(
+    params = fit_shift_vectors(
         shift_crop, shift_theor, alpha_0, theta_0, tol, opt, mirror=1
     )
-    params_mirror = loss_minimizer(
+    params_mirror = fit_shift_vectors(
         shift_crop, shift_theor, alpha_0, theta_0, tol, opt, mirror=-1
     )
 
-    Loss_0 = loss_shifts(params, shift_crop, shift_theor, 1)
-    Loss_1 = loss_shifts(params_mirror, shift_crop, shift_theor, -1)
+    Loss_0 = shift_vector_loss(params, shift_crop, shift_theor, 1)
+    Loss_1 = shift_vector_loss(params_mirror, shift_crop, shift_theor, -1)
 
     if Loss_0 < Loss_1:
         alpha = params[0]
@@ -183,11 +175,25 @@ def find_parameters(
     return alpha, theta, mirror
 
 
-def calc_shift_vectors(
+def _detector_geometry(
+    dset: FloatArray, geometry: str = "rect", name: str | None = None
+) -> tuple[float, float, int]:
+    """Fit the detector geometry to the channel shifts of an ISM dataset.
+
+    The shifts are measured without the outer frame of 5 pixels of `dset`,
+    which holds the channels on its last axis.
+    """
+    shift, _ = estimate_shift_vectors(
+        dset[5:-5, 5:-5], 50, dset.shape[-1] // 2, filter_sigma=1
+    )
+    return estimate_detector_geometry(shift, geometry, name)
+
+
+def shift_vectors_from_parameters(
     parameters: Sequence[float], geometry: str = "rect"
 ) -> FloatArray:
     """Return shift vectors after geometric transforms."""
-    shift_theor = shift_matrix(geometry)
+    shift_theor = detector_shift_vectors(geometry)
     shift_array = transform_shift_vectors(parameters, shift_theor)
 
     return shift_array
