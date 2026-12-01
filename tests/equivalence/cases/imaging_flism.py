@@ -1,6 +1,8 @@
 """Equivalence cases for `brighteyes_flism`."""
 
+import tempfile
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
@@ -8,9 +10,18 @@ import torch
 from matplotlib import pyplot as plt
 
 from brighteyes.common import phasor
-from brighteyes.imaging.flism import corrected_global_phasor, correction_coefficient
+from brighteyes.imaging.flism import (
+    corrected_global_phasor,
+    correction_coefficient,
+    load_flim_data,
+)
 
-from .._inputs import decay_histogram, flim_reference_stack, flim_stack
+from .._inputs import (
+    decay_histogram,
+    flim_reference_stack,
+    flim_stack,
+    mcs_flim_h5_file,
+)
 from .._registry import SKIP_FILE_IO, SKIP_PLOT_ONLY, Case
 
 PHASOR = "brighteyes_flism.tools_phasor"
@@ -142,6 +153,32 @@ def _decays(*leading: int) -> np.ndarray:
 
 def _shifts() -> np.ndarray:
     return np.linspace(-2.0, 3.0, 25)
+
+
+def _loaded(cls: Callable[..., Any], **options: Any) -> tuple[Any, ...]:
+    """Return the histograms and the coefficient of a sample loaded with a reference.
+
+    The old class keeps both files open, so its side closes them before the
+    folder is removed.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        sample = str(mcs_flim_h5_file(Path(folder) / "sample.h5"))
+        reference = str(
+            mcs_flim_h5_file(Path(folder) / "reference.h5", tau_ns=0.5, seed=1)
+        )
+        if cls.__module__.startswith("brighteyes_flism."):
+            flim = cls(sample, data_path_irf=reference, **options)
+            flim.data.close()
+            flim.data_irf.close()
+        else:
+            flim = load_flim_data(sample, reference_path=reference, **options)
+        return (
+            flim.data_hist,
+            flim.data_hist_irf,
+            flim.data_laser_hist,
+            flim.data_laser_hist_irf,
+            flim.correction_coeff,
+        )
 
 
 def _flim_data(cls: Callable[..., Any]) -> tuple[Any, ...]:
@@ -673,6 +710,23 @@ CASES: list[Case] = [
         "cropped, with reference",
     ),
     Case(f"{DATA}:FlimData", _flim_data, "correction and corrected phasors"),
+    Case(f"{DATA}:FlimData", _loaded, "loaded with a reference"),
+    Case(
+        f"{DATA}:FlimData",
+        lambda f: _loaded(f, pre_filter="normalize"),
+        "normalized",
+    ),
+    Case(f"{DATA}:FlimData", lambda f: _loaded(f, pre_filter=0.1), "threshold filter"),
+    Case(
+        f"{DATA}:FlimData",
+        lambda f: _loaded(f, correction_coeff=[0.5, 0.25]),
+        "coefficient from a list",
+    ),
+    Case(
+        f"{DATA}:FlimData",
+        lambda f: _loaded(f, correction_coeff=0.5 + 0.25j),
+        "complex coefficient",
+    ),
 ]
 
 _SHIFT_ERROR = (
