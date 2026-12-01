@@ -114,7 +114,9 @@ with itself there, so for a fractional shift one bin differs; without
 `cyclic`, FLISM's copy repeated the edge values, where `shift_linear` fills
 them with 0. `bin_pixels` sums every pixel of each block, where
 `sum_adjacent_pixel` added only the pixels on the block's diagonal, and it
-crops each spatial axis to a multiple of the block size by its own length.
+crops each spatial axis to a multiple of the block size by its own length. It
+returns integer counts narrower than 64 bits as 64-bit integers, so a block of
+`uint8` counts no longer wraps around at 255.
 `shift_fourier` also accepts a 1D histogram, which made `fourier_shift` raise
 `NameError`.
 

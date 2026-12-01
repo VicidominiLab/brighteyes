@@ -232,9 +232,11 @@ def bin_pixels(data: NDArray[Any], n: int = 4) -> NDArray[Any] | None:
 
     A 2D image has its spatial axes first, and a 6D stack in the order
     (repetition, z, x, y, time, channel) has them third and fourth. Each
-    spatial axis is cropped to a multiple of `n` first, and the sum keeps the
-    dtype of `data`. An `n` of 1 or less returns `data` unchanged, and an
-    array of any other number of dimensions gives `None`.
+    spatial axis is cropped to a multiple of `n` first. Integers narrower than
+    64 bits are summed in 64-bit integers, so a block of small counts does not
+    wrap around, and floating-point data keeps its dtype. An `n` of 1 or less
+    returns `data` unchanged, and an array of any other number of dimensions
+    gives `None`.
     """
     if n <= 1:
         return data
@@ -249,9 +251,7 @@ def bin_pixels(data: NDArray[Any], n: int = 4) -> NDArray[Any] | None:
     rows, columns = shape[first] // n, shape[first + 1] // n
     cropped = data[(slice(None),) * first + (slice(rows * n), slice(columns * n))]
     blocks = cropped.reshape(shape[:first] + (rows, n, columns, n) + shape[first + 2 :])
-    return cast(
-        "NDArray[Any]", blocks.sum(axis=(first + 1, first + 3), dtype=data.dtype)
-    )
+    return cast("NDArray[Any]", blocks.sum(axis=(first + 1, first + 3)))
 
 
 def flatten_finite(
