@@ -68,8 +68,8 @@ def _focus_split(
             _focus_calibration(),
             sigma_B_bound=sigma_B_bound,
             apr=apr,
-            # the tolerance of the deconv3 focus-ISM reference, in counts
-            atol=0.1,
+            # the tolerances of the deconv3 focus-ISM reference, in counts
+            atol=(0.1, 0.1),
         )
 
     return compare
