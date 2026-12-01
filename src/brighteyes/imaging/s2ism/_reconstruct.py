@@ -13,17 +13,17 @@ import torch
 import torch.nn.functional as torchpad
 from torch.fft import rfftn
 
-from .....common import partial_convolution_rfft, select_device
-from ....psf.finder import psf_estimator as svr
+from ...common import partial_convolution_rfft, select_device
+from ..psf.finder import psf_estimator as svr
 
 if TYPE_CHECKING:
-    from .... import _types
-    from ....psf import sim
+    from .. import _types
+    from ..psf import sim
 
     Array = _types.Array
 
 
-def amd_update_fft(
+def _expectation_maximization_step(
     img: torch.Tensor,
     obj: torch.Tensor,
     psf_fft: torch.Tensor,
@@ -70,7 +70,7 @@ def amd_update_fft(
     return obj_new
 
 
-def amd_stop(
+def _update_convergence(
     o_old: torch.Tensor,
     o_new: torch.Tensor,
     pre_flag: bool,
@@ -125,7 +125,7 @@ def amd_stop(
     )
 
 
-def batch_reconstruction(
+def reconstruct_in_batches(
     dset: Array,
     psf: Array,
     batch_size: Sequence[int],
@@ -176,7 +176,7 @@ def batch_reconstruction(
 
             crop_dset = dset[indx, indy]
 
-            recon, *_ = max_likelihood_reconstruction(
+            recon, *_ = reconstruct_max_likelihood(
                 dset=crop_dset,
                 psf=psf,
                 stop=stop,
@@ -200,7 +200,7 @@ def batch_reconstruction(
     return reconstruction
 
 
-def max_likelihood_reconstruction(
+def reconstruct_max_likelihood(
     dset: Array,
     psf: Array,
     stop: str = "fixed",
@@ -314,7 +314,7 @@ def max_likelihood_reconstruction(
             ht_fft = ht_fft.to(target)
             data_check = data_check.to(target)
             O = O.to(target)
-            _ = amd_update_fft(data_check, O, h_fft, ht_fft, b)
+            _ = _expectation_maximization_step(data_check, O, h_fft, ht_fft, b)
             print("The algorithm will run on the GPU.")
         except RuntimeError as e:
             if "CUDA out of memory. " in str(e):
@@ -329,8 +329,8 @@ def max_likelihood_reconstruction(
                 raise
 
     while flag:
-        O_new = amd_update_fft(data_check, O, h_fft, ht_fft, b)
-        pre_flag, flag, counts[:, k], diff[:, k] = amd_stop(
+        O_new = _expectation_maximization_step(data_check, O, h_fft, ht_fft, b)
+        pre_flag, flag, counts[:, k], diff[:, k] = _update_convergence(
             O, O_new, pre_flag, flag, stop, max_iter, threshold, tot, Nz, k
         )
 
@@ -379,7 +379,7 @@ def max_likelihood_reconstruction(
     return obj, counts_array, diff_array, k
 
 
-def data_driven_reconstruction(
+def reconstruct_data_driven(
     dset: Array,
     gridPar: sim.GridParameters,
     exPar: sim.simSettings,
@@ -402,7 +402,7 @@ def data_driven_reconstruction(
         z_out_of_focus=z_out_of_focus,
     )
 
-    obj, counts, diff, k = max_likelihood_reconstruction(
+    obj, counts, diff, k = reconstruct_max_likelihood(
         dset,
         psf,
         stop=stop,

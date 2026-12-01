@@ -176,8 +176,7 @@ def test_run_resolves_new_path() -> None:
         == "brighteyes.imaging.simulation.utils:x"
     )
     assert (
-        new_path("brighteyes_ism.analysis.APR_lib:APR")
-        == "brighteyes.imaging.extraction.apr:APR"
+        new_path("brighteyes_ism.analysis.APR_lib:APR") == "brighteyes.imaging.apr:apr"
     )
     assert new_path("brighteyes_flism.tools:x") == "brighteyes.imaging.flism.tools:x"
 
@@ -196,7 +195,7 @@ def test_new_path_maps_the_new_packages() -> None:
         new_path("brighteyes_mcs_dataprep.h5_output_writers:x")
     assert (
         new_path("s2ism.s2ism:batch_reconstruction")
-        == "brighteyes.imaging.extraction.deconv.s2ism:batch_reconstruction"
+        == "brighteyes.imaging.s2ism:reconstruct_in_batches"
     )
     assert new_path("birfi.x:y") == "brighteyes.imaging.birfi.x:y"
     with pytest.raises(ValueError):

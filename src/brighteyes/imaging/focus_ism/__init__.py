@@ -1,19 +1,19 @@
 """Separate focused and background signal in ISM images."""
 
 from ._focus import (
-    FitFingerprint,
     fingerprint_model,
-    focusISM,
-    gaussian_model,
+    fit_fingerprint,
+    focus_ism,
     pixel_fit_1,
     pixel_fit_2,
+    two_gaussian_model,
 )
 
 __all__ = [
-    "FitFingerprint",
     "fingerprint_model",
-    "focusISM",
-    "gaussian_model",
+    "fit_fingerprint",
+    "focus_ism",
     "pixel_fit_1",
     "pixel_fit_2",
+    "two_gaussian_model",
 ]

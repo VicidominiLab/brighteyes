@@ -1,9 +1,9 @@
 # Origin: VicidominiLab/BrightEyes-ISM, src/brighteyes_ism/analysis/Tools_lib.py at d799720.
-"""Array utilities used by image-scanning microscopy."""
+"""Divergence between a ground truth and its reconstructions."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import numpy as np
 from scipy.special import kl_div as kullback_leibler
@@ -13,24 +13,6 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
 
     Array = NDArray[np.generic]
-    FloatArray = NDArray[np.float64]
-
-
-def fingerprint(dset: Array, volumetric: bool = False) -> Array:
-    """Sum detector channels into a spatial fingerprint."""
-    N = int(np.sqrt(dset.shape[-1]))
-
-    if volumetric == True:
-        Nz = dset.shape[0]
-        f = np.empty((Nz, N * N))
-        axis = tuple(range(1, dset.ndim - 1))
-        f = np.sum(dset, axis=axis)
-        f = f.reshape(Nz, N, N)
-    else:
-        axis = tuple(range(dset.ndim - 1))
-        f = np.sum(dset, axis=axis)
-        f = f.reshape(N, N)
-    return cast("np.ndarray", f)
 
 
 def kl_divergence(

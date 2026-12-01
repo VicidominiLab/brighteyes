@@ -14,19 +14,9 @@ _calibrator = "brighteyes_mcs_dataprep.h5_data_calibrator"
 _graph = "brighteyes_mcs_dataprep.graph"
 
 _module_moves = {
-    (
-        "brighteyes_ism.analysis.Deconv_lib",
-        "brighteyes.imaging.extraction.deconv.ism",
-    ): ("MultiImg_RL_FFT",),
-    ("brighteyes_ism.analysis.FRC_lib", "brighteyes.imaging.utils"): (
-        "FRC",
-        "FRC_resolution",
-        "fixed_threshold",
-        "nsigma_threshold",
-        "timeFRC",
-    ),
-    ("brighteyes_ism.analysis.Tools_lib", "brighteyes.imaging.utils"): (
-        "fingerprint",
+    ("brighteyes_ism.analysis.FRC_lib", "brighteyes.imaging.frc"): ("fixed_threshold",),
+    ("brighteyes_ism.analysis.Tools_lib", "brighteyes.imaging"): ("fingerprint",),
+    ("brighteyes_ism.analysis.Tools_lib", "brighteyes.imaging.s2ism"): (
         "kl_divergence",
     ),
     ("brighteyes_ism.analysis.Graph_lib", "brighteyes.plotting"): (
@@ -91,19 +81,8 @@ _module_moves = {
         "find_misalignment",
         "realign_psf",
     ),
-    ("brighteyes_ism.analysis.APR_lib", "brighteyes.imaging.extraction.apr"): (
-        "APR",
-        "Reassignment",
-        "ShiftVectors",
-    ),
-    (
-        "brighteyes_ism.analysis.FocusISM_lib",
-        "brighteyes.imaging.extraction.focus_ism",
-    ): (
-        "FitFingerprint",
+    ("brighteyes_ism.analysis.FocusISM_lib", "brighteyes.imaging.focus_ism"): (
         "fingerprint_model",
-        "focusISM",
-        "gaussian_model",
         "pixel_fit_1",
         "pixel_fit_2",
     ),
@@ -116,13 +95,6 @@ _module_moves = {
         "brighteyes.imaging.simulator",
     ): ("ImageSimulator",),
     ("brighteyes_ism.simulation.utils", "brighteyes.common"): ("partial_convolution",),
-    ("s2ism.s2ism", "brighteyes.imaging.extraction.deconv.s2ism"): (
-        "amd_stop",
-        "amd_update_fft",
-        "batch_reconstruction",
-        "data_driven_reconstruction",
-        "max_likelihood_reconstruction",
-    ),
     ("s2ism.s2ism", "brighteyes.common"): ("partial_convolution_rfft",),
     ("birfi.utils", "brighteyes.common"): ("partial_convolution",),
     ("s2ism.dataio", "brighteyes.io"): ("is_mcs_file",),
@@ -204,6 +176,42 @@ _renames = {
     "s2ism.misalignment:gaussian_fit": "brighteyes.common:fit_gaussian_2d",
     "s2ism.misalignment:residuals": "brighteyes.common._fitting:_gaussian_2d_residuals",
     "brighteyes_ism.analysis.APR_lib:hann2d": "brighteyes.common:hann_window_2d",
+    "brighteyes_ism.analysis.APR_lib:APR": "brighteyes.imaging.apr:apr",
+    "brighteyes_ism.analysis.APR_lib:ShiftVectors": (
+        "brighteyes.imaging.apr:estimate_shift_vectors"
+    ),
+    "brighteyes_ism.analysis.APR_lib:Reassignment": (
+        "brighteyes.imaging.apr:reassign_channels"
+    ),
+    "brighteyes_ism.analysis.Deconv_lib:MultiImg_RL_FFT": (
+        "brighteyes.imaging.deconvolution:richardson_lucy_multi_image"
+    ),
+    "brighteyes_ism.analysis.FRC_lib:FRC": "brighteyes.imaging.frc:curve",
+    "brighteyes_ism.analysis.FRC_lib:FRC_resolution": (
+        "brighteyes.imaging.frc:resolution"
+    ),
+    "brighteyes_ism.analysis.FRC_lib:nsigma_threshold": (
+        "brighteyes.imaging.frc:sigma_threshold"
+    ),
+    "brighteyes_ism.analysis.FRC_lib:timeFRC": "brighteyes.imaging.frc:over_time",
+    "brighteyes_ism.analysis.FocusISM_lib:FitFingerprint": (
+        "brighteyes.imaging.focus_ism:fit_fingerprint"
+    ),
+    "brighteyes_ism.analysis.FocusISM_lib:focusISM": (
+        "brighteyes.imaging.focus_ism:focus_ism"
+    ),
+    "brighteyes_ism.analysis.FocusISM_lib:gaussian_model": (
+        "brighteyes.imaging.focus_ism:two_gaussian_model"
+    ),
+    "s2ism.s2ism:batch_reconstruction": (
+        "brighteyes.imaging.s2ism:reconstruct_in_batches"
+    ),
+    "s2ism.s2ism:data_driven_reconstruction": (
+        "brighteyes.imaging.s2ism:reconstruct_data_driven"
+    ),
+    "s2ism.s2ism:max_likelihood_reconstruction": (
+        "brighteyes.imaging.s2ism:reconstruct_max_likelihood"
+    ),
     "brighteyes_ism.analysis.FRC_lib:hann2d": "brighteyes.common:hann_window_2d",
     "brighteyes_ism.analysis.FRC_lib:radial_profile": "brighteyes.common:radial_profile",
     "brighteyes_ism.analysis.FRC_lib:smooth": "brighteyes.common:smooth",
@@ -352,6 +360,10 @@ members: dict[str, str] = {
     f"{_alignment}.perform_fit_data": "brighteyes.calibration:fit_decay_to_irf",
     f"{_alignment}.generate_fit_maps": "brighteyes.calibration:fit_lifetime_maps",
     f"{_legacy}:MCSMetadata.Print": "brighteyes.io:MCSMetadata.__str__",
+    "s2ism.s2ism:amd_update_fft": (
+        "brighteyes.imaging.s2ism._reconstruct:_expectation_maximization_step"
+    ),
+    "s2ism.s2ism:amd_stop": "brighteyes.imaging.s2ism._reconstruct:_update_convergence",
     "birfi.birfi:Birfi.plot_raw_and_fit": "brighteyes.plotting:plot_birfi_fit",
     "birfi.birfi:Birfi.plot_forward_model": (
         "brighteyes.plotting:plot_birfi_forward_model"
