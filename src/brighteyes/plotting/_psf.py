@@ -1,5 +1,5 @@
 # Origin: VicidominiLab/s2ISM, src/s2ism/psf_estimator.py at 10bb5fc.
-"""The search for the out-of-focus plane of a PSF stack."""
+"""The curve of the out-of-focus search over a PSF stack."""
 
 from __future__ import annotations
 
