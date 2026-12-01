@@ -2,8 +2,10 @@
 
 from collections.abc import Callable, Mapping
 from functools import wraps
+from importlib import import_module
 from typing import Any
 
+from brighteyes.common import select_device
 from brighteyes.io import load_legacy_metadata
 
 _reader = "brighteyes_mcs_reader.reader"
@@ -88,7 +90,6 @@ _module_moves = {
         "find_temporal_shifts",
     ),
     ("brighteyes_flism.flism_data", "brighteyes.imaging.flism"): ("FlimData",),
-    ("birfi.birfi", "brighteyes.imaging.birfi"): ("Birfi",),
     ("brighteyes_flism.tools_phasor", "brighteyes.plotting"): (
         "apply_lifetime_equalizer",
         "build_lifetime_equalizer",
@@ -216,6 +217,7 @@ _renames = {
         "brighteyes.imaging.simulator:simulate_image"
     ),
     f"{_estimator}:GridFinder": "brighteyes.imaging.psf:estimate_grid",
+    "birfi.birfi:Birfi": "brighteyes.imaging.birfi:birfi",
     f"{_tubulin}:thetaVariation": "brighteyes.imaging.simulator:theta_variation",
     f"{_tubulin}:getElipsoid": "brighteyes.imaging.simulator:ellipsoid",
     f"{_tubulin}:functionPhTub": "brighteyes.imaging.simulator:tubulin_phantom",
@@ -562,6 +564,61 @@ def _without_graph(function: Callable[..., Any]) -> Callable[..., Any]:
     return call
 
 
+def _stepwise(function: Callable[..., Any]) -> type:
+    """Return a class that runs the steps of `function` one call at a time.
+
+    BIRFI was a class whose methods ran its steps and kept their results; the
+    class this returns calls the step functions of `birfi` the same way and
+    keeps the same attributes, and its `run` calls `birfi` itself.
+    """
+    steps = import_module(function.__module__)
+
+    class Birfi:
+        def __init__(self, data: Any, dt: float = 1.0, device: Any = "auto") -> None:
+            self.device = select_device(device)
+            self.data, self.time = steps._prepare(data, dt, self.device)
+            self.dt = dt
+            self.num_samples, self.num_channels = self.data.shape
+            self.t0: Any = None
+            self.t1: Any = None
+            self.params: Any = None
+            self.data_fit: Any = None
+            self.kernel: Any = None
+            self.irf: Any = None
+
+        def find_t0_t1(self, *args: Any, **options: Any) -> None:
+            self.t0, self.t1 = steps._find_decay_bounds(
+                self.data, self.dt, *args, **options
+            )
+
+        def fit_exponential(self, *args: Any, **options: Any) -> None:
+            self.params = steps._fit_exponential(
+                self.data, self.time, self.dt, self.t0, self.t1, *args, **options
+            )
+
+        def generate_data_fit(self) -> None:
+            self.data_fit = steps._generate_fit(
+                self.data, self.time, self.dt, self.t0, self.params
+            )
+
+        def generate_kernel(self) -> None:
+            self.kernel = steps._generate_kernel(self.time, self.params)
+
+        def richardson_lucy_deconvolution(self, *args: Any, **options: Any) -> None:
+            self.irf = steps._deconvolve(
+                self.data, self.kernel, self.params, *args, **options
+            )
+
+        def run(self, **options: Any) -> Any:
+            result = function(self.data, self.dt, self.device, **options)
+            self.t0, self.t1 = result.t0, result.t1
+            self.params, self.data_fit = result.parameters, result.fit
+            self.kernel, self.irf = result.kernel, result.irf
+            return result.irf
+
+    return Birfi
+
+
 def _alias(name: str) -> property:
     """Return a property that reads and sets the attribute `name`."""
 
@@ -701,6 +758,7 @@ adapters: dict[str, Callable[[Any], Any]] = {
         lambda source, **options: new(source, "reference", **options)
     ),
     "brighteyes_ism.analysis.FocusISM_lib:pixel_fit_1": _fixed_width,
+    "birfi.birfi:Birfi": _stepwise,
     "brighteyes_flism.tools_phasor:align_decays": lambda new: (
         lambda data_4D, shift_vec: new(data_4D.sum((0, 1)), shift_vec)
     ),

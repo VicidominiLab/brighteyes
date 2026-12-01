@@ -4,12 +4,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import matplotlib.pyplot as plt
 import numpy as np
-
-from ..common import partial_convolution
 
 if TYPE_CHECKING:
     import torch
@@ -17,7 +15,7 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
     from numpy.typing import NDArray
 
-    from ..imaging.birfi import Birfi
+    from ..imaging.birfi import BirfiResult
 
 
 def plot_channels(
@@ -76,7 +74,7 @@ def _plot_measured_with_curve(
     labels: list[str],
     anchor: tuple[float, float],
     bounds: list[tuple[float, float]] | None = None,
-) -> None:
+) -> tuple[Figure, NDArray[Any]]:
     """Draw the measured decay of each channel as points and a curve as a line.
 
     `bounds` holds the start and end time of each channel's decay, drawn as
@@ -88,32 +86,19 @@ def _plot_measured_with_curve(
         axes.axvline(start, color="grey", linestyle="--", alpha=0.5)
         axes.axvline(end, color="grey", linestyle="--", alpha=0.5)
     fig.legend(labels, loc="upper right", bbox_to_anchor=anchor)
+    return fig, ax
 
 
-def plot_birfi_fit(estimator: Birfi) -> None:
-    """Plot measured data, fitted curves, and decay bounds.
-
-    Raises
-    ------
-    RuntimeError
-        If the estimator has not generated its fitted curves yet.
-    """
-    if estimator.data_fit is None:
-        raise RuntimeError("Run generate_data_fit() first.")
-
-    t0 = cast("torch.Tensor", estimator.t0)
-    t1 = cast("torch.Tensor", estimator.t1)
+def plot_birfi_fit(result: BirfiResult) -> tuple[Figure, NDArray[Any]]:
+    """Plot the measured decays, the fitted exponentials and the fitted interval."""
     bounds = [
-        (
-            estimator.time[int(t0[c])].item(),
-            estimator.time[int(t1[c])].item(),
-        )
-        for c in range(estimator.num_channels)
+        (result.time[int(start)].item(), result.time[int(end)].item())
+        for start, end in zip(result.t0, result.t1)
     ]
-    _plot_measured_with_curve(
-        estimator.time.cpu().numpy(),
-        estimator.data.cpu().numpy(),
-        estimator.data_fit.cpu().numpy(),
+    return _plot_measured_with_curve(
+        result.time.cpu().numpy(),
+        result.data.cpu().numpy(),
+        result.fit.cpu().numpy(),
         "r",
         ["Raw", "Fit", "Fitting interval"],
         (0.98, 0.95),
@@ -121,31 +106,12 @@ def plot_birfi_fit(estimator: Birfi) -> None:
     )
 
 
-def plot_birfi_forward_model(estimator: Birfi) -> None:
-    """Plot measured data against the convolved response model.
-
-    Raises
-    ------
-    RuntimeError
-        If the estimator has not deconvolved the data yet.
-    """
-    if estimator.irf is None:
-        raise RuntimeError("Run richardson_lucy_deconvolution() first.")
-
-    forward = partial_convolution(
-        estimator.irf,
-        cast("torch.Tensor", estimator.kernel),
-        dim1="xc",
-        dim2="x",
-        axis="x",
-        fourier=(False, False),
-    )
-    params = cast("dict[str, torch.Tensor]", estimator.params)
-    forward += params["C"].unsqueeze(0).to(forward.device)
-    _plot_measured_with_curve(
-        estimator.time.cpu().numpy(),
-        estimator.data.cpu().numpy(),
-        forward.cpu().numpy(),
+def plot_birfi_forward_model(result: BirfiResult) -> tuple[Figure, NDArray[Any]]:
+    """Plot the measured decays against the forward model of the estimate."""
+    return _plot_measured_with_curve(
+        result.time.cpu().numpy(),
+        result.data.cpu().numpy(),
+        result.forward_model.cpu().numpy(),
         "g",
         ["Measured", r"IRF $\otimes$ Exp"],
         (0.95, 0.95),
