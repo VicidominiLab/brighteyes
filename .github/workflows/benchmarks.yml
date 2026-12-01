@@ -10,6 +10,7 @@ jobs:
   benchmarks:
     name: Benchmarks (Windows, CPU)
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
