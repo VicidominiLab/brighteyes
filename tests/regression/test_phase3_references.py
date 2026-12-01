@@ -1,4 +1,9 @@
-"""Compare the code that phase 3 rewrites with results of the original packages."""
+"""Compare BrightEyes results with frozen results of the original packages.
+
+The tests cover the lifetime fit maps, the phasor map and both phasor writers,
+the shifted channel sums, FLISM's IRF estimate and the multi-image
+deconvolution.
+"""
 
 from collections.abc import Callable
 from pathlib import Path
