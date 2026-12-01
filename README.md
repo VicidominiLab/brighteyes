@@ -5,7 +5,7 @@
 
 brighteyes is a Python toolbox for image scanning microscopy (ISM) and fluorescence lifetime ISM (FLISM) with array detectors. It includes the MCS file readers and calibration tools used by the imaging workflows.
 
-Code written for the original BrightEyes-ISM, s2ISM, birfi, BrightEyes-FLISM and MCS packages needs new imports; [Moving from the original packages](docs/migration.md) lists them.
+Code written for the original BrightEyes-ISM, s2ISM, birfi, BrightEyes-FLISM and MCS packages needs new imports, and most of its functions and classes have new names; [Moving from the original packages](docs/migration.md) maps each old name to its new one.
 
 ## Installation
 
