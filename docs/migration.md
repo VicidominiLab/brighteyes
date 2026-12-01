@@ -159,9 +159,10 @@ fit any pixel with such a bound and returned each one as background, so
 now raises for a value above 4.
 
 `focus_ism` no longer opens a window to select its calibration region by
-hand, so the default `calibration="manual"` raises `ValueError`. Draw the
-region with `brighteyes.plotting.RegionSelector` and pass the channels inside
-it as `calibration`:
+hand, so `calibration` takes an array and has no default. Draw the region
+with `brighteyes.plotting.RegionSelector` and pass the channels inside it as
+`calibration`. Every argument after the image is keyword-only, so pass
+`sigma_B_bound`, `threshold`, `apr` and `sum_results` by name as well:
 
 ```python
 # Before

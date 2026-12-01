@@ -172,10 +172,11 @@ def fit_pixel(
 
 def focus_ism(
     img: Array,
+    *,
+    calibration: Array,
     sigma_B_bound: float | None = None,
     threshold: float = 0,
     apr: bool = True,
-    calibration: str | Array = "manual",
     sum_results: bool = True,
     parallelize: bool = True,
 ) -> tuple[Array, Array, Array]:
@@ -183,26 +184,19 @@ def focus_ism(
 
     Parameters
     ----------
-    sigma_B_bound
-        The lower bound of the fitted background width, as a multiple of the
-        width of the focused signal, 2 when not given.
     calibration
         The channels of a region of `img` that holds an isolated structure,
         whose fingerprint gives the width of the focused signal.
         `brighteyes.plotting.RegionSelector` draws such a region by hand.
+    sigma_B_bound
+        The lower bound of the fitted background width, as a multiple of the
+        width of the focused signal, 2 when not given.
 
     Raises
     ------
     ValueError
-        If `calibration` is a string, such as the default `"manual"`, or if
-        `sigma_B_bound` is above 4.
+        If `sigma_B_bound` is above 4.
     """
-    if isinstance(calibration, str):
-        raise ValueError(  # noqa: TRY004
-            "focus_ism no longer selects the calibration region by hand: draw it "
-            "with brighteyes.plotting.RegionSelector and pass the cropped image"
-        )
-
     sz = img.shape
     Ndet = int(np.sqrt(sz[-1]))
 
