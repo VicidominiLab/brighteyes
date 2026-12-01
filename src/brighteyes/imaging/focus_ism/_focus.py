@@ -107,7 +107,7 @@ def _fit_block(
     """
     axis = np.linspace(-2, 2, 5)
     radii = torch.from_numpy(np.add.outer(axis**2, axis**2).ravel()).to(device)
-    data = torch.from_numpy(np.asarray(counts, dtype=np.float64)).to(device)
+    data = torch.from_numpy(np.ascontiguousarray(counts, dtype=np.float64)).to(device)
     totals = data.sum(dim=-1, keepdim=True)
     focused = sigma_A**-2.0
 
