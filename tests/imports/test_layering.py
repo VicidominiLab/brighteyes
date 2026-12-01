@@ -8,8 +8,8 @@ ALLOWED = {
     "common": set(),
     "io": {"common"},
     "calibration": {"common", "io"},
-    # mcs splits into io and calibration, so it may import only what io may
-    "mcs": {"common"},
+    # what is left of mcs becomes calibration, so it may import what calibration may
+    "mcs": {"common", "io"},
     "imaging": {"common", "io", "calibration", "mcs"},
 }
 

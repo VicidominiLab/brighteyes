@@ -14,16 +14,7 @@ if TYPE_CHECKING:
         plot_calibration_lifetime_summary,
         plot_calibration_shift_summary,
     )
-    from .h5_data_calibrator import (
-        H5DataCalibrator,
-        H5OutputBuilder,
-        add_output_to_h5_file,
-        build_h5_output,
-        calibrate_h5_file,
-        show_h5_structure,
-        show_h5_structure_html,
-    )
-    from .h5_output_writers import H5OutputProduct, write_h5_output_run
+    from .h5_data_calibrator import H5DataCalibrator, calibrate_h5_file
 
     IRF_from_data_deconvolution = Alignment.IRF_from_data_deconvolution
     clean_irf = Alignment.clean_irf
@@ -32,7 +23,6 @@ if TYPE_CHECKING:
     fit_model_data = Alignment.fit_model_data
     generate_fit_maps = Alignment.generate_fit_maps
     perform_fit_data = Alignment.perform_fit_data
-    sum_channel_applying_shifts = Alignment.sum_channel_applying_shifts
 
 _ALIGNMENT_METHODS = {
     "IRF_from_data_deconvolution",
@@ -42,33 +32,21 @@ _ALIGNMENT_METHODS = {
     "fit_model_data",
     "generate_fit_maps",
     "perform_fit_data",
-    "sum_channel_applying_shifts",
 }
 
 _LAZY_MODULES = {
     "H5DataCalibrator": "h5_data_calibrator",
-    "H5OutputBuilder": "h5_data_calibrator",
-    "H5OutputProduct": "h5_output_writers",
-    "add_output_to_h5_file": "h5_data_calibrator",
-    "build_h5_output": "h5_data_calibrator",
     "calibrate_h5_file": "h5_data_calibrator",
     "estimate_channel_skew": "channel_skew_estimator",
     "plot_calibration_fit_traces": "graph",
     "plot_calibration_lifetime_summary": "graph",
     "plot_calibration_shift_summary": "graph",
-    "show_h5_structure": "h5_data_calibrator",
-    "show_h5_structure_html": "h5_data_calibrator",
-    "write_h5_output_run": "h5_output_writers",
 }
 
 __all__ = [
     "Alignment",
     "H5DataCalibrator",
-    "H5OutputBuilder",
-    "H5OutputProduct",
     "IRF_from_data_deconvolution",
-    "add_output_to_h5_file",
-    "build_h5_output",
     "calibrate_h5_file",
     "clean_irf",
     "clean_irf_stack",
@@ -80,10 +58,6 @@ __all__ = [
     "plot_calibration_fit_traces",
     "plot_calibration_lifetime_summary",
     "plot_calibration_shift_summary",
-    "show_h5_structure",
-    "show_h5_structure_html",
-    "sum_channel_applying_shifts",
-    "write_h5_output_run",
 ]
 
 

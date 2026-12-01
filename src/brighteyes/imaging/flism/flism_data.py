@@ -10,9 +10,8 @@ import h5py
 import numpy as np
 from numpy.typing import NDArray
 
-from brighteyes.mcs.reader import reader_legacy
-
 from ...common import phasor
+from ...io import load_legacy_metadata
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -170,7 +169,7 @@ class FlimData:
     def load_data(self, data_path: str) -> None:
         """Load sample histograms and metadata."""
         self.data = h5py.File(data_path)
-        self.metadata = reader_legacy.metadata_load(data_path)
+        self.metadata = load_legacy_metadata(data_path)
         image = self._first_dataset(self.data, self.SPAD_DATA_KEYS, "SPAD data")
         self.data_hist = self._sum_to_time_channel(image)
         self.data_laser_hist = self._load_aux_laser_histogram(
@@ -180,7 +179,7 @@ class FlimData:
     def load_data_irf(self, data_path_irf: str) -> None:
         """Load reference histograms and metadata."""
         self.data_irf = h5py.File(data_path_irf)
-        self.metadata_irf = reader_legacy.metadata_load(data_path_irf)
+        self.metadata_irf = load_legacy_metadata(data_path_irf)
         image_irf = self._first_dataset(
             self.data_irf, self.SPAD_DATA_KEYS, "SPAD IRF data"
         )

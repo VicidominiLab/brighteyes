@@ -5,8 +5,7 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-from brighteyes.mcs.dataprep import H5OutputProduct, write_h5_output_run
-from brighteyes.mcs.dataprep.h5_file_hash import channel_fingerprint_file_hash
+from brighteyes.io import OutputProduct, fingerprint_hash, write_output_run
 
 
 def _source_file(path: Path) -> Path:
@@ -19,24 +18,24 @@ def _source_file(path: Path) -> Path:
     return path
 
 
-def test_write_h5_output_run_appends_and_versions_existing_run(tmp_path: Path) -> None:
+def test_write_output_run_appends_and_versions_existing_run(tmp_path: Path) -> None:
     """Append runs to the source file and version a repeated run ID."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
-    written_path, run_id = write_h5_output_run(
+    written_path, run_id = write_output_run(
         source_path,
         "apr_001",
-        [H5OutputProduct("spad", np.ones((2, 3)), attrs={"axis_order": "y,x"})],
+        [OutputProduct("spad", np.ones((2, 3)), attrs={"axis_order": "y,x"})],
         tool_name="APR reassignment",
         algorithm_name="adaptive_pixel_reassignment",
     )
     assert written_path == str(source_path)
     assert run_id == "apr_001"
 
-    _, second_run_id = write_h5_output_run(
+    _, second_run_id = write_output_run(
         source_path,
         "apr_001",
-        [H5OutputProduct("spad", np.full((2, 3), 2.0))],
+        [OutputProduct("spad", np.full((2, 3), 2.0))],
     )
     assert second_run_id == "apr_002"
 
@@ -65,24 +64,24 @@ def test_write_h5_output_run_appends_and_versions_existing_run(tmp_path: Path) -
         )
 
 
-def test_write_h5_output_run_overwrites_only_requested_run(tmp_path: Path) -> None:
+def test_write_output_run_overwrites_only_requested_run(tmp_path: Path) -> None:
     """Replace only the named run when `output_key_overwrite` is set."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
-    write_h5_output_run(
+    write_output_run(
         source_path,
         "apr_001",
-        [H5OutputProduct("spad", np.ones((2, 3)))],
+        [OutputProduct("spad", np.ones((2, 3)))],
     )
-    write_h5_output_run(
+    write_output_run(
         source_path,
         "s2ism_001",
-        [H5OutputProduct("spad", np.full((2, 3), 3.0))],
+        [OutputProduct("spad", np.full((2, 3), 3.0))],
     )
-    _, run_id = write_h5_output_run(
+    _, run_id = write_output_run(
         source_path,
         "apr_001",
-        [H5OutputProduct("spad", np.full((2, 3), 4.0))],
+        [OutputProduct("spad", np.full((2, 3), 4.0))],
         output_key_overwrite=True,
     )
 
@@ -96,16 +95,16 @@ def test_write_h5_output_run_overwrites_only_requested_run(tmp_path: Path) -> No
         )
 
 
-def test_write_h5_output_run_default_points_to_product_dataset_path(
+def test_write_output_run_default_points_to_product_dataset_path(
     tmp_path: Path,
 ) -> None:
     """Point the output default at the run's product when `set_default` is set."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
-    write_h5_output_run(
+    write_output_run(
         source_path,
         "apr_001",
-        [H5OutputProduct("apr", np.ones((2, 3)))],
+        [OutputProduct("apr", np.ones((2, 3)))],
         set_default=True,
     )
 
@@ -114,18 +113,18 @@ def test_write_h5_output_run_default_points_to_product_dataset_path(
         assert handle["output"].attrs["default_run"] == "/output/apr_001"
 
 
-def test_write_h5_output_run_default_product_selects_non_first_product(
+def test_write_output_run_default_product_selects_non_first_product(
     tmp_path: Path,
 ) -> None:
     """Use `default_product` to make a later product the output default."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
-    write_h5_output_run(
+    write_output_run(
         source_path,
         "apr_001",
         [
-            H5OutputProduct("apr", np.ones((1, 2, 3, 4, 5, 6))),
-            H5OutputProduct("apr_sum", np.ones((1, 2, 3, 4, 5))),
+            OutputProduct("apr", np.ones((1, 2, 3, 4, 5, 6))),
+            OutputProduct("apr_sum", np.ones((1, 2, 3, 4, 5))),
         ],
         attrs={"output_data_path": "/output/{run_id}/products/apr"},
         set_default=True,
@@ -139,18 +138,18 @@ def test_write_h5_output_run_default_product_selects_non_first_product(
         )
 
 
-def test_write_h5_output_run_default_product_accepts_product_path(
+def test_write_output_run_default_product_accepts_product_path(
     tmp_path: Path,
 ) -> None:
     """Accept a full dataset path as `default_product`."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
-    write_h5_output_run(
+    write_output_run(
         source_path,
         "s2ism_001",
         [
-            H5OutputProduct("preview", np.ones((2, 3))),
-            H5OutputProduct("s2ism", np.ones((2, 3, 4))),
+            OutputProduct("preview", np.ones((2, 3))),
+            OutputProduct("s2ism", np.ones((2, 3, 4))),
         ],
         set_default=True,
         default_product="/output/s2ism_001/products/s2ism",
@@ -163,14 +162,14 @@ def test_write_h5_output_run_default_product_accepts_product_path(
         )
 
 
-def test_write_h5_output_run_copy_and_outputs_only_modes(tmp_path: Path) -> None:
+def test_write_output_run_copy_and_outputs_only_modes(tmp_path: Path) -> None:
     """Write a full copy or an outputs-only file in the copy and outputs_only modes."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
 
-    copy_path, copy_run_id = write_h5_output_run(
+    copy_path, copy_run_id = write_output_run(
         source_path,
         "apr_001",
-        [H5OutputProduct("spad", np.ones((2, 3)))],
+        [OutputProduct("spad", np.ones((2, 3)))],
         mode="copy",
     )
     assert copy_run_id == "apr_001"
@@ -179,10 +178,10 @@ def test_write_h5_output_run_copy_and_outputs_only_modes(tmp_path: Path) -> None
         assert "raw" in handle
         assert "output/apr_001/products/spad" in handle
 
-    output_only_path, output_only_run_id = write_h5_output_run(
+    output_only_path, output_only_run_id = write_output_run(
         source_path,
         "apr_001",
-        [H5OutputProduct("spad", np.ones((2, 3)))],
+        [OutputProduct("spad", np.ones((2, 3)))],
         mode="outputs_only",
     )
     assert output_only_run_id == "apr_001"
@@ -200,7 +199,7 @@ def test_write_h5_output_run_copy_and_outputs_only_modes(tmp_path: Path) -> None
         assert "output/apr_001/products/spad" in handle
 
 
-def test_channel_fingerprint_file_hash_includes_aux_channels(tmp_path: Path) -> None:
+def test_fingerprint_hash_includes_aux_channels(tmp_path: Path) -> None:
     """Change the channel fingerprint hash when only an aux channel differs."""
     path_a = _source_file(tmp_path / "sample_a.h5")
     path_b = _source_file(tmp_path / "sample_b.h5")
@@ -209,24 +208,24 @@ def test_channel_fingerprint_file_hash_includes_aux_channels(tmp_path: Path) -> 
         handle["raw/aux"][0, 0, 0, 0, 0, 0] += 1
 
     with h5py.File(path_a, "r") as handle_a, h5py.File(path_b, "r") as handle_b:
-        hash_a = channel_fingerprint_file_hash(handle_a)
-        hash_b = channel_fingerprint_file_hash(handle_b)
+        hash_a = fingerprint_hash(handle_a)
+        hash_b = fingerprint_hash(handle_b)
 
     assert hash_a["source_paths"] == ["/raw/spad", "/raw/aux"]
     assert hash_a["channel_counts"] == [2, 2]
     assert hash_a["hash"] != hash_b["hash"]
 
 
-def test_write_h5_output_run_apr_shift_vector_metadata(tmp_path: Path) -> None:
+def test_write_output_run_apr_shift_vector_metadata(tmp_path: Path) -> None:
     """Record the APR shift vectors and the run's tool and data paths."""
     source_path = _source_file(tmp_path / "sample_calib.h5")
     shift_vectors = np.asarray([[0.0, 0.5], [1.0, -0.25]], dtype=float)
 
-    _, run_id = write_h5_output_run(
+    _, run_id = write_output_run(
         source_path,
         "apr_001",
         [
-            H5OutputProduct(
+            OutputProduct(
                 "spad",
                 np.ones((1, 1, 2, 3, 4, 2)),
                 attrs={
@@ -252,7 +251,7 @@ def test_write_h5_output_run_apr_shift_vector_metadata(tmp_path: Path) -> None:
             "roi_json": [0, 10, 0, 10],
         },
         intermediates=[
-            H5OutputProduct(
+            OutputProduct(
                 "shift_vectors",
                 shift_vectors,
                 attrs={

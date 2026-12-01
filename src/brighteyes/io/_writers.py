@@ -1,9 +1,9 @@
 # Origin: VicidominiLab/BrightEyes-MCS-DataPrep, src/brighteyes_mcs_dataprep/h5_output_writers.py at 821248e.
 """Helpers for adding BrightEyes analysis outputs to current-schema HDF5 files.
 
-The current schema keeps measured data under ``/raw`` and calibration artifacts
-under ``/calibration``. Derived notebook and tool results belong under
-``/output/<run_id>``. This module provides the small writer used by examples and
+The current schema keeps measured data under `/raw` and calibration artifacts
+under `/calibration`. Derived notebook and tool results belong under
+`/output/<run_id>`. This module provides the small writer used by examples and
 analysis scripts so those results can be copied or appended without recreating
 the full calibrated file layout by hand.
 """
@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 import h5py
 import numpy as np
 
-from .h5_file_hash import channel_fingerprint_file_hash_attrs
+from ._fingerprint import fingerprint_hash_attributes
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -42,22 +42,14 @@ OUTPUT_DEFAULT_ATTRS = {
 
 VALID_WRITE_MODES = {"append", "copy", "outputs_only"}
 
-__all__ = [
-    "H5OutputProduct",
-    "ensure_output_group",
-    "resolve_output_run_id",
-    "write_attrs",
-    "write_h5_output_run",
-]
-
 
 @dataclass
-class H5OutputProduct:
+class OutputProduct:
     """Dataset payload and metadata for one output product.
 
-    ``name`` is relative to ``/output/<run_id>/products`` or to an intermediate
-    collection. It may include slashes, for example ``"fit_maps/tau"``.
-    ``attrs`` should carry the schema-facing context readers need, such as
+    `name` is relative to `/output/<run_id>/products` or to an intermediate
+    collection. It may include slashes, for example `"fit_maps/tau"`.
+    `attrs` should carry the schema-facing context readers need, such as
     source paths, units, data role, and axis order.
     """
 
@@ -125,9 +117,9 @@ def _render_templates(value: Any, run_id: str, run_path: str) -> Any:
 
 
 def _render_product(
-    product: H5OutputProduct, run_id: str, run_path: str
-) -> H5OutputProduct:
-    return H5OutputProduct(
+    product: OutputProduct, run_id: str, run_path: str
+) -> OutputProduct:
+    return OutputProduct(
         name=_render_templates(product.name, run_id, run_path),
         data=product.data,
         attrs=_render_templates(product.attrs or {}, run_id, run_path),
@@ -136,7 +128,7 @@ def _render_product(
     )
 
 
-def write_attrs(
+def write_attributes(
     node: h5py.Group | h5py.Dataset, attrs: Mapping[str, Any] | None
 ) -> None:
     """Write HDF5 attrs, encoding structured Python values as JSON strings."""
@@ -172,7 +164,7 @@ def _default_output_path(source_path: str | PathLike[Any], suffix: str) -> Path:
 def ensure_output_group(
     handle: h5py.File, output_key: str = BRIGHTEYES_H5_OUTPUT_PATH
 ) -> h5py.Group:
-    """Return ``/output`` and ensure its small default-index attrs exist."""
+    """Return `/output` and ensure its small default-index attrs exist."""
     group = handle.require_group(_normalize_output_key(output_key))
     for key, value in OUTPUT_DEFAULT_ATTRS.items():
         if key not in group.attrs:
@@ -180,13 +172,13 @@ def ensure_output_group(
     return group
 
 
-def resolve_output_run_id(
+def resolve_run_id(
     output_group: h5py.Group, run_id: object, output_key_overwrite: bool = False
 ) -> str:
     """
-    Resolve a run id under ``output_group``.
+    Resolve a run id under `output_group`.
 
-    Existing ids are auto-versioned unless ``output_key_overwrite`` is true, in
+    Existing ids are auto-versioned unless `output_key_overwrite` is true, in
     which case only the matching child is deleted.
     """
     run_id = _normalize_run_id(run_id)
@@ -217,18 +209,16 @@ def resolve_output_run_id(
 
 def _normalize_products(
     products: dict[str, object] | Iterable[object],
-) -> list[H5OutputProduct]:
-    """Normalize the required product collection for ``/products``.
+) -> list[OutputProduct]:
+    """Normalize the required product collection for `/products`.
 
-    The public writer accepts either explicit ``H5OutputProduct`` objects or a
-    simple ``{name: data}`` mapping. Explicit products are preferred for
+    The public writer accepts either explicit `OutputProduct` objects or a
+    simple `{name: data}` mapping. Explicit products are preferred for
     schema-compliant exports because they can carry per-dataset attrs.
     """
     if isinstance(products, dict):
         products = [
-            value
-            if isinstance(value, H5OutputProduct)
-            else H5OutputProduct(name, value)
+            value if isinstance(value, OutputProduct) else OutputProduct(name, value)
             for name, value in products.items()
         ]
     else:
@@ -236,15 +226,15 @@ def _normalize_products(
 
     normalized = []
     for product in products:
-        if not isinstance(product, H5OutputProduct):
+        if not isinstance(product, OutputProduct):
             raise TypeError(
-                "products must contain H5OutputProduct instances or be a name->data mapping"
+                "products must contain OutputProduct instances or be a name->data mapping"
             )
         name = str(product.name).strip("/")
         if not name:
             raise ValueError("product names must not be empty")
         normalized.append(
-            H5OutputProduct(
+            OutputProduct(
                 name=name,
                 data=product.data,
                 attrs=product.attrs or {},
@@ -258,22 +248,20 @@ def _normalize_products(
 
 
 def _normalize_collection(
-    collection: dict[str, Any] | Iterable[H5OutputProduct] | None,
-) -> list[H5OutputProduct]:
+    collection: dict[str, Any] | Iterable[OutputProduct] | None,
+) -> list[OutputProduct]:
     """Normalize optional collections such as axes and intermediates."""
     if collection is None:
         return []
     if isinstance(collection, dict):
         return [
-            value
-            if isinstance(value, H5OutputProduct)
-            else H5OutputProduct(name, value)
+            value if isinstance(value, OutputProduct) else OutputProduct(name, value)
             for name, value in collection.items()
         ]
     return list(collection)
 
 
-def _dataset_kwargs(product: H5OutputProduct, array: np.ndarray) -> dict[str, Any]:
+def _dataset_kwargs(product: OutputProduct, array: np.ndarray) -> dict[str, Any]:
     """Build creation kwargs while avoiding compression for scalar datasets."""
     kwargs: dict[str, Any] = {"data": array}
     if np.shape(array) != ():
@@ -285,7 +273,7 @@ def _dataset_kwargs(product: H5OutputProduct, array: np.ndarray) -> dict[str, An
 
 
 def _write_dataset(
-    group: h5py.Group, product: H5OutputProduct, attrs: Mapping[str, Any] | None = None
+    group: h5py.Group, product: OutputProduct, attrs: Mapping[str, Any] | None = None
 ) -> h5py.Dataset:
     """Create one dataset and attach common attrs before product-specific attrs."""
     name = str(product.name).strip("/")
@@ -295,14 +283,14 @@ def _write_dataset(
         name = dataset_name
     array = np.asarray(product.data)
     dataset = group.create_dataset(name, **_dataset_kwargs(product, array))
-    write_attrs(dataset, attrs)
-    write_attrs(dataset, product.attrs)
+    write_attributes(dataset, attrs)
+    write_attributes(dataset, product.attrs)
     return dataset
 
 
 def _write_dataset_collection(
     group: h5py.Group,
-    collection: dict[str, Any] | Iterable[H5OutputProduct] | None,
+    collection: dict[str, Any] | Iterable[OutputProduct] | None,
     common_attrs: Mapping[str, Any] | None = None,
 ) -> None:
     for product in _normalize_collection(collection):
@@ -310,9 +298,9 @@ def _write_dataset_collection(
 
 
 def _select_default_product(
-    products: Sequence[H5OutputProduct], default_product: object
-) -> H5OutputProduct:
-    """Return the product selected by ``default_product`` or the first product."""
+    products: Sequence[OutputProduct], default_product: object
+) -> OutputProduct:
+    """Return the product selected by `default_product` or the first product."""
     if default_product is None:
         return products[0]
     default_product = str(default_product).strip("/")
@@ -390,10 +378,10 @@ def _root_attrs(source_path: str | PathLike[Any], mode: str) -> dict[str, Any]:
 
 def _source_file_hash_attrs(source_path: str | PathLike[Any]) -> dict[str, Any]:
     with h5py.File(source_path, "r") as handle:
-        return channel_fingerprint_file_hash_attrs(handle, prefix="source_file")
+        return fingerprint_hash_attributes(handle, prefix="source_file")
 
 
-def write_h5_output_run(
+def write_output_run(
     source_path: str | PathLike[Any],
     run_id: object,
     products: dict[str, object] | Iterable[object],
@@ -406,41 +394,41 @@ def write_h5_output_run(
     algorithm_name: str = "",
     parameters: Mapping[str, Any] | None = None,
     metadata: Mapping[str, Any] | None = None,
-    axes: dict[str, Any] | Iterable[H5OutputProduct] | None = None,
+    axes: dict[str, Any] | Iterable[OutputProduct] | None = None,
     inputs: Mapping[str, Any] | None = None,
     attrs: Mapping[str, Any] | None = None,
-    intermediates: dict[str, Any] | Iterable[H5OutputProduct] | None = None,
+    intermediates: dict[str, Any] | Iterable[OutputProduct] | None = None,
     set_default: bool = False,
     default_product: object = None,
 ) -> tuple[str, str]:
-    """Write one current-schema BrightEyes analysis run under ``/output``.
+    """Write one current-schema BrightEyes analysis run under `/output`.
 
     Parameters
     ----------
     source_path:
         Existing HDF5 file to append to, copy from, or reference for an
-        ``outputs_only`` fragment.
+        `outputs_only` fragment.
     run_id:
-        Requested child name under ``/output``. Existing names are versioned
-        unless ``output_key_overwrite`` is true.
+        Requested child name under `/output`. Existing names are versioned
+        unless `output_key_overwrite` is true.
     products:
-        Datasets written under ``/output/<run_id>/products``. Use
-        ``H5OutputProduct`` when product-level attrs such as ``data_role``,
-        ``axis_order``, ``source_data_path``, and units are known.
+        Datasets written under `/output/<run_id>/products`. Use
+        `OutputProduct` when product-level attrs such as `data_role`,
+        `axis_order`, `source_data_path`, and units are known.
     mode:
-        ``"copy"`` for the first exported pipeline step, ``"append"`` for later
-        steps in the same file, or ``"outputs_only"`` for a standalone output
+        `"copy"` for the first exported pipeline step, `"append"` for later
+        steps in the same file, or `"outputs_only"` for a standalone output
         fragment.
     axes, intermediates:
-        Optional dataset collections written under ``axes`` and
-        ``intermediates``. They accept the same product objects as
-        ``products``.
+        Optional dataset collections written under `axes` and
+        `intermediates`. They accept the same product objects as
+        `products`.
     set_default:
-        If true, set ``/output.attrs["default"]`` to a product dataset path and
-        ``/output.attrs["default_run"]`` to the enclosing run path.
+        If true, set `/output.attrs["default"]` to a product dataset path and
+        `/output.attrs["default_run"]` to the enclosing run path.
     default_product:
-        Optional product name to use for ``/output.attrs["default"]`` when
-        ``set_default`` is true. If omitted, the first product is used.
+        Optional product name to use for `/output.attrs["default"]` when
+        `set_default` is true. If omitted, the first product is used.
 
     Returns
     -------
@@ -458,9 +446,9 @@ def write_h5_output_run(
     h5_mode = "w" if mode == "outputs_only" else "a"
 
     with h5py.File(target_path, h5_mode) as handle:
-        write_attrs(handle, _root_attrs(source_path, mode))
+        write_attributes(handle, _root_attrs(source_path, mode))
         output_group = ensure_output_group(handle)
-        actual_run_id = resolve_output_run_id(
+        actual_run_id = resolve_run_id(
             output_group,
             run_id,
             output_key_overwrite=output_key_overwrite,
@@ -481,7 +469,7 @@ def write_h5_output_run(
             _render_product(product, actual_run_id, actual_run_path)
             for product in products
         ]
-        rendered_intermediates: list[H5OutputProduct] | None = None
+        rendered_intermediates: list[OutputProduct] | None = None
         if intermediates is not None:
             rendered_intermediates = [
                 _render_product(product, actual_run_id, actual_run_path)
@@ -512,13 +500,13 @@ def write_h5_output_run(
             run_attrs.update(rendered_attrs)
         if default_product is not None:
             run_attrs["output_data_path"] = default_product_path
-        write_attrs(run_group, run_attrs)
+        write_attributes(run_group, run_attrs)
 
         inputs_group = run_group.create_group("inputs")
-        write_attrs(inputs_group, rendered_inputs)
+        write_attributes(inputs_group, rendered_inputs)
 
         provenance_group = run_group.create_group("provenance")
-        write_attrs(
+        write_attributes(
             provenance_group,
             {
                 "source_file": str(Path(source_path)),
@@ -527,12 +515,12 @@ def write_h5_output_run(
         )
 
         metadata_group = run_group.create_group("metadata")
-        write_attrs(metadata_group, rendered_metadata)
+        write_attributes(metadata_group, rendered_metadata)
 
         parameters_group = run_group.create_group("parameters")
         if rendered_parameters is not None:
-            write_attrs(parameters_group, {"parameters_json": rendered_parameters})
-            write_attrs(parameters_group, rendered_parameters)
+            write_attributes(parameters_group, {"parameters_json": rendered_parameters})
+            write_attributes(parameters_group, rendered_parameters)
 
         axes_group = run_group.create_group("axes")
         _write_dataset_collection(axes_group, axes)

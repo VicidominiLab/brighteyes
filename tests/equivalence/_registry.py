@@ -16,11 +16,9 @@ SKIP_PLOT_ONLY: Final[str] = "only draws a figure"
 SKIP_GUI: Final[str] = "needs a running Qt application"
 
 PREFIXES: Final[tuple[tuple[str, str], ...]] = (
-    ("brighteyes_mcs_reader", "brighteyes.mcs.reader"),
     ("brighteyes_mcs_dataprep", "brighteyes.mcs.dataprep"),
     ("s2ism", "brighteyes.imaging.extraction.deconv.s2ism"),
     ("birfi", "brighteyes.imaging.birfi"),
-    ("brighteyes_ism.dataio", "brighteyes.imaging.io"),
     ("brighteyes_ism", "brighteyes.imaging"),
     ("brighteyes_flism", "brighteyes.imaging.flism"),
 )

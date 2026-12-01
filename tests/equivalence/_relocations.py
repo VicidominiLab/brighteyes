@@ -4,6 +4,14 @@ from collections.abc import Callable, Mapping
 from functools import wraps
 from typing import Any
 
+from brighteyes.io import load_legacy_metadata
+
+_reader = "brighteyes_mcs_reader.reader"
+_legacy = "brighteyes_mcs_reader.reader_legacy"
+_writers = "brighteyes_mcs_dataprep.h5_output_writers"
+_hash = "brighteyes_mcs_dataprep.h5_file_hash"
+_calibrator = "brighteyes_mcs_dataprep.h5_data_calibrator"
+
 _module_moves = {
     (
         "brighteyes_ism.analysis.Deconv_lib",
@@ -126,11 +134,23 @@ _module_moves = {
     ("s2ism.s2ism", "brighteyes.common"): ("partial_convolution_rfft",),
     ("birfi.utils", "brighteyes.common"): ("partial_convolution",),
     ("brighteyes_flism._fit_maps", "brighteyes.imaging.flism"): ("generate_fit_maps",),
-    ("s2ism.dataio", "brighteyes.imaging.extraction.deconv.s2ism"): (
-        "is_mcs_file",
-        "list_mcs_datasets",
-        "load_mcs",
-        "read_mcs_signal",
+    ("s2ism.dataio", "brighteyes.io"): ("is_mcs_file",),
+    (_reader, "brighteyes.io"): (
+        "DatasetInfo",
+        "Signal",
+        "list_datasets",
+        "load_default_irf",
+        "load_default_ref",
+        "load_raw",
+        "load_virtual_channel",
+        "read_signal",
+    ),
+    (_legacy, "brighteyes.io"): ("MCSMetadata",),
+    (_writers, "brighteyes.io"): ("ensure_output_group",),
+    (_hash, "brighteyes.io"): ("channel_fingerprint",),
+    ("brighteyes_flism.graph_tools", "brighteyes.io"): (
+        "load_calibration_fit_traces",
+        "load_calibration_summary",
     ),
 }
 
@@ -199,6 +219,29 @@ _renames = {
     "brighteyes_mcs_dataprep.graph:normalize_histogram": (
         "brighteyes.common:normalize_histogram"
     ),
+    "s2ism.dataio:list_mcs_datasets": "brighteyes.io:list_datasets",
+    "s2ism.dataio:load_mcs": "brighteyes.io:load_legacy",
+    "s2ism.dataio:read_mcs_signal": "brighteyes.io:read_signal",
+    f"{_reader}:is_brightemcs_h5": "brighteyes.io:is_mcs_file",
+    f"{_reader}:is_brighteyes_mcs_h5": "brighteyes.io:is_mcs_file",
+    f"{_reader}:load_default_output_spad": "brighteyes.io:load_default_output",
+    f"{_legacy}:load": "brighteyes.io:load_legacy",
+    f"{_legacy}:metadata": "brighteyes.io:MCSMetadata",
+    f"{_legacy}:metadata_load": "brighteyes.io:load_legacy_metadata",
+    f"{_legacy}:metadata_print": "brighteyes.io:print_legacy_metadata",
+    f"{_writers}:H5OutputProduct": "brighteyes.io:OutputProduct",
+    f"{_writers}:resolve_output_run_id": "brighteyes.io:resolve_run_id",
+    f"{_writers}:write_attrs": "brighteyes.io:write_attributes",
+    f"{_writers}:write_h5_output_run": "brighteyes.io:write_output_run",
+    f"{_hash}:channel_fingerprint_file_hash": "brighteyes.io:fingerprint_hash",
+    f"{_hash}:channel_fingerprint_file_hash_attrs": (
+        "brighteyes.io:fingerprint_hash_attributes"
+    ),
+    f"{_calibrator}:H5OutputBuilder": "brighteyes.io:OutputBuilder",
+    f"{_calibrator}:add_output_to_h5_file": "brighteyes.io:build_output",
+    f"{_calibrator}:build_h5_output": "brighteyes.io:build_output",
+    f"{_calibrator}:show_h5_structure": "brighteyes.io:show_structure",
+    f"{_calibrator}:show_h5_structure_html": "brighteyes.io:show_structure_html",
 }
 
 paths = {
@@ -241,6 +284,10 @@ members: dict[str, str] = {
     f"{_alignment}.partial_convolution_fft": "brighteyes.common:partial_convolution",
     f"{_alignment}.to_numpy_1d": "brighteyes.common:as_numpy",
     f"{_alignment}.to_torch_1d": "brighteyes.common:as_tensor",
+    f"{_alignment}.sum_channel_applying_shifts": (
+        "brighteyes.common:sum_shifted_channels"
+    ),
+    f"{_legacy}:MCSMetadata.Print": "brighteyes.io:MCSMetadata.__str__",
 }
 _PHASOR_FOLD = (
     "phasor now divides after the FFT; pinned by tests/data/phase2/phasors.npz"
@@ -259,6 +306,9 @@ retired: dict[str, str] = {
     ),
     "brighteyes_flism.tools_phasor:sum_adjacent_pixel": (
         "sums every pixel of each block, not only the diagonal"
+    ),
+    f"{_calibrator}:H5OutputBuilder.create_sum": (
+        "removed with the other deprecated aliases of the output builder"
     ),
 }
 
@@ -295,5 +345,14 @@ adapters: dict[str, Callable[[Any], Any]] = {
     "s2ism.s2ism:max_likelihood_reconstruction": _keyword("process", "device"),
     "brighteyes_mcs_dataprep.alignment:Alignment.sum_channel_applying_shifts": (
         _keyword("backend", "device", {"numpy": "cpu", "np": "cpu"})
+    ),
+    f"{_legacy}:MCSMetadata": lambda new: (
+        lambda handle: load_legacy_metadata(handle.filename)
+    ),
+    f"{_legacy}:metadata": lambda new: (
+        lambda handle: load_legacy_metadata(handle.filename)
+    ),
+    f"{_legacy}:MCSMetadata.Print": lambda new: wraps(new)(
+        lambda metadata: print(new(metadata))
     ),
 }
