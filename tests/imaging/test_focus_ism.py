@@ -191,7 +191,7 @@ def test_focus_ism_fits_blocks_of_pixels_as_one(
         np.testing.assert_allclose(block_split, split, rtol=1e-12)
 
 
-def test_focus_ism_and_fit_pixel_fit_on_the_given_device(
+def test_focus_ism_and_fit_pixel_raise_without_cuda(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Raise RuntimeError when asked for a GPU that torch does not find."""
