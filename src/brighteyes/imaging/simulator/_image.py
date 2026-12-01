@@ -13,7 +13,7 @@ from scipy.signal import convolve
 Array = NDArray[Any]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class SimulatedImage:
     """The images that `simulate_image` produced.
 
