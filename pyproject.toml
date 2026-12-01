@@ -83,8 +83,8 @@ reference = [
 ]
 
 [tool.mypy]
-files = ["src", "tests", "scripts"]
-mypy_path = ["src"]
+files = ["src", "tests", "scripts", "benchmarks"]
+mypy_path = ["src", "benchmarks"]
 explicit_package_bases = true
 disable_error_code = ["import-untyped", "no-untyped-call"]
 strict = true
