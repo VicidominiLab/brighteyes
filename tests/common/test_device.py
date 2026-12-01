@@ -19,9 +19,15 @@ def test_auto_uses_the_gpu_with_cuda(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_gpu_without_cuda_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     """Refuse an explicit GPU request on a machine without CUDA."""
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-    for name in ("gpu", "cuda"):
+    for name in ("gpu", "cuda", "cuda:1"):
         with pytest.raises(RuntimeError, match="CUDA"):
             select_device(name)
+
+
+def test_indexed_cuda_device_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Return the CUDA device a name such as cuda:1 gives by index."""
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    assert select_device("cuda:1") == torch.device("cuda:1")
 
 
 def test_given_device_is_kept() -> None:
@@ -30,7 +36,7 @@ def test_given_device_is_kept() -> None:
 
 
 def test_unknown_choice_raises() -> None:
-    """Reject a device name other than auto, cpu and gpu."""
-    for name in ("tpu", "GPU"):
-        with pytest.raises(ValueError, match="'auto', 'cpu' or 'gpu'"):
+    """Reject a device name other than auto, cpu, gpu, cuda and cuda:N."""
+    for name in ("tpu", "GPU", "cuda:"):
+        with pytest.raises(ValueError, match="'auto', 'cpu', 'gpu', 'cuda'"):
             select_device(name)
