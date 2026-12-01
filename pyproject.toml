@@ -94,6 +94,7 @@ warn_unreachable = true
 [[tool.mypy.overrides]]
 module = [
   "brighteyes_flism.*",
+  "brighteyes_ism.*",
   "brighteyes_mcs_dataprep.*",
   "IPython.*",
   "psf_generator.*",
