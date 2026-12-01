@@ -65,8 +65,12 @@ def test_phasor_maps_match_the_original(
     reference = _reference("phasor-map")
     stack = reference["stack"]
     key = f"threshold_{threshold}_harmonic_{harmonic}"
+    # like the original, phasor_map stores each complex phasor in a float array,
+    # which keeps only the real part and warns
+    with pytest.warns(np.exceptions.ComplexWarning):
+        phasors = phasor_map(stack.sum(axis=-1)[None], threshold, harmonic)
     reference_arrays(
-        phasor_map(stack.sum(axis=-1)[None], threshold, harmonic),
+        phasors,
         reference[f"phasor_map/{key}"],
         f"phase3/phasor-map/{key}",
     )
