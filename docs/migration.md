@@ -443,8 +443,8 @@ color_map = ColorMap2D(value_range=[1, 4], intensity_range=[0, 100])
 ```
 
 When `ColorMap2D` equalizes the luminance of its colors, a black entry of the
-color map, such as the first one of `Greys` or `bone`, now stays black, where
-it turned into NaN.
+color map, such as the last one of `Greys` or the first one of `bone`, now
+stays black, where it turned into NaN.
 
 `plot_single_phasor` draws on new axes when you pass none. Its original,
 `plot_funny_single_phasor`, failed without axes and also with them, because it
