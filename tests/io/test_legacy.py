@@ -3,8 +3,9 @@ from pathlib import Path
 
 import h5py
 import numpy as np
+import pytest
 
-from brighteyes.io import load_legacy
+from brighteyes.io import MCSMetadata, load_legacy
 
 
 def _write_minimal_v006_file(path: Path) -> np.ndarray:
@@ -52,3 +53,12 @@ def test_load_v006_analog_aliases(tmp_path: Path) -> None:
 
     data, _ = load_legacy(path, key="data_analog")
     np.testing.assert_array_equal(data, analog)
+
+
+def test_metadata_rejects_an_open_file(tmp_path: Path) -> None:
+    """Refuse the old `MCSMetadata(h5_file)` call instead of filling NaN."""
+    path = tmp_path / "minimal_v006.h5"
+    _write_minimal_v006_file(path)
+
+    with h5py.File(path, "r") as handle, pytest.raises(TypeError):
+        MCSMetadata(handle)  # type: ignore[call-arg]

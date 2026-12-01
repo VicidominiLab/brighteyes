@@ -244,7 +244,7 @@ did the same job under two names became one:
 | `brighteyes_mcs_reader.reader_legacy.load`, `s2ism.dataio.load_mcs`, `brighteyes_ism.dataio.mcs.load` | `load_legacy` |
 | `brighteyes_mcs_reader.reader_legacy.metadata_load` | `load_legacy_metadata` |
 | `brighteyes_mcs_reader.reader_legacy.metadata_print` | `print(load_legacy_metadata(path))` |
-| `brighteyes_mcs_reader.reader_legacy.metadata` | `MCSMetadata` |
+| `brighteyes_mcs_reader.reader_legacy.metadata(h5_file)`, `brighteyes_mcs_reader.reader_legacy.MCSMetadata(h5_file)` | `load_legacy_metadata(path)` |
 | `s2ism.dataio.list_mcs_datasets` | `list_datasets` |
 | `s2ism.dataio.read_mcs_signal` | `read_signal` |
 | `brighteyes_mcs_dataprep.h5_output_writers.H5OutputProduct` | `OutputProduct` |
@@ -268,7 +268,8 @@ does, so import them from `brighteyes.io` under their new names.
 
 `MCSMetadata` is now a dataclass whose fields hold what the file records,
 under the names they had before. You get one from `load_legacy_metadata` or
-`load_legacy`, because the class no longer reads an open file itself. The
+`load_legacy`, because the class no longer reads an open file itself: it takes
+its fields by keyword only, so `MCSMetadata(h5_file)` raises `TypeError`. The
 properties it derives from the fields take spelled-out names, and printing the
 object replaces its `Print` method, with the same table as output:
 
