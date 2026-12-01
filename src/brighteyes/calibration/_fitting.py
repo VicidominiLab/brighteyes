@@ -5,18 +5,17 @@ from __future__ import annotations
 
 import inspect
 import warnings
-from os import cpu_count
 from typing import (
     TYPE_CHECKING,
     Any,
+    Final,
     SupportsFloat,
-    SupportsIndex,
     SupportsInt,
     cast,
 )
 
 import numpy as np
-from joblib import Parallel, delayed
+import torch
 from scipy import optimize as scipy_optimize
 
 from ..common import (
@@ -25,6 +24,8 @@ from ..common import (
     estimate_lifetime_from_circular_mean,
     estimate_lifetime_from_decay_window,
     estimate_lifetime_from_log_fit,
+    fit_batched,
+    select_device,
     shift_linear,
 )
 from ._irf import estimate_irf_from_reference
@@ -1501,31 +1502,287 @@ def _fit_map_one_pixel(
         )
 
 
-def _fit_map_pixel_chunk(
-    indices: np.ndarray, histograms: np.ndarray, **worker_kwargs: Any
-) -> list[tuple[int, int, np.ndarray, np.ndarray]]:
-    return [
-        _fit_map_one_pixel(int(idx), hist, **worker_kwargs)
-        for idx, hist in zip(indices, histograms)
-    ]
+# in bins of dT: a fit that rests on a corner ends well within the first of
+# its whole bin, and the second is small enough to stay beside the corner while
+# changing the cost by far more than its rounding
+_CORNER_DISTANCE: Final = 1e-3
+_CORNER_NUDGE: Final = 1e-6
 
 
-def _fit_map_job_chunk_size(
-    valid_count: int, n_jobs: SupportsIndex, job_chunk_size: int | None
-) -> int:
-    if job_chunk_size is not None:
-        return max(1, int(job_chunk_size))
+def _shift_cyclic(histograms: torch.Tensor, shift: torch.Tensor) -> torch.Tensor:
+    # shift_linear with cyclic=True, written in torch so it differentiates in shift
+    bins = histograms.shape[-1]
+    position = torch.arange(bins, dtype=shift.dtype, device=shift.device) - shift
+    start = torch.floor(position)
+    weight = position - start
+    index = start.to(torch.int64) % bins
+    source = histograms.expand(position.shape)
+    return (1.0 - weight) * source.gather(-1, index) + weight * source.gather(
+        -1, (index + 1) % bins
+    )
 
-    if int(n_jobs) == 1:
-        return 1
 
-    if int(n_jobs) > 0:
-        worker_count = int(n_jobs)
-    else:
-        worker_count = cpu_count() or 1
+def _binned_decay(
+    start: torch.Tensor, width: float, period: float, lifetime: torch.Tensor
+) -> torch.Tensor:
+    begin = torch.remainder(start, period)
+    end = begin + width
+    # a bin that crosses the end of the period continues at its start
+    within = torch.exp(-begin / lifetime) - torch.exp(
+        -torch.clamp(end, max=period) / lifetime
+    )
+    wrapped = 1.0 - torch.exp(-torch.clamp(end - period, min=0.0) / lifetime)
+    decay = lifetime * (within + wrapped) / (1.0 - torch.exp(-period / lifetime))
+    return decay / decay.sum(dim=-1, keepdim=True)
 
-    target_chunks = max(worker_count * 8, 1)
-    return max(1, int(np.ceil(valid_count / target_chunks)))
+
+def _decay_residuals(
+    counts: torch.Tensor,
+    kernel: torch.Tensor,
+    start: torch.Tensor,
+    width: float,
+    period: float,
+    mode: str,
+    fit_type: str,
+    fixed: torch.Tensor,
+    free: torch.Tensor,
+) -> Callable[[torch.Tensor], torch.Tensor]:
+    """Return the residuals `fit_decay_to_irf` minimises, for many histograms at once.
+
+    Row `i` of the returned function's argument holds the free parameters of
+    the fit of row `i` of `counts`, in the columns `free` of `fixed`, which
+    holds every parameter of each fit.
+    """
+    bins = counts.shape[-1]
+    sums = counts.sum(dim=-1, keepdim=True)
+
+    def expected(values: torch.Tensor) -> torch.Tensor:
+        full = fixed.index_copy(-1, free, values)
+        amplitude, shift, lifetime = full[:, :1], full[:, 1:2], full[:, 2:]
+        if mode == "model_shift":
+            decay = _binned_decay(
+                start - shift * (period / bins), width, period, lifetime
+            )
+            shifted = kernel
+        else:
+            decay = _binned_decay(start, width, period, lifetime)
+            shifted = _shift_cyclic(kernel, shift)
+            shifted = shifted / shifted.sum(dim=-1, keepdim=True)
+        convolved = torch.fft.irfft(
+            torch.fft.rfft(decay) * torch.fft.rfft(shifted), n=bins
+        )
+        # the roll of np.fft.ifftshift, which the fit of one histogram applies
+        return amplitude * torch.roll(convolved, -(bins // 2), dims=-1)
+
+    if fit_type == "likelihood":
+        positive = counts > 0
+        observed = torch.where(positive, counts, 1.0)
+
+        def deviance(values: torch.Tensor) -> torch.Tensor:
+            model = torch.clamp(
+                sums * torch.clamp(expected(values), min=1e-12), min=1e-12
+            )
+            deviance = torch.where(
+                positive, counts * torch.log(observed / model) - (counts - model), model
+            )
+            # a zero deviance would give its square root an infinite derivative
+            deviance = torch.clamp(deviance, min=torch.finfo(model.dtype).tiny)
+            return torch.sign(counts - model) * torch.sqrt(2.0 * deviance)
+
+        return deviance
+
+    sigma = torch.sqrt(torch.clamp(counts, min=1.0)) / sums
+    data = counts / sums / sigma
+
+    def weighted(values: torch.Tensor) -> torch.Tensor:
+        return torch.clamp(expected(values), min=0.0) / sigma - data
+
+    return weighted
+
+
+def _fit_maps_batched(
+    histograms: np.ndarray,
+    t_ns: np.ndarray,
+    irf: np.ndarray,
+    period: float,
+    initial_tau: SupportsFloat | None,
+    initial_dT: SupportsFloat | None,
+    initial_C: SupportsFloat | None,
+    mode: str,
+    fit_type: str,
+    force_C_normalized: bool,
+    p0: ArrayLike | None,
+    bounds: Sequence[ArrayLike] | None,
+    parameter_names: Sequence[str],
+    amplitude_param: str,
+    delay_param: str,
+    lifetime_param: str,
+    device: str | torch.device,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Fit the built-in model to every histogram as `fit_decay_to_irf` fits one.
+
+    Return the parameters and their errors, one row per histogram, and
+    whether each fit converged.
+    """
+    if mode not in {"model_shift", "irf_shift"}:
+        raise ValueError(f"Unsupported mode: {mode}. Supported model_shift, irf_shift")
+    fit_type = canonical_fit_type(fit_type)
+    bins = len(t_ns)
+    if bins < 2:
+        raise ValueError("fit_lifetime_maps requires at least two time samples")
+    step = float(t_ns[1] - t_ns[0])
+    if not np.allclose(np.diff(t_ns), step):
+        raise ValueError("fit_lifetime_maps requires uniformly spaced t values")
+
+    target = select_device(device)
+    pixels = len(histograms)
+    counts = torch.from_numpy(histograms).to(target)
+    irf_norm = irf / irf.sum()
+    kernel = torch.from_numpy(irf_norm).to(target)[None]
+    start = torch.from_numpy(t_ns - period - (period / 2.0) - 0.5 * step).to(target)
+
+    seed_dT = initial_dT
+    if p0 is not None and as_numpy(p0, dtype=float).size > 1:
+        seed_dT = float(as_numpy(p0, dtype=float)[1])
+    seeds = None
+    if seed_dT is None:
+        # each pixel starts from the shift between its peak and the IRF's
+        seeds = _wrap_to_period(
+            np.argmax(histograms, axis=1) - np.argmax(irf_norm), period=bins
+        )
+        kernel = _shift_cyclic(kernel, torch.from_numpy(seeds).to(target)[:, None])
+        kernel = kernel / kernel.sum(dim=-1, keepdim=True)
+        seed_dT = 0.0
+
+    initial, names = resolve_fit_setup(
+        None, p0, parameter_names, initial_C, seed_dT, initial_tau
+    )
+    lower, upper = _normalize_fit_bounds(
+        bounds,
+        len(initial),
+        names,
+        bins,
+        1e-5,
+        t_ns.max(),
+        amplitude_param=amplitude_param,
+        delay_param=delay_param,
+        lifetime_param=lifetime_param,
+    )
+    initial, lower, upper, active = _fit_active_state(
+        initial, (lower, upper), names, force_C_normalized, amplitude_param
+    )
+    free = torch.from_numpy(np.flatnonzero(active)).to(target)
+    kernel = kernel.expand(pixels, -1)
+
+    def fit(
+        rows: torch.Tensor, fixed: torch.Tensor, columns: np.ndarray
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        indices = torch.from_numpy(columns).to(target)
+        residual = _decay_residuals(
+            counts[rows],
+            kernel[rows],
+            start,
+            step,
+            period,
+            mode,
+            fit_type,
+            fixed,
+            indices,
+        )
+        values, converged = fit_batched(
+            lambda _, values: residual(values),
+            start,
+            torch.zeros_like(counts[rows]),
+            fixed[:, indices],
+            torch.from_numpy(lower[columns]),
+            torch.from_numpy(upper[columns]),
+            device=target,
+        )
+        return fixed.index_copy(-1, indices, values), converged
+
+    def cost(rows: torch.Tensor, fixed: torch.Tensor) -> torch.Tensor:
+        residual = _decay_residuals(
+            counts[rows], kernel[rows], start, step, period, mode, fit_type, fixed, free
+        )
+        return (residual(fixed[:, free]) ** 2).sum(dim=-1)
+
+    # shifting the IRF by linear interpolation puts a corner in the cost at
+    # every whole bin of dT, and each bin between two corners can hold a
+    # minimum of its own, so each pixel also starts a bin to either side
+    rows = torch.arange(pixels, device=target).repeat(3)
+    full = torch.from_numpy(initial).to(target).repeat(3 * pixels, 1)
+    full[:, 1] += torch.tensor(
+        [0.0, -1.0, 1.0], dtype=full.dtype, device=target
+    ).repeat_interleave(pixels)
+    full, converged = fit(rows, full, np.flatnonzero(active))
+
+    if mode == "irf_shift":
+        corner = torch.round(full[:, 1])
+        resting = torch.nonzero((full[:, 1] - corner).abs() <= _CORNER_DISTANCE)[:, 0]
+        pinned = full[resting]
+        pinned[:, 1] = corner[resting]
+        # steps across a corner fail, or shrink until the fit stops with the
+        # other parameters unsettled, so dT stays on the corner while they are
+        # fitted
+        pinned, settled = fit(
+            rows[resting], pinned, np.flatnonzero(active & (np.arange(3) != 1))
+        )
+        nudge = torch.zeros_like(pinned)
+        nudge[:, 1] = _CORNER_NUDGE
+        middle = cost(rows[resting], pinned)
+        # a minimum on a corner is where the slope of the cost changes sign
+        minimum = (
+            settled
+            & (cost(rows[resting], pinned - nudge) > middle)
+            & (cost(rows[resting], pinned + nudge) > middle)
+        )
+        full[resting[minimum]] = pinned[minimum]
+        converged[resting[minimum]] = True
+
+    costs = cost(rows, full)
+    best = torch.where(torch.isnan(costs), torch.inf, costs).view(3, pixels).argmin(0)
+    chosen = best * pixels + torch.arange(pixels, device=target)
+    full, converged = full[chosen], converged[chosen]
+
+    residual = _decay_residuals(
+        counts, kernel, start, step, period, mode, fit_type, full, free
+    )
+    parameters = full[:, free]
+    basis = torch.eye(len(free), dtype=full.dtype, device=target)
+    jacobian = torch.stack(
+        [
+            torch.func.jvp(residual, (parameters,), (direction.expand_as(parameters),))[
+                1
+            ]
+            for direction in basis
+        ],
+        dim=-1,
+    )
+    _, singular, right = torch.linalg.svd(jacobian, full_matrices=False)
+    kept = singular > torch.finfo(full.dtype).eps * bins * singular[:, :1]
+    covariance = right.mT @ (torch.where(kept, singular**-2, 0.0)[..., None] * right)
+    if fit_type != "likelihood" and bins > len(free):
+        chi_square = (residual(parameters) ** 2).sum(dim=-1)
+        covariance = covariance * (chi_square / (bins - len(free)))[:, None, None]
+    variance = torch.diagonal(covariance, dim1=-2, dim2=-1)
+    variance = torch.where(
+        torch.isfinite(variance) & (variance >= 0), variance, torch.nan
+    )
+
+    values = full.cpu().numpy()
+    errors = np.full(values.shape, np.nan)
+    errors[:, active] = variance.sqrt().cpu().numpy()
+    if fit_type == "curve_fit_circular" and delay_param in names:
+        index = names.index(delay_param)
+        if active[index] and np.isfinite(lower[index]) and np.isfinite(upper[index]):
+            values[:, index] = _wrap_to_period(
+                values[:, index],
+                period=upper[index] - lower[index],
+                center=0.5 * (lower[index] + upper[index]),
+            )
+    if seeds is not None:
+        values[:, 1] = _wrap_to_period(seeds + values[:, 1], period=bins)
+    return values, errors, converged.cpu().numpy()
 
 
 def fit_lifetime_maps(
@@ -1543,9 +1800,6 @@ def fit_lifetime_maps(
     min_peak_counts: SupportsFloat = 0.0,
     min_nonzero_bins: SupportsInt = 1,
     valid_mask: ArrayLike | None = None,
-    n_jobs: SupportsIndex = 1,
-    backend: str = "loky",
-    job_chunk_size: int | None = None,
     catch_exceptions: bool = True,
     model_fn: Callable[..., Any] | None = None,
     p0: ArrayLike | None = None,
@@ -1556,6 +1810,7 @@ def fit_lifetime_maps(
     amplitude_param: str = "C",
     delay_param: str = "dT",
     lifetime_param: str = "tau",
+    device: str | torch.device = "auto",
 ) -> dict[str, Any]:
     """
     Fit every pixel histogram in a `(y, x, t)` image and return fit maps.
@@ -1569,14 +1824,34 @@ def fit_lifetime_maps(
 
     `min_counts`, `min_peak_counts`, `min_nonzero_bins`, and
     `valid_mask` are applied before fitting so low-information pixels can
-    be skipped cheaply. With `n_jobs != 1`, pixels are submitted to joblib
-    in chunks instead of one job per pixel; override `job_chunk_size` when
-    a specific chunk size is needed.
+    be skipped cheaply.
+
+    The built-in model is fitted to all pixels at once on `device`, as
+    [`select_device`][brighteyes.common.select_device] reads it, through
+    [`fit_batched`][brighteyes.common.fit_batched]. Each `fit_type`
+    minimises the residuals that
+    [`fit_decay_to_irf`][brighteyes.calibration.fit_decay_to_irf] minimises
+    for one histogram. Because the IRF is shifted by linear interpolation,
+    the cost has a corner at every whole bin of `dT`, so each pixel is fitted
+    from its starting `dT` and from one bin to either side of it, and keeps
+    the fit of lowest cost. A fit that stops on a whole bin, where the slope
+    of the cost along `dT` changes sign, keeps that `dT` and has its other
+    parameters fitted with `dT` held there. A pixel whose batched fit does not
+    converge, and every pixel of a custom model, is fitted on its own with
+    SciPy, as `fit_decay_to_irf` fits it.
 
     When `force_C_normalized` is left as `None`, the historical default
     is kept for the built-in single-exponential model (`C` fixed to 1)
     while custom models fit their amplitude parameter unless explicitly
     forced with `force_C_normalized=True`.
+
+    Raises
+    ------
+    ValueError
+        If the shapes of `data`, `irf`, `t` or `valid_mask` do not match,
+        `t` or `irf` holds non-finite values, `irf` has a non-positive sum,
+        or, for the built-in model, `mode` or `fit_type` is unknown or `t`
+        has fewer than two samples or uneven spacing.
     """
     parameter_names = _resolve_parameter_names_alias(parameter_names, param_names)
     data_array = np.asarray(data, dtype=float)
@@ -1653,6 +1928,33 @@ def fit_lifetime_maps(
     if valid_indices.size == 0:
         return fit_maps
 
+    remaining = valid_indices
+    if model_fn is None:
+        values, errors, converged = _fit_maps_batched(
+            data_2d[valid_indices],
+            t_ns,
+            irf_hist,
+            float(period),
+            initial_tau,
+            initial_dT,
+            initial_C,
+            mode,
+            fit_type,
+            resolved_force_C_normalized,
+            p0,
+            bounds,
+            resolved_parameter_names,
+            amplitude_param,
+            delay_param,
+            lifetime_param,
+            device,
+        )
+        fitted = valid_indices[converged]
+        for param_idx, name in enumerate(resolved_parameter_names):
+            fit_maps[name].flat[fitted] = values[converged, param_idx]
+            fit_maps[f"{name}_err"].flat[fitted] = errors[converged, param_idx]
+        remaining = valid_indices[~converged]
+
     worker_kwargs: dict[str, Any] = {
         "nx": nx,
         "t": t_ns,
@@ -1676,40 +1978,16 @@ def fit_lifetime_maps(
         "catch_exceptions": catch_exceptions,
     }
 
-    if int(n_jobs) == 1:
-        results = [
-            _fit_map_one_pixel(int(idx), data_2d[int(idx)], **worker_kwargs)
-            for idx in valid_indices
-        ]
-    else:
-        chunk_size = _fit_map_job_chunk_size(
-            valid_indices.size,
-            n_jobs=n_jobs,
-            job_chunk_size=job_chunk_size,
+    for idx in remaining:
+        y, x, pixel_values, pixel_errors = _fit_map_one_pixel(
+            int(idx), data_2d[int(idx)], **worker_kwargs
         )
-        index_chunks = [
-            valid_indices[start : start + chunk_size]
-            for start in range(0, valid_indices.size, chunk_size)
-        ]
-        results = Parallel(n_jobs=n_jobs, backend=backend, verbose=0)(
-            delayed(_fit_map_pixel_chunk)(
-                chunk,
-                data_2d[chunk],
-                **worker_kwargs,
-            )
-            for chunk in index_chunks
-        )
-        results = [row for chunk_result in results for row in chunk_result]
-
-    for y, x, values, errors in results:
-        values = np.asarray(values, dtype=float)
-        errors = np.asarray(errors, dtype=float)
         for param_idx, name in enumerate(resolved_parameter_names):
             fit_maps[name][y, x] = (
-                values[param_idx] if param_idx < values.size else np.nan
+                pixel_values[param_idx] if param_idx < pixel_values.size else np.nan
             )
             fit_maps[f"{name}_err"][y, x] = (
-                errors[param_idx] if param_idx < errors.size else np.nan
+                pixel_errors[param_idx] if param_idx < pixel_errors.size else np.nan
             )
 
     return fit_maps
