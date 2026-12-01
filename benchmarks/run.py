@@ -41,6 +41,8 @@ def main() -> None:
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--output", type=Path, required=True)
     arguments = parser.parse_args()
+    if arguments.repeat < 1:
+        parser.error("--repeat must be at least 1")
     # resolving the device first stops a GPU run without CUDA before any timing
     device = select_device(arguments.device)
     results = {
