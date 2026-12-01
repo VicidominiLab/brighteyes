@@ -81,6 +81,17 @@ _module_moves = {
         "plot_lifetime_histogram",
         "plot_lifetime_summary",
     ),
+    ("brighteyes_flism.tools_phasor", "brighteyes.imaging.flism"): (
+        "align_decays",
+        "align_image",
+        "calibrate_phasor",
+        "estimate_irf",
+        "find_temporal_shifts",
+        "phasor_h5",
+        "richardson_lucy_deconvolution",
+    ),
+    ("brighteyes_flism.flism_data", "brighteyes.imaging.flism"): ("FlimData",),
+    ("birfi.birfi", "brighteyes.imaging.birfi"): ("Birfi",),
     ("brighteyes_flism.tools_phasor", "brighteyes.plotting"): (
         "apply_lifetime_equalizer",
         "build_lifetime_equalizer",
@@ -308,6 +319,15 @@ _renames = {
     ),
     "brighteyes_flism.tools_phasor:plot_funny_single_phasor": (
         "brighteyes.plotting:plot_single_phasor"
+    ),
+    "brighteyes_flism.tools_phasor:find_shifts_irf_data": (
+        "brighteyes.imaging.flism:find_irf_shifts"
+    ),
+    "brighteyes_flism.tools_phasor:calculate_phasor_on_img_ch": (
+        "brighteyes.imaging.flism:write_channel_phasors"
+    ),
+    "brighteyes_flism.tools_phasor:calculate_phasor_on_img_pixels": (
+        "brighteyes.imaging.flism:write_pixel_phasors"
     ),
     "brighteyes_flism.tools_phasor:show_lifetime_histogram": (
         "brighteyes.plotting:plot_lifetime_histogram"

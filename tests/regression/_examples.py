@@ -20,6 +20,7 @@ current_functions = {
     **original_functions,
     "apr": "brighteyes.imaging.apr:apr",
     "frc": "brighteyes.imaging.frc:resolution",
+    "birfi": "brighteyes.imaging.birfi:Birfi",
 }
 
 

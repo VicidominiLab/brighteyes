@@ -16,8 +16,6 @@ from ...io import load_legacy_metadata
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-__all__ = ["FlimData"]
-
 FloatArray = NDArray[np.float64]
 ComplexArray = NDArray[np.complex128]
 
