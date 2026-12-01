@@ -290,8 +290,6 @@ default-groups = ["dev", "lint"]
 dependencies = [
     { name = "h5py" },
     { name = "joblib" },
-    { name = "matplotlib" },
-    { name = "matplotlib-scalebar" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pooch" },
@@ -299,6 +297,12 @@ dependencies = [
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'darwin'" },
+]
+
+[package.optional-dependencies]
+plot = [
+    { name = "matplotlib" },
+    { name = "matplotlib-scalebar" },
 ]
 
 [package.dev-dependencies]
@@ -331,13 +335,14 @@ reference = [
 requires-dist = [
     { name = "h5py", specifier = ">=3.16.0" },
     { name = "joblib", specifier = ">=1.6.0" },
-    { name = "matplotlib", specifier = ">=3.11.2" },
-    { name = "matplotlib-scalebar", specifier = ">=0.9.0" },
+    { name = "matplotlib", marker = "extra == 'plot'", specifier = ">=3.11.2" },
+    { name = "matplotlib-scalebar", marker = "extra == 'plot'", specifier = ">=0.9.0" },
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "pooch", specifier = ">=1.9.0" },
     { name = "scipy", specifier = ">=1.17.1" },
     { name = "torch", specifier = ">=2.15.0", index = "https://download.pytorch.org/whl/cpu" },
 ]
+provides-extras = ["plot"]
 
 [package.metadata.requires-dev]
 dev = [

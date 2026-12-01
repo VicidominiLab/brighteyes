@@ -56,8 +56,8 @@ def test_distributions_include_imaging_without_deferred_modules(tmp_path: Path) 
         assert "src/brighteyes/io/_reader.py" in names
 
 
-def test_wheel_requires_torch_without_extras(tmp_path: Path) -> None:
-    """Require torch unconditionally and declare no extras in the wheel."""
+def test_wheel_keeps_matplotlib_in_the_plot_extra(tmp_path: Path) -> None:
+    """Require the computing packages always and matplotlib only for `plot`."""
     root = Path(__file__).resolve().parents[2]
     subprocess.run(
         ["uv", "build", "--wheel", "--out-dir", str(tmp_path)],
@@ -71,6 +71,15 @@ def test_wheel_requires_torch_without_extras(tmp_path: Path) -> None:
             name for name in archive.namelist() if name.endswith(".dist-info/METADATA")
         )
         metadata = email.message_from_bytes(archive.read(name))
-    requirements = metadata.get_all("Requires-Dist", [])
-    assert any(re.fullmatch(r"torch\b[^;]*", line) for line in requirements)
-    assert metadata.get_all("Provides-Extra") is None
+    markers: dict[str, set[str]] = {}
+    for line in metadata.get_all("Requires-Dist", []):
+        requirement, _, marker = line.partition(";")
+        name = re.split(r"[\s<>=!~\[]", requirement.strip(), maxsplit=1)[0]
+        markers.setdefault(name.lower(), set()).add(
+            marker.replace(" ", "").replace("'", '"')
+        )
+    assert metadata.get_all("Provides-Extra") == ["plot"]
+    for name in ("torch", "numpy", "scipy", "h5py", "pooch", "joblib"):
+        assert markers[name] == {""}, name
+    for name in ("matplotlib", "matplotlib-scalebar"):
+        assert markers[name] == {'extra=="plot"'}, name

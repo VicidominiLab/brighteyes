@@ -1,4 +1,4 @@
-"""Check that the locked dependency groups install what the notebooks import."""
+"""Check that the locked groups and the plot extra install what notebooks import."""
 
 import ast
 import json
@@ -43,6 +43,8 @@ def test_examples_group_locks_every_notebook_import() -> None:
             "dev",
             "--group",
             "examples",
+            "--extra",
+            "plot",
         ],
         cwd=ROOT,
         check=True,
