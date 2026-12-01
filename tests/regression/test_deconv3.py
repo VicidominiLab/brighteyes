@@ -95,13 +95,15 @@ def test_deconv3_matches_saved_notebook_results(
                 size = namespace["Nx"]
                 passed = False
                 try:
-                    # where a pixel's cost is nearly flat along the weight or
-                    # the width of the background, the batched fit stops closer
-                    # to its minimum than SciPy did and can split the pixel
-                    # otherwise by more than the tolerance; such a pixel passes
-                    # when its split costs less than any split with the
-                    # reference's background weight, found by fitting the
-                    # width the reference lacks
+                    # the batched fit can split a pixel otherwise by more than
+                    # the tolerance in two ways: where the cost is nearly flat
+                    # along the weight or the width of the background, it stops
+                    # closer to the minimum than SciPy did, and where the cost
+                    # has two minima of almost equal depth, its start from the
+                    # width bound can end in the minimum SciPy did not reach;
+                    # such a pixel passes when its split costs less than any
+                    # split with the reference's background weight, found by
+                    # fitting the width the reference lacks
                     assert_focus_split(
                         (actual["focus_ism_in"], actual["focus_ism_out"]),
                         (expected["focus_ism_in"], expected["focus_ism_out"]),

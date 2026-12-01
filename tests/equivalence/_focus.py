@@ -63,13 +63,19 @@ def assert_focus_split(
     `new` and `old` each hold a signal and a background, summed over the
     channels or not, of `focus_ism` called on `image` with `calibration`,
     `sigma_B_bound` and `apr`. A pixel passes when its values are within
-    `atol`, a tolerance for each map, of the old ones. The batched fit stops closer to the least-squares
-    minimum than SciPy did, so where the cost is nearly flat along the weight
-    or the width of the background, the two can split a pixel differently by
-    more than `atol`. Such a pixel passes when the cost of its new split is
-    lower than the lowest cost a split with the old background weight can
-    reach, which `lowest_cost` finds by fitting the width at that weight,
-    because the old results hold no width.
+    `atol`, a tolerance for each map, of the old ones.
+
+    The batched fit can split a pixel differently by more than `atol` in two
+    ways. It stops closer to the least-squares minimum than SciPy did, which
+    moves the split where the cost is nearly flat along the weight or the
+    width of the background. It also starts from the width bound as well as
+    from SciPy's start and keeps the start that ends at the lower cost, so
+    where the cost has two minima of almost equal depth, one with a flat
+    background and one at the bound, it can end in the minimum SciPy did not
+    reach. Such a pixel passes when the cost of its new split is lower than
+    the lowest cost a split with the old background weight can reach, which
+    `lowest_cost` finds by fitting the width at that weight, because the old
+    results hold no width.
     """
     for new_map, old_map in zip(new, old, strict=True):
         assert (new_map.shape, new_map.dtype) == (old_map.shape, old_map.dtype)
