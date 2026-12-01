@@ -82,13 +82,10 @@ _module_moves = {
         "plot_lifetime_summary",
     ),
     ("brighteyes_flism.tools_phasor", "brighteyes.imaging.flism"): (
-        "align_decays",
         "align_image",
         "calibrate_phasor",
         "estimate_irf",
         "find_temporal_shifts",
-        "phasor_h5",
-        "richardson_lucy_deconvolution",
     ),
     ("brighteyes_flism.flism_data", "brighteyes.imaging.flism"): ("FlimData",),
     ("birfi.birfi", "brighteyes.imaging.birfi"): ("Birfi",),
@@ -325,6 +322,15 @@ _renames = {
     ),
     "brighteyes_flism.tools_phasor:calculate_phasor_on_img_ch": (
         "brighteyes.imaging.flism:write_channel_phasors"
+    ),
+    "brighteyes_flism.tools_phasor:align_decays": (
+        "brighteyes.imaging.flism:align_image"
+    ),
+    "brighteyes_flism.tools_phasor:phasor_h5": (
+        "brighteyes.imaging.flism:write_pixel_phasors"
+    ),
+    "brighteyes_flism.tools_phasor:richardson_lucy_deconvolution": (
+        "brighteyes.imaging.flism:estimate_irf"
     ),
     "brighteyes_flism.tools_phasor:calculate_phasor_on_img_pixels": (
         "brighteyes.imaging.flism:write_pixel_phasors"
@@ -695,6 +701,9 @@ adapters: dict[str, Callable[[Any], Any]] = {
         lambda source, **options: new(source, "reference", **options)
     ),
     "brighteyes_ism.analysis.FocusISM_lib:pixel_fit_1": _fixed_width,
+    "brighteyes_flism.tools_phasor:align_decays": lambda new: (
+        lambda data_4D, shift_vec: new(data_4D.sum((0, 1)), shift_vec)
+    ),
     f"{_detector}:circle": lambda new: lambda n, radius: new(n, radius, "circle"),
     f"{_detector}:square": lambda new: lambda n, length: new(n, length / 2, "square"),
     f"{_detector}:hexagon": lambda new: lambda n, radius: new(n, radius, "hexagon"),
