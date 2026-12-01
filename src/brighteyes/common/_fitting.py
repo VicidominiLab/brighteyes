@@ -191,31 +191,27 @@ def curve_fit_circular(
     method: str = "trf",
     **kwargs: Any,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """
-    ``curve_fit``-like helper aware of circular data and circular parameters.
+    """Fit `f` to data by least squares, as `scipy.optimize.curve_fit` does.
+
+    The fit can treat the data and some parameters as circular: the
+    residuals wrap onto a circle, and so do the parameters that repeat with a
+    period. It returns the best-fit parameters and their covariance.
 
     Parameters
     ----------
-    f : callable
-        Model function ``f(xdata, *params)``.
-    xdata, ydata : array-like
-        Input coordinates and observations.
-    p0, sigma, absolute_sigma, bounds, maxfev :
-        Same meaning as in ``scipy.optimize.curve_fit``.
-    circular_curve_period : float, optional
-        If provided, residuals are wrapped onto a circle with this period.
-    circular_curve_center : float, default 0.0
-        Center of the wrapped residual interval.
-    circular_params : dict or iterable, optional
-        Circular parameters. A dict maps ``param_index -> period``. If an
-        iterable is used, each item can be either ``index`` or
-        ``(index, period)``. When only the index is given, the period is
-        inferred from finite bounds.
-
-    Returns
-    -------
-    popt, pcov : ndarray
-        Best-fit parameters and covariance, like ``curve_fit``.
+    f
+        Model function, called as `f(xdata, *params)`.
+    p0, sigma, absolute_sigma, bounds, maxfev
+        As `scipy.optimize.curve_fit` reads them; `p0` is required.
+    circular_curve_period
+        Period onto which the residuals wrap; they do not wrap when it is
+        `None`.
+    circular_curve_center
+        Centre of the interval the wrapped residuals fall in.
+    circular_params
+        The circular parameters: a dict from parameter index to period, or
+        indices and `(index, period)` pairs. A parameter given by its index
+        alone takes the width of its finite bounds as its period.
     """
     xdata = np.asarray(xdata)
     ydata = as_numpy(ydata, dtype=float)

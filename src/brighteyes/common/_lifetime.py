@@ -259,7 +259,7 @@ def estimate_lifetime_from_circular_mean(
     background_per_bin: float = 0.0,
     truncate_ns: float | None = None,
 ) -> float:
-    """Estimate lifetime from the circular mean delay after ``t0_ns``."""
+    """Estimate lifetime from the circular mean delay after `t0_ns`."""
     y = np.asarray(counts, dtype=float)
     n = y.size
 
@@ -537,15 +537,23 @@ def periodic_exponential_decay(
     shift_bins: float = 0.0,
     mode: str = "binned",
 ) -> np.ndarray:
-    """
-    Periodic mono-exponential decay model.
+    """Return a mono-exponential decay that repeats every `period`, centred on `t`.
 
-    Units:
-    - ``t`` and ``period`` are in nanoseconds.
-    - ``tau`` is in nanoseconds.
-    - ``C`` is the model amplitude.
-    - ``shift_bins`` is applied in histogram-bin units.
-    - ``mode`` selects either the center-sampled or bin-integrated model.
+    Parameters
+    ----------
+    t
+        Time axis in nanoseconds.
+    C
+        Amplitude of the model.
+    tau
+        Lifetime in nanoseconds.
+    period
+        Repetition period in nanoseconds.
+    shift_bins
+        Shift of the decay in histogram bins.
+    mode
+        `"sampled"` evaluates the decay at each time, and `"binned"`
+        integrates it over each bin of a uniformly spaced `t`.
     """
     t_ns = as_numpy(t, dtype=float)
     C_norm = float(C)
@@ -557,48 +565,52 @@ def periodic_exponential_decay(
     # Center the decay on the middle bin before applying the sub-bin shift.
     t_local_ns = t_ns - shift_ns - period_ns - (period_ns / 2)
 
-    if mode == "binned":
-        if len(t_ns) < 2:
-            raise ValueError("mode='binned' requires at least two time samples")
+    match mode:
+        case "binned":
+            if len(t_ns) < 2:
+                raise ValueError("mode='binned' requires at least two time samples")
 
-        dt_ns = float(t_ns[1] - t_ns[0])
-        if not np.allclose(np.diff(t_ns), dt_ns):
-            raise ValueError("mode='binned' requires uniformly spaced t values")
+            dt_ns = float(t_ns[1] - t_ns[0])
+            if not np.allclose(np.diff(t_ns), dt_ns):
+                raise ValueError("mode='binned' requires uniformly spaced t values")
 
-        t_start_ns = t_local_ns - 0.5 * dt_ns
-        u0_ns = np.mod(t_start_ns, period_ns)
-        u1_ns = u0_ns + dt_ns
-        denom = 1 - np.exp(-period_ns / tau_ns)
+            t_start_ns = t_local_ns - 0.5 * dt_ns
+            u0_ns = np.mod(t_start_ns, period_ns)
+            u1_ns = u0_ns + dt_ns
+            denom = 1 - np.exp(-period_ns / tau_ns)
 
-        model_hist = np.empty_like(t_ns, dtype=float)
-        same_period = u1_ns <= period_ns
+            model_hist = np.empty_like(t_ns, dtype=float)
+            same_period = u1_ns <= period_ns
 
-        model_hist[same_period] = (
-            tau_ns
-            * (
-                np.exp(-u0_ns[same_period] / tau_ns)
-                - np.exp(-u1_ns[same_period] / tau_ns)
-            )
-            / denom
-        )
-
-        if np.any(~same_period):
-            wrapped_u1_ns = u1_ns[~same_period] - period_ns
-            first_leg = (
+            model_hist[same_period] = (
                 tau_ns
-                * (np.exp(-u0_ns[~same_period] / tau_ns) - np.exp(-period_ns / tau_ns))
+                * (
+                    np.exp(-u0_ns[same_period] / tau_ns)
+                    - np.exp(-u1_ns[same_period] / tau_ns)
+                )
                 / denom
             )
-            second_leg = tau_ns * (1.0 - np.exp(-wrapped_u1_ns / tau_ns)) / denom
-            model_hist[~same_period] = first_leg + second_leg
-    elif mode == "sampled":
-        model_hist = np.exp(-(np.mod(t_local_ns, period_ns)) / tau_ns) / (
-            1 - np.exp(-period_ns / tau_ns)
-        )
-    else:
-        raise ValueError(
-            f"Unsupported periodic_exponential_decay mode: {mode}. Supported sampled, binned"
-        )
+
+            if np.any(~same_period):
+                wrapped_u1_ns = u1_ns[~same_period] - period_ns
+                first_leg = (
+                    tau_ns
+                    * (
+                        np.exp(-u0_ns[~same_period] / tau_ns)
+                        - np.exp(-period_ns / tau_ns)
+                    )
+                    / denom
+                )
+                second_leg = tau_ns * (1.0 - np.exp(-wrapped_u1_ns / tau_ns)) / denom
+                model_hist[~same_period] = first_leg + second_leg
+        case "sampled":
+            model_hist = np.exp(-(np.mod(t_local_ns, period_ns)) / tau_ns) / (
+                1 - np.exp(-period_ns / tau_ns)
+            )
+        case _:
+            raise ValueError(
+                f"Unsupported periodic_exponential_decay mode: {mode}. Supported sampled, binned"
+            )
 
     model_hist = C_norm * model_hist / model_hist.sum()
 
