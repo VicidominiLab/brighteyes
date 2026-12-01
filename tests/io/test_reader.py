@@ -12,6 +12,7 @@ from numpy.testing import assert_array_equal
 from brighteyes.io import (
     is_mcs_file,
     list_datasets,
+    load_default_trace,
     read_signal,
 )
 
@@ -216,3 +217,13 @@ def test_missing_default_raises(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="default data"):
         read_signal(filename)
+
+
+def test_load_default_trace_rejects_an_unknown_kind(tmp_path: Path) -> None:
+    """Refuse a trace kind other than irf and reference before reading the file."""
+    filename = tmp_path / "data.h5"
+    _write_h5(filename)
+
+    with pytest.raises(ValueError, match="'irf' or 'reference'"):
+        # the annotation excludes the kind whose refusal this test checks
+        load_default_trace(filename, "ref")  # type: ignore[arg-type]

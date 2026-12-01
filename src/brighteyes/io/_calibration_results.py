@@ -9,6 +9,8 @@ import h5py
 import numpy as np
 from numpy.typing import NDArray
 
+from ._hdf5 import first_dataset
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from os import PathLike
@@ -39,10 +41,9 @@ def _calibration_group(handle: Any, product: str = "spad") -> Any:
 
 
 def _read_dataset_any(group: Any, paths: Sequence[str], default: Any = None) -> Any:
-    for path in paths:
-        key = str(path).strip("/")
-        if key in group:
-            return np.asarray(group[key][...])
+    dataset = first_dataset(group, paths)
+    if dataset is not None:
+        return np.asarray(dataset[...])
     if default is not None:
         return default
     tried = ", ".join(paths)
