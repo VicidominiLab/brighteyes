@@ -18,7 +18,7 @@ import numpy as np
 
 from brighteyes.mcs.reader import reader_legacy
 
-from ...common import DEFAULT_IRF_ITERATIONS, shift_linear
+from ...common import DEFAULT_IRF_ITERATIONS, select_device, shift_linear
 from .alignment import Alignment
 from .channel_skew_estimator import estimate_channel_skew
 from .h5_file_hash import channel_fingerprint_file_hash_attrs
@@ -3170,6 +3170,8 @@ class H5OutputBuilder:
         self.include_extra_shifted_sum = bool(include_extra_shifted_sum)
         self.require_shifted_sum = bool(require_shifted_sum)
         self.shifted_sum_backend = str(shifted_sum_backend)
+        # an unknown device must stop the build before it replaces any output
+        select_device(self.shifted_sum_backend)
         self.shifted_sum_chunk_size = shifted_sum_chunk_size
         self.shifted_sum_reverse_shifts = bool(shifted_sum_reverse_shifts)
         self.shifted_sum_show_progress = bool(shifted_sum_show_progress)
