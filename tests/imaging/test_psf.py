@@ -21,6 +21,12 @@ def test_channel_layout_round_trips() -> None:
     )
 
 
+def test_channel_layout_rejects_an_unknown_layout() -> None:
+    """Raise ValueError naming the two layouts for any other layout."""
+    with pytest.raises(ValueError, match="'airyscan' or 'hexagonal'"):
+        convert_channel_layout(np.zeros(32), "hex")  # type: ignore[arg-type]
+
+
 def test_pinhole_mask_rejects_an_unknown_shape() -> None:
     """Raise ValueError naming the three shapes for any other shape."""
     with pytest.raises(ValueError, match="'square', 'circle' or 'hexagon'"):
