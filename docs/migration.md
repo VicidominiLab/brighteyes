@@ -45,12 +45,17 @@ files inside it, which may change.
 | `s2ism.misalignment` | `brighteyes.imaging.psf.finder.misalignment` |
 
 The BIRFI, FLISM and MCS packages kept their module layout, so only the package
-prefix changes and every module keeps its name: `birfi` becomes
+prefix changes and the modules keep their names: `birfi` becomes
 `brighteyes.imaging.birfi`, `brighteyes_flism` becomes
 `brighteyes.imaging.flism`, `brighteyes_mcs_reader` becomes
 `brighteyes.mcs.reader` and `brighteyes_mcs_dataprep` becomes
 `brighteyes.mcs.dataprep`. For example, `from birfi.birfi import Birfi` becomes
-`from brighteyes.imaging.birfi.birfi import Birfi`.
+`from brighteyes.imaging.birfi.birfi import Birfi`. The helpers these modules
+shared, such as the padding, phasor and lifetime functions, moved from them to
+`brighteyes.common`, as the section on shared helpers below lists. So
+`brighteyes.imaging.birfi.utils` keeps only `plot_dataset`, and
+`brighteyes_mcs_dataprep.tools_phasor` has no counterpart in brighteyes,
+because all of its functions moved.
 
 A script that used the ISM and s2ISM packages changes like this:
 
