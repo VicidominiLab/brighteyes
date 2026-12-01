@@ -1,7 +1,6 @@
 """Point spread function simulation and estimation."""
 
 from ._detector import (
-    PinholeShape,
     convert_channel_layout,
     detector_coordinates,
     detector_mask,
@@ -48,7 +47,6 @@ from ._shift_vectors import (
 __all__ = [
     "GridEstimate",
     "GridParameters",
-    "PinholeShape",
     "SimulationSettings",
     "center_psf",
     "choose_upsampling",
