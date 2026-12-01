@@ -15,6 +15,17 @@ them from your install commands and requirements:
 pip install brighteyes
 ```
 
+The original packages installed matplotlib, but a plain install of brighteyes
+does not, because only the figures in `brighteyes.plotting` need it. Install
+the `plot` extra when your code draws them:
+
+```text
+pip install "brighteyes[plot]"
+```
+
+Without the extra, importing `brighteyes.plotting` raises an `ImportError`
+that names it.
+
 ## Change the imports
 
 Each module of BrightEyes-ISM and s2ISM now lives at one of the import paths
@@ -371,7 +382,8 @@ its top level. `brighteyes.imaging.flism` no longer does, so import them from
 ## Draw figures with `brighteyes.plotting`
 
 Every function that draws a figure now comes from `brighteyes.plotting`, so
-the code that computes never imports matplotlib. The package holds the figures
+the code that computes never imports matplotlib, and only this package needs
+the `plot` extra. It holds the figures
 of `brighteyes_ism.analysis.Graph_lib`, of FLISM and of
 `brighteyes_mcs_dataprep.graph`, the FRC plot, the region selector of focusISM
 and the plot methods of BIRFI, so import them from it, for example
