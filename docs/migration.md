@@ -29,7 +29,7 @@ files inside it, which may change.
 | `brighteyes_ism.analysis.Deconv_lib` | `brighteyes.imaging.extraction.deconv.ism` |
 | `brighteyes_ism.analysis.FRC_lib` | `brighteyes.imaging.utils` |
 | `brighteyes_ism.analysis.Tools_lib` | `brighteyes.imaging.utils` |
-| `brighteyes_ism.analysis.Graph_lib` | `brighteyes.imaging.plotting` |
+| `brighteyes_ism.analysis.Graph_lib` | `brighteyes.plotting`, see below |
 | `brighteyes_ism.simulation.detector` | `brighteyes.imaging.psf.sim` |
 | `brighteyes_ism.simulation.PSF_sim` | `brighteyes.imaging.psf.sim` |
 | `brighteyes_ism.simulation.simulator` | `brighteyes.imaging.simulator` |
@@ -54,9 +54,10 @@ files moved to `brighteyes.io`, and the calibration moved to
 `brighteyes.calibration`, as the sections on MCS files and on calibration
 below list. The helpers these modules shared, such as the padding, phasor and
 lifetime functions, moved from them to `brighteyes.common`, as the section on
-shared helpers below lists. So `brighteyes.imaging.birfi.utils` keeps only
-`plot_dataset`, and `brighteyes_mcs_dataprep.tools_phasor` has no counterpart
-in brighteyes, because all of its functions moved.
+shared helpers below lists, and their figures moved to `brighteyes.plotting`.
+So `birfi.utils`, `brighteyes_flism.graph_tools` and
+`brighteyes_mcs_dataprep.tools_phasor` have no counterpart in brighteyes,
+because all of their functions moved.
 
 A script that used the ISM and s2ISM packages changes like this:
 
@@ -331,10 +332,9 @@ lists. Import every name in the table from `brighteyes.calibration`, for example
 | `Alignment.estimate_peak_dT_bins` | `estimate_peak_shift` |
 | `Alignment.generate_fit_maps` | `fit_lifetime_maps` |
 
-`estimate_channel_skew` and the four figures of
-`brighteyes_mcs_dataprep.graph`, `plot_lifetime_histogram`,
-`plot_calibration_lifetime_summary`, `plot_calibration_shift_summary` and
-`plot_calibration_fit_traces`, kept their names.
+`estimate_channel_skew` kept its name. The four figures of
+`brighteyes_mcs_dataprep.graph` kept theirs too, but moved to
+`brighteyes.plotting`, as the section on figures below says.
 
 `clean_irf` takes the arguments of `clean_irf_stack`, `time_axis` and
 `normalize` included, so it cleans one trace or a stack of any shape. A
@@ -367,6 +367,118 @@ maps = fit_lifetime_maps(data, irf, t, period)
 `calibrate_h5_file`, `generate_fit_maps` and the other fitting functions at
 its top level. `brighteyes.imaging.flism` no longer does, so import them from
 `brighteyes.calibration` under their new names.
+
+## Draw figures with `brighteyes.plotting`
+
+Every function that draws a figure now comes from `brighteyes.plotting`, so
+the code that computes never imports matplotlib. The package holds the figures
+of `brighteyes_ism.analysis.Graph_lib`, of FLISM and of
+`brighteyes_mcs_dataprep.graph`, the FRC plot, the region selector of focusISM
+and the plot methods of BIRFI, so import them from it, for example
+`from brighteyes.plotting import show_image`. The module
+`brighteyes.imaging.plotting` is gone, and `brighteyes.imaging.flism` and
+`brighteyes.calibration` no longer export figures.
+
+Most figures kept their names: `ColorMap2D`, `show_flim`, `bluehot`,
+`greenhot`, FLISM's `plot_phasor`, `plot_tau`, `plot_universal_circle`,
+`plot_flim_image`, `show_flim_equalized`, `build_lifetime_equalizer`,
+`apply_lifetime_equalizer`, `plot_lifetime_summary`,
+`plot_equalized_lifetime_summary` and `plot_channel_skew_correction`, and the
+calibration figures `plot_lifetime_histogram`,
+`plot_calibration_lifetime_summary`, `plot_calibration_shift_summary` and
+`plot_calibration_fit_traces`. The others were renamed:
+
+| Original | New |
+| --- | --- |
+| `Graph_lib.ShowImg` | `show_image` |
+| `Graph_lib.ShowStack` | `show_stack` |
+| `Graph_lib.StackSlider` | `add_stack_sliders` |
+| `Graph_lib.ShowDataset` | `show_dataset` |
+| `Graph_lib.PlotShiftVectors` | `plot_shift_vectors` |
+| `Graph_lib.ShowFingerprint` | `show_fingerprint` |
+| `Graph_lib.depth_stack` | `show_depth_stack` |
+| `FRC_lib.plotFRC` | `plot_frc` |
+| `FocusISM_lib.Selector` | `RegionSelector`, whose `line_select_callback` is now `on_select` |
+| `birfi.utils.plot_dataset` | `plot_channels` |
+| `Birfi.plot_raw_and_fit()` | `plot_birfi_fit(estimator)` |
+| `Birfi.plot_forward_model()` | `plot_birfi_forward_model(estimator)` |
+| `brighteyes_flism.tools_phasor.cmap2d` | `lifetime_colors` |
+| `brighteyes_flism.tools_phasor.equalized_lifetime_tick_values` | `equalized_lifetime_ticks` |
+| `brighteyes_flism.tools_phasor.plot_funny_single_phasor` | `plot_single_phasor` |
+| `brighteyes_flism.tools_phasor.show_lifetime_histogram` | `plot_lifetime_histogram`, see below |
+
+FLISM and BrightEyes-MCS-DataPrep each carried a copy of the two calibration
+summaries, and brighteyes keeps the one of BrightEyes-MCS-DataPrep. Its
+`plot_calibration_shift_summary` draws the delay correction and the fitted
+delay of each channel. A summary table from an older calibration has no
+`fitted_delay_ns` and `fitted_delay_err_ns` columns, so for such a table the
+figure draws the delay correction alone, with `delay_correction_err_ns` as its
+error bars, as FLISM's copy did. Both summaries also read the older column
+names `index`, `channel_skew_bins` and `channel_skew_err_bins`.
+
+`ColorMap2D` is now a dataclass, and its constructor takes the fields, whose
+names are spelled out: `var_bounds` became `value_range` and `int_bounds`
+became `intensity_range`.
+
+```python
+# Before
+color_map = ColorMap2D()
+color_map.var_bounds = [1, 4]
+color_map.int_bounds = [0, 100]
+
+# After
+color_map = ColorMap2D(value_range=[1, 4], intensity_range=[0, 100])
+```
+
+FLISM's `show_lifetime_histogram` computed the lifetimes of a phasor map and
+drew their histogram in one call. Compute the lifetimes with
+`brighteyes.common.tau_phi` or `brighteyes.common.tau_m` instead, and pass
+them to `plot_lifetime_histogram`, which draws the histogram as a filled
+outline rather than as bars:
+
+```python
+# Before
+show_lifetime_histogram(phasors, method="tau_phi", interval=(-2, 6), bin_number=50)
+
+# After
+lifetime = 1e9 * tau_phi(phasors.real, phasors.imag, dfd_freq=40e6)
+plot_lifetime_histogram(lifetime, lifetime_bounds=(-2, 6), bins=50, gaussian=False)
+```
+
+Two computations no longer draw while they run. `focusISM` no longer opens a
+window to select its calibration region by hand, so the default
+`calibration="manual"` raises `ValueError`. Draw the region with
+`RegionSelector` and pass the channels inside it as `calibration`:
+
+```python
+# Before
+focus, background, ism = focusISM(image)
+
+# After
+selector = RegionSelector(image.sum(-1))
+(x0, y0), (x1, y1) = selector.coord
+focus, background, ism = focusISM(image, calibration=image[y0:y1, x0:x1])
+```
+
+The out-of-focus search of s2ISM drew its curve when `graph` was true.
+`find_out_of_focus` and `find_out_of_focus_from_param` no longer take `graph`
+and return the curve as a third value: the KL divergence or the Pearson
+correlation of each plane of the PSF with its first plane.
+`find_max_discrepancy` no longer takes `graph` either. `plot_out_of_focus_curve`
+draws the figure that `graph` gave from the curve, the spacing of the planes
+and the depth found:
+
+```python
+# Before
+depth, psf = est.find_out_of_focus(grid, stack, mode="Pearson", graph=True)
+
+# After
+depth, psf, curve = est.find_out_of_focus(grid, stack, mode="Pearson")
+plot_out_of_focus_curve(curve, grid.pxsizez, depth)
+```
+
+Without a grid, `find_out_of_focus_from_param` spaces its planes by
+`round(1.5 * exPar.depth_of_field / 60)`, which is the spacing to pass.
 
 ## Choose the device
 

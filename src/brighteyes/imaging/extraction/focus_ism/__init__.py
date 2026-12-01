@@ -2,7 +2,6 @@
 
 from ._focus import (
     FitFingerprint,
-    Selector,
     fingerprint_model,
     focusISM,
     gaussian_model,
@@ -12,7 +11,6 @@ from ._focus import (
 
 __all__ = [
     "FitFingerprint",
-    "Selector",
     "fingerprint_model",
     "focusISM",
     "gaussian_model",

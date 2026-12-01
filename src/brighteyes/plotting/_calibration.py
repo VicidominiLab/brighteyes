@@ -1,5 +1,6 @@
 # Origin: VicidominiLab/BrightEyes-MCS-DataPrep, src/brighteyes_mcs_dataprep/graph.py at 821248e.
-"""Calibration plotting helpers for BrightEyes MCS files."""
+# Origin: VicidominiLab/BrightEyes-FLISM, src/brighteyes_flism/graph_tools.py at 85f0d96.
+"""Figures of the calibration results of a BrightEyes MCS file."""
 
 from __future__ import annotations
 
@@ -7,38 +8,18 @@ from typing import TYPE_CHECKING, Any
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.ticker import ScalarFormatter
 
-from ..common import normalize_histogram, weighted_lifetime_statistics
+from ..common import normalize_histogram
+from ._lifetime import plot_lifetime_histogram
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from numpy.typing import ArrayLike
 
-
-def _format_histogram_axis(
-    ax: Any, lifetime_axis: str = "x", count_label: str = "Pixel counts"
-) -> None:
-    if lifetime_axis == "x":
-        ax.yaxis.tick_right()
-        ax.yaxis.set_label_position("right")
-        ax.set_xlabel("Lifetime (ns)")
-        ax.set_ylabel(count_label)
-    elif lifetime_axis == "y":
-        ax.xaxis.tick_top()
-        ax.xaxis.set_label_position("top")
-        ax.set_xlabel(count_label)
-        ax.set_ylabel("Lifetime (ns)")
-    else:
-        raise ValueError("lifetime_axis must be 'x' or 'y'")
-
-    formatter = ScalarFormatter(useMathText=True)
-    formatter.set_powerlimits((3, 3))
-    if lifetime_axis == "x":
-        ax.yaxis.set_major_formatter(formatter)
-    else:
-        ax.xaxis.set_major_formatter(formatter)
+# the errors a table raises for a column it does not hold: a mapping or a data
+# frame raises KeyError, and a structured array ValueError or IndexError
+_MISSING_COLUMN = (KeyError, IndexError, ValueError)
 
 
 def _column(table: Any, name: str) -> np.ndarray:
@@ -48,6 +29,16 @@ def _column(table: Any, name: str) -> np.ndarray:
             values = values.to_numpy()
         return np.asarray(values)
     raise TypeError("table must provide column access by name")
+
+
+def _column_any(table: Any, names: Sequence[str]) -> np.ndarray:
+    for name in names:
+        try:
+            return _column(table, name)
+        except _MISSING_COLUMN:
+            pass
+    joined = ", ".join(names)
+    raise KeyError(f"table must provide one of these columns: {joined}") from None
 
 
 def _plot_vertical_value_histogram(
@@ -104,95 +95,15 @@ def _plot_vertical_value_histogram(
         )
 
 
-def plot_lifetime_histogram(
-    lifetime: ArrayLike,
-    weights: ArrayLike | None = None,
-    lifetime_bounds: tuple[float, float] | None = None,
-    bins: int = 500,
-    ax: Any = None,
-    color: str = "yellowgreen",
-    edgecolor: str = "darkgreen",
-    gaussian: bool = True,
-    label: str | None = None,
-    lifetime_axis: str = "x",
-    count_label: str = "Pixel counts",
-) -> Any:
-    """Plot a lifetime histogram with optional intensity weights and Gaussian overlay."""
-    if ax is None:
-        _, ax = plt.subplots()
-    if lifetime_axis not in {"x", "y"}:
-        raise ValueError("lifetime_axis must be 'x' or 'y'")
-
-    values = np.asarray(lifetime, dtype=float).ravel()
-    mask = np.isfinite(values)
-    if weights is not None:
-        weights = np.asarray(weights, dtype=float).ravel()
-        if weights.size != values.size:
-            raise ValueError("weights must match lifetime size")
-        mask &= np.isfinite(weights) & (weights > 0)
-        weights = weights[mask]
-    values = values[mask]
-
-    hist, edges = np.histogram(
-        values, bins=bins, range=lifetime_bounds, weights=weights
-    )
-    centers = 0.5 * (edges[:-1] + edges[1:])
-    if lifetime_axis == "x":
-        ax.plot(
-            centers,
-            hist,
-            drawstyle="steps-mid",
-            color=edgecolor,
-            linewidth=1.5,
-            label=label,
-        )
-        ax.fill_between(centers, hist, step="mid", facecolor=color, alpha=0.6)
-    else:
-        ax.plot(
-            hist,
-            centers,
-            drawstyle="steps-mid",
-            color=edgecolor,
-            linewidth=1.5,
-            label=label,
-        )
-        ax.fill_betweenx(centers, hist, step="mid", facecolor=color, alpha=0.6)
-
-    if gaussian and values.size > 1:
-        mean, rms = weighted_lifetime_statistics(values, weights=weights)
-        if np.isfinite(mean) and np.isfinite(rms) and rms > 0:
-            curve = np.exp(-0.5 * ((centers - mean) / rms) ** 2)
-            if np.sum(curve) > 0:
-                curve = curve * (np.sum(hist) / np.sum(curve))
-            if lifetime_axis == "x":
-                ax.plot(
-                    centers,
-                    curve,
-                    color="red",
-                    linewidth=2,
-                    label=f"mu={mean:.2f} ns, sigma={rms:.2f} ns",
-                )
-                ax.axvline(mean, color="red", linestyle="--", linewidth=1)
-            else:
-                ax.plot(
-                    curve,
-                    centers,
-                    color="red",
-                    linewidth=2,
-                    label=f"mu={mean:.2f} ns, sigma={rms:.2f} ns",
-                )
-                ax.axhline(mean, color="red", linestyle="--", linewidth=1)
-            ax.legend(loc="upper right")
-
-    _format_histogram_axis(ax, lifetime_axis=lifetime_axis, count_label=count_label)
-    return ax
-
-
 def plot_calibration_lifetime_summary(
     summary_table: Any, fig: Any = None, histogram_lifetime_axis: str = "y"
 ) -> Any:
-    """Plot fitted calibration lifetime and reference lifetime by channel."""
-    channels = _column(summary_table, "channel")
+    """Plot fitted calibration lifetime and reference lifetime by channel.
+
+    The table may name its channel column `index`, as tables of older
+    calibrations do.
+    """
+    channels = _column_any(summary_table, ("channel", "index"))
     tau = _column(summary_table, "tau_ns").astype(float)
     tau_err = _column(summary_table, "tau_err_ns").astype(float)
     tau_ref = _column(summary_table, "tau_reference_ns").astype(float)
@@ -280,7 +191,15 @@ def plot_calibration_shift_summary(
     reference_channel: int | None = None,
     fig: Any = None,
 ) -> Any:
-    """Plot stored channel skew and common delay for one or more calibration groups."""
+    """Plot stored channel skew and common delay for one or more calibration groups.
+
+    The lower panel draws the delay correction and the fitted delay, both with
+    the fitted delay's error bars. A table of an older calibration has no
+    `fitted_delay_ns` and `fitted_delay_err_ns` columns: for it the panel draws
+    only the delay correction, with `delay_correction_err_ns` as its error bars.
+    Such a table may also name its columns `index`, `channel_skew_bins` and
+    `channel_skew_err_bins`.
+    """
     if not isinstance(summary_tables, (list, tuple)):
         summary_tables = [summary_tables]
     if labels is None:
@@ -318,13 +237,22 @@ def plot_calibration_shift_summary(
             ax_delay = fig.add_subplot(gs[1, 0])
             ax_delay_hist = fig.add_subplot(gs[1, 1], sharey=ax_delay)
 
+    any_fitted_delay = False
     for table, label in zip(summary_tables, labels):
-        channels = _column(table, "channel")
-        channel_skew = _column(table, "channel_skew").astype(float)
-        channel_skew_err = _column(table, "channel_skew_err").astype(float)
+        channels = _column_any(table, ("channel", "index"))
+        channel_skew = _column_any(table, ("channel_skew", "channel_skew_bins")).astype(
+            float
+        )
+        channel_skew_err = _column_any(
+            table,
+            ("channel_skew_err", "channel_skew_err_bins"),
+        ).astype(float)
         delay_correction = _column(table, "delay_correction_ns").astype(float)
-        fitted_delay = _column(table, "fitted_delay_ns").astype(float)
-        fitted_delay_err = _column(table, "fitted_delay_err_ns").astype(float)
+        try:
+            fitted_delay = _column(table, "fitted_delay_ns").astype(float)
+            fitted_delay_err = _column(table, "fitted_delay_err_ns").astype(float)
+        except _MISSING_COLUMN:
+            fitted_delay = None
 
         shift_container = ax_shift.errorbar(
             channels,
@@ -336,30 +264,48 @@ def plot_calibration_shift_summary(
             capsize=3,
             label=label,
         )
-        delay_container = ax_delay.errorbar(
-            channels,
-            delay_correction,
-            yerr=fitted_delay_err,
-            fmt="o--",
-            linewidth=2,
-            markersize=5,
-            capsize=3,
-            label=f"{label} correction",
-        )
-        delay_container = ax_delay.errorbar(
-            channels,
-            fitted_delay,
-            yerr=fitted_delay_err,
-            fmt="o--",
-            linewidth=2,
-            markersize=5,
-            capsize=3,
-            label=f"{label} fitted",
-        )
+        if fitted_delay is None:
+            delay_correction_err = _column(table, "delay_correction_err_ns").astype(
+                float
+            )
+            delay_container = ax_delay.errorbar(
+                channels,
+                delay_correction,
+                yerr=delay_correction_err,
+                fmt="o--",
+                linewidth=2,
+                markersize=5,
+                capsize=3,
+                label=label,
+            )
+            delay_values = delay_correction
+        else:
+            any_fitted_delay = True
+            delay_container = ax_delay.errorbar(
+                channels,
+                delay_correction,
+                yerr=fitted_delay_err,
+                fmt="o--",
+                linewidth=2,
+                markersize=5,
+                capsize=3,
+                label=f"{label} correction",
+            )
+            delay_container = ax_delay.errorbar(
+                channels,
+                fitted_delay,
+                yerr=fitted_delay_err,
+                fmt="o--",
+                linewidth=2,
+                markersize=5,
+                capsize=3,
+                label=f"{label} fitted",
+            )
+            delay_values = fitted_delay
         shift_color = shift_container.lines[0].get_color()
         delay_color = delay_container.lines[0].get_color()
         shift_bins = min(20, max(5, np.count_nonzero(np.isfinite(channel_skew))))
-        delay_bins = min(20, max(5, np.count_nonzero(np.isfinite(fitted_delay))))
+        delay_bins = min(20, max(5, np.count_nonzero(np.isfinite(delay_values))))
         _plot_vertical_value_histogram(
             channel_skew,
             ax_shift_hist,
@@ -370,7 +316,7 @@ def plot_calibration_shift_summary(
             show_stats=True,
         )
         _plot_vertical_value_histogram(
-            fitted_delay,
+            delay_values,
             ax_delay_hist,
             bins=delay_bins,
             color=delay_color,
@@ -399,8 +345,12 @@ def plot_calibration_shift_summary(
 
     ax_delay.axhline(0, color="0.85", linestyle="--", linewidth=1)
     ax_delay.set_xlabel("Channel")
-    ax_delay.set_ylabel("Delay (ns)")
-    ax_delay.set_title("Fitted and correction delay")
+    if any_fitted_delay:
+        ax_delay.set_ylabel("Delay (ns)")
+        ax_delay.set_title("Fitted and correction delay")
+    else:
+        ax_delay.set_ylabel("Delay correction (ns)")
+        ax_delay.set_title("Delay correction")
     ax_delay.grid(True, alpha=0.3)
     ax_delay.legend(loc="best")
     ax_delay_hist.axhline(0, color="0.85", linestyle="--", linewidth=1)
@@ -459,3 +409,46 @@ def plot_calibration_fit_traces(
     ax.grid(True, alpha=0.3)
     ax.legend(loc="best")
     return ax
+
+
+def plot_channel_skew_correction(
+    irf_no_alignment: ArrayLike,
+    irf_aligned: ArrayLike,
+    data_no_alignment: ArrayLike,
+    data_aligned: ArrayLike,
+    irf_reversed: ArrayLike | None = None,
+    data_reversed: ArrayLike | None = None,
+    fig: Any = None,
+    axs: Any = None,
+) -> Any:
+    """Compare summed IRF and data traces before and after channel-skew correction."""
+    if fig is None or axs is None:
+        fig, axs = plt.subplots(1, 2, figsize=(15, 5))
+
+    axs[0].plot(irf_no_alignment, label="No correction", color="tab:blue", linewidth=1)
+    if irf_reversed is not None:
+        axs[0].plot(
+            irf_reversed, label="Reversed correction", color="tab:orange", linewidth=1
+        )
+    axs[0].plot(irf_aligned, label="Corrected", color="black", linewidth=2)
+    axs[0].set_title("Summed IRF")
+    axs[0].set_xlabel("Time bin")
+    axs[0].set_ylabel("Counts")
+    axs[0].grid(True, linestyle=":")
+    axs[0].legend()
+
+    axs[1].plot(data_no_alignment, label="No correction", color="tab:blue", linewidth=1)
+    if data_reversed is not None:
+        axs[1].plot(
+            data_reversed, label="Reversed correction", color="tab:orange", linewidth=1
+        )
+    axs[1].plot(data_aligned, label="Corrected", color="black", linewidth=2)
+    axs[1].set_title("Summed data")
+    axs[1].set_xlabel("Time bin")
+    axs[1].set_ylabel("Counts")
+    axs[1].set_yscale("log")
+    axs[1].grid(True, linestyle=":")
+    axs[1].legend()
+
+    fig.tight_layout()
+    return fig, axs

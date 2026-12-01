@@ -1,5 +1,5 @@
 # Origin: VicidominiLab/BrightEyes-FLISM, src/brighteyes_flism/tools_phasor.py at 85f0d96.
-"""Phasor utilities, lifetime estimators, and plotting helpers."""
+"""Phasor utilities and lifetime estimators."""
 
 from __future__ import annotations
 
@@ -8,68 +8,39 @@ import os
 from typing import TYPE_CHECKING, Any, cast
 
 import h5py
-import matplotlib as mpl
-import matplotlib.pyplot as plt
 import numpy as np
 import torch
-from matplotlib import colors
-from matplotlib.colors import hsv_to_rgb
-from matplotlib.pyplot import gca
-from matplotlib_scalebar.scalebar import ScaleBar
-from mpl_toolkits.axes_grid1 import make_axes_locatable
 from numpy.typing import NDArray
 from scipy.ndimage import shift
 from torch.fft import fftn
 
 from ...common import (
     centered_periodic_exponential,
-    flatten_finite,
     phase_cross_correlation,
     phasor,
     phasor_to_polar,
     polar_to_complex,
     richardson_lucy,
-    tau_m,
-    tau_phi,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
     from numpy.typing import ArrayLike
 
 Array = NDArray[Any]
 FloatArray = NDArray[np.float64]
 ComplexArray = NDArray[np.complex128]
 
-try:
-    gra: Any
-    import brighteyes.imaging.plotting as gra
-except ImportError:  # pragma: no cover - optional dependency
-    gra = None
-
 __all__ = [
     "align_decays",
     "align_image",
-    "apply_lifetime_equalizer",
-    "build_lifetime_equalizer",
     "calculate_phasor_on_img_ch",
     "calculate_phasor_on_img_pixels",
     "calibrate_phasor",
-    "cmap2d",
-    "equalized_lifetime_tick_values",
     "estimate_irf",
     "find_shifts_irf_data",
     "find_temporal_shifts",
     "phasor_h5",
-    "plot_flim_image",
-    "plot_funny_single_phasor",
-    "plot_phasor",
-    "plot_tau",
-    "plot_universal_circle",
     "richardson_lucy_deconvolution",
-    "show_flim_equalized",
-    "show_lifetime_histogram",
 ]
 
 
@@ -122,25 +93,6 @@ def estimate_irf(
         eps=eps,
         regularization=regularization,
     )
-
-
-# ---------------------------------------------------------------------------
-# Phasor analysis and visualization
-# ---------------------------------------------------------------------------
-def plot_universal_circle(ax: Any = None) -> None:
-    """Draw the universal circle and the unit circle on the current axes."""
-    if ax is None:
-        ax = gca()
-    n = np.linspace(0, 2 * np.pi)
-    g = 0.5 * (np.cos(n) + 1)
-    s = 0.5 * np.sin(n)
-    ax.plot(g, s, "--")
-    n = np.linspace(0, 2 * np.pi)
-    g = np.cos(n)
-    s = np.sin(n)
-    ax.plot(g, s, "--")
-    ax.plot([-1.1, 1.1], [0, 0], "--k")
-    ax.plot([0, 0], [-1.1, 1.1], "--k")
 
 
 def calculate_phasor_on_img_ch(
@@ -260,394 +212,6 @@ def calculate_phasor_on_img_pixels(
                     aligned_phasor_pix
                 )
     fil.close()
-
-
-def plot_tau(list_value: Any = None, dfd_freq: float = 41.48e6, ax: Any = None) -> None:
-    """Plot lifetime guides on the universal circle."""
-    if ax is None:
-        ax = gca()
-
-    if list_value is None:
-        list_value = np.array([1, 2, 3, 4, 6, 9, 16]) * 1e-9
-
-    for i in list_value:
-        x0 = np.cos(np.arctan(2 * np.pi * i * dfd_freq))
-        y0 = np.sin(np.arctan(2 * np.pi * i * dfd_freq))
-        x = [0, x0]
-        y = [0, y0]
-        phasor_to_polar(x0, y0)
-
-        ttt = y0 / x0
-        x0 = 1 / (1 + ttt**2)
-        y0 = np.sqrt(0.25 - (x0 - 0.5) ** 2)
-        x = [0, x0]
-        y = [0, y0]
-
-        phasor_to_polar(x0, y0)
-        ax.plot(x, y, ".k")
-
-        gamma = np.arctan2(y0, x0 - 0.5)
-
-        ax.text(
-            0.57 * np.cos(gamma) + 0.5,
-            0.57 * np.sin(gamma),
-            f" {int(i * 1e9)} ns",
-            horizontalalignment="center",
-            verticalalignment="center",
-            color="red",
-        )
-
-
-def plot_funny_single_phasor(
-    data: Array,
-    correction_phi: float = 0,
-    correction_m: float = 1.0,
-    ax: Any = None,
-) -> None:
-    """Plot a histogram and its corrected phasor points."""
-    N = sum(data)
-    l = data.shape[0]
-    w = np.linspace(0, 2 * np.pi, l)
-    s = np.sin(w - correction_phi) / correction_m
-    c = np.cos(w - correction_phi) / correction_m
-    g0 = c * data
-    s0 = s * data
-    ax.plot(len(g0) * g0 / N, len(s0) * s0 / N, ".k")
-    ax.plot(sum(g0 / N), sum(s0 / N), "or")
-    ax.ylim(-10, 10)
-    ax.xlim(-10, 10)
-    ax.plot(np.cos(np.linspace(0, 2 * np.pi)), np.sin(np.linspace(0, 2 * np.pi)))
-
-
-def plot_phasor(
-    phasors: Array,
-    bins_2dplot: int = 100,
-    log_scale: bool = True,
-    draw_universal_circle: bool = True,
-    tau_labels: bool = True,
-    quadrant: str = "all",
-    fig: Any = None,
-    ax: Any = None,
-    dfd_freq: float = 41.48e6,
-    cmap: str = "viridis",
-) -> tuple[Any, Any]:
-    """Plot phasor values and optional lifetime guides."""
-    if fig is None:
-        fig, ax = plt.subplots()
-    elif fig is not None and ax is None:
-        ax = gca()
-    phasors_flat = flatten_finite(phasors)
-
-    if draw_universal_circle == True:
-        plot_universal_circle(ax)
-
-    if log_scale:
-        im = ax.hist2d(
-            np.real(phasors_flat),
-            np.imag(phasors_flat),
-            range=[[-1, 1], [-1, 1]],
-            bins=bins_2dplot,
-            norm=colors.LogNorm(),
-            cmap=cmap,
-        )
-    else:
-        im = ax.hist2d(
-            np.real(phasors_flat),
-            np.imag(phasors_flat),
-            range=[[-1, 1], [-1, 1]],
-            bins=bins_2dplot,
-            cmap=cmap,
-        )
-
-    if quadrant == "all":
-        ax.set_xlim(-1.1, 1.1)
-        ax.set_ylim(-1.1, 1.1)
-    elif quadrant == "first":
-        ax.set_xlim(-0.05, 1.05)
-        ax.set_ylim(0, 0.6)
-
-    if tau_labels == True:
-        plot_tau(ax=ax, dfd_freq=dfd_freq)
-
-    ax.set_xlabel("g")
-    ax.set_ylabel("s")
-
-    ax.set_aspect("equal", "box")
-
-    divider = make_axes_locatable(ax)
-    cax = divider.append_axes("right", size="5%", pad=0.05)
-    plt.colorbar(im[-1], cax=cax)
-    cax.set_ylabel("Pixel counts")
-
-    fig.tight_layout()
-
-    return fig, ax
-
-
-def _finite_bounds(array: ArrayLike) -> list[float]:
-    """Return finite lower and upper bounds for an array."""
-    finite = np.asarray(array, dtype=float)
-    finite = finite[np.isfinite(finite)]
-    if finite.size == 0:
-        return [0.0, 1.0]
-    lower = float(np.min(finite))
-    upper = float(np.max(finite))
-    if np.isclose(lower, upper):
-        upper = lower + 1.0
-    return [lower, upper]
-
-
-def build_lifetime_equalizer(
-    reference_lifetime: ArrayLike,
-    lifetime_bounds: Sequence[float],
-    weights: ArrayLike | None = None,
-    n_quantiles: int = 2048,
-    strength: float = 1.0,
-    equalization_bins: int | None = None,
-) -> tuple[FloatArray, FloatArray]:
-    """Build a lifetime-to-equalized-axis mapping from a reference distribution."""
-    low, high = map(float, lifetime_bounds)
-    if np.isclose(low, high):
-        return np.array([low, high + 1.0]), np.array([0.0, 1.0])
-
-    strength = float(strength)
-    if strength <= 0.0:
-        return np.array([low, high]), np.array([0.0, 1.0])
-
-    reference_lifetime = np.asarray(reference_lifetime, dtype=float).ravel()
-    if weights is None:
-        weights = None
-    else:
-        weights = np.asarray(weights, dtype=float).ravel()
-        if weights.size != reference_lifetime.size:
-            raise ValueError("weights must match reference_lifetime size")
-
-    mask = np.isfinite(reference_lifetime)
-    mask &= (reference_lifetime >= low) & (reference_lifetime <= high)
-    if weights is not None:
-        mask &= np.isfinite(weights) & (weights > 0)
-    if not np.any(mask):
-        return np.array([low, high]), np.array([0.0, 1.0])
-
-    if equalization_bins is None:
-        n_bins = max(int(n_quantiles) - 1, 32)
-    else:
-        n_bins = max(int(equalization_bins), 32)
-
-    histogram, edges = np.histogram(
-        reference_lifetime[mask],
-        bins=n_bins,
-        range=(low, high),
-        weights=None if weights is None else weights[mask],
-    )
-    histogram = histogram.astype(float)
-    histogram = np.power(histogram, strength)
-    keep = histogram > 0.0
-    if not np.any(keep):
-        return np.array([low, high]), np.array([0.0, 1.0])
-
-    support = 0.5 * (edges[:-1] + edges[1:])
-    support = support[keep]
-    histogram = histogram[keep]
-    cumulative = np.cumsum(histogram)
-    equalized_axis = (cumulative - 0.5 * histogram) / cumulative[-1]
-    support = np.concatenate(([low], support, [high]))
-    equalized_axis = np.concatenate(([0.0], equalized_axis, [1.0]))
-    return support, equalized_axis
-
-
-def apply_lifetime_equalizer(
-    lifetime: ArrayLike, support: ArrayLike, equalized_axis: ArrayLike
-) -> Any:
-    """Map lifetime values onto a precomputed equalized axis."""
-    lifetime = np.asarray(lifetime, dtype=float)
-    support = np.asarray(support, dtype=float)
-    equalized_axis = np.asarray(equalized_axis, dtype=float)
-    clipped = np.clip(lifetime, support[0], support[-1])
-    equalized = np.interp(clipped, support, equalized_axis, left=0.0, right=1.0)
-    equalized[~np.isfinite(lifetime)] = np.nan
-    return equalized
-
-
-def equalized_lifetime_tick_values(
-    reference_lifetime: ArrayLike,
-    lifetime_bounds: Sequence[float],
-    weights: ArrayLike | None = None,
-    n_ticks: int = 6,
-    n_quantiles: int = 2048,
-    strength: float = 1.0,
-    equalization_bins: int | None = None,
-) -> tuple[FloatArray, FloatArray]:
-    """Return equalized-axis tick positions together with their lifetime labels."""
-    support, equalized_axis = build_lifetime_equalizer(
-        reference_lifetime,
-        lifetime_bounds,
-        weights=weights,
-        n_quantiles=n_quantiles,
-        strength=strength,
-        equalization_bins=equalization_bins,
-    )
-    tick_pos = np.linspace(0.0, 1.0, int(n_ticks))
-    tick_values = np.interp(tick_pos, equalized_axis, support)
-    return tick_pos, tick_values
-
-
-def _equal_luminance_colormap_array(colormap: str) -> FloatArray:
-    """Return colormap colors scaled to equal luminance."""
-    cmap = mpl.colormaps[colormap]
-    colors = cmap(np.linspace(0.0, 1.0, cmap.N))[:, :3].copy()
-    luminance = (299 * colors[:, 0] + 587 * colors[:, 1] + 114 * colors[:, 2]) / 1000.0
-    max_luminance = np.max(luminance)
-    for idx, lum in enumerate(luminance):
-        if lum <= 0:
-            continue
-        scale = min(max_luminance / lum, 1.0 / max(np.max(colors[idx]), 1e-12))
-        colors[idx] *= scale
-    return colors
-
-
-def _normalize_intensity(
-    image: ArrayLike, intensity_bounds: Sequence[float]
-) -> FloatArray:
-    """Normalize finite intensity values to the requested range."""
-    low, high = map(float, intensity_bounds)
-    image = np.asarray(image, dtype=float)
-    clipped = np.clip(image, low, high)
-    normalized = (clipped - low) / max(high - low, np.finfo(float).eps)
-    normalized[~np.isfinite(image)] = 0.0
-    return cast("FloatArray", normalized)
-
-
-def _flim_rgb_from_equalized_axis(
-    image: ArrayLike,
-    equalized_lifetime: ArrayLike,
-    intensity_bounds: Sequence[float],
-    colormap: str,
-) -> FloatArray:
-    """Map intensity and equalized lifetime arrays to RGB values."""
-    cmap_array = _equal_luminance_colormap_array(colormap)
-    n_colors = cmap_array.shape[0]
-    intensity = _normalize_intensity(image, intensity_bounds)
-    equalized_lifetime = np.asarray(equalized_lifetime, dtype=float)
-    invalid = ~np.isfinite(image) | ~np.isfinite(equalized_lifetime)
-    equalized_lifetime = np.clip(np.nan_to_num(equalized_lifetime, nan=0.0), 0.0, 1.0)
-    idx = np.clip(
-        np.floor(equalized_lifetime * (n_colors - 1)).astype(int), 0, n_colors - 1
-    )
-    rgb = cmap_array[idx] * intensity[..., None]
-    rgb[invalid] = 0.0
-    return cast("FloatArray", rgb)
-
-
-def show_flim_equalized(
-    image: ArrayLike,
-    lifetime: ArrayLike,
-    pxsize: float,
-    pxdwelltime: float,
-    lifetime_bounds: Sequence[float] | None = None,
-    intensity_bounds: Sequence[float] | None = None,
-    colormap: str = "gist_rainbow",
-    fig: Any = None,
-    ax: Any = None,
-    equalization_reference: ArrayLike | None = None,
-    equalization_weights: ArrayLike | None = None,
-    n_quantiles: int = 2048,
-    colorbar_ticks: int = 6,
-    equalization_strength: float = 1.0,
-    equalization_bins: int | None = None,
-) -> tuple[Any, Any]:
-    """Show a FLIM image using an equalized lifetime axis for the hue mapping."""
-    image = np.asarray(image, dtype=float)
-    lifetime = np.asarray(lifetime, dtype=float)
-    pxsize = float(np.asarray(pxsize).squeeze())
-    pxdwelltime = float(np.asarray(pxdwelltime).squeeze())
-
-    if intensity_bounds is None:
-        intensity_bounds = _finite_bounds(image)
-    if lifetime_bounds is None:
-        lifetime_bounds = _finite_bounds(lifetime)
-    if equalization_reference is None:
-        equalization_reference = lifetime
-
-    support, equalized_axis = build_lifetime_equalizer(
-        equalization_reference,
-        lifetime_bounds,
-        weights=equalization_weights,
-        n_quantiles=n_quantiles,
-        strength=equalization_strength,
-        equalization_bins=equalization_bins,
-    )
-    lifetime_equalized = apply_lifetime_equalizer(lifetime, support, equalized_axis)
-    rgb = _flim_rgb_from_equalized_axis(
-        image, lifetime_equalized, intensity_bounds, colormap
-    )
-
-    if fig is None or ax is None:
-        fig, ax = plt.subplots()
-
-    img_extent = (0, image.shape[1] * pxsize, 0, image.shape[0] * pxsize)
-    ax.imshow(rgb, extent=img_extent)
-    ax.axis("off")
-
-    divider = make_axes_locatable(ax)
-    cax = divider.append_axes("right", size="5%", pad=0.05)
-    n_bar = 256
-    intensity_gradient = np.linspace(intensity_bounds[0], intensity_bounds[1], n_bar)
-    equalized_gradient = np.linspace(0.0, 1.0, n_bar)
-    intensity_grid = np.tile(intensity_gradient, (n_bar, 1)).T
-    equalized_grid = np.tile(equalized_gradient, (n_bar, 1))
-    rgb_colorbar = _flim_rgb_from_equalized_axis(
-        intensity_grid, equalized_grid, intensity_bounds, colormap
-    )
-    rgb_colorbar = np.moveaxis(rgb_colorbar, 0, 1)
-    cax.imshow(
-        rgb_colorbar,
-        origin="lower",
-        aspect="auto",
-        extent=(intensity_bounds[0], intensity_bounds[1], 0.0, 1.0),
-    )
-    cax.set_xticks([int(intensity_bounds[0]), int(intensity_bounds[1])])
-    cax.set_xlabel(f"Counts/{pxdwelltime} " + "$\\mathregular{\\mu s}$")
-    tick_pos = np.linspace(0.0, 1.0, int(colorbar_ticks))
-    tick_values = np.interp(tick_pos, equalized_axis, support)
-    cax.set_yticks(tick_pos)
-    cax.set_yticklabels([f"{tick:.2f}" for tick in tick_values])
-    cax.set_ylabel("Lifetime (ns, equalized axis)")
-    cax.yaxis.tick_right()
-    cax.yaxis.set_label_position("right")
-
-    scalebar = ScaleBar(1, "um", box_alpha=0, color="w", length_fraction=0.25)
-    ax.add_artist(scalebar)
-    plt.tight_layout()
-    return fig, ax
-
-
-def cmap2d(intensity: Array, lifetime: Array, params: dict[str, Any]) -> FloatArray:
-    """Map intensity and lifetime values to RGB colors."""
-    sz = intensity.shape
-
-    Hp = np.minimum(np.maximum(lifetime, params["minTau"]), params["maxTau"])
-
-    Hn = ((Hp - params["minTau"]) / (params["maxTau"] - params["minTau"])) * params[
-        "satFactor"
-    ]
-    Sn = np.ones(Hp.shape)
-    Vn = (intensity - params["minInt"]) / (params["maxInt"] - params["minInt"])
-
-    HSV = np.empty((sz[0], sz[1], 3))
-
-    if params["invertColormap"] == True:
-        Hn = params["satFactor"] - Hn
-
-    Hn[np.not_equal(lifetime, Hp)] = params["outOfBoundsHue"]
-
-    HSV[:, :, 0] = Hn.astype("float64")
-    HSV[:, :, 1] = Sn.astype("float64")
-    HSV[:, :, 2] = Vn.astype("float64")
-
-    RGB = hsv_to_rgb(HSV)
-
-    return RGB
 
 
 def find_shifts_irf_data(data_reference: Array, data: Array) -> FloatArray:
@@ -802,99 +366,3 @@ def calibrate_phasor(
         phasor_pixels_aligned = phasor(data_aligned_3D)
         phasor_corrected_pix_aligned = phasor_pixels_aligned / phasor_irf_sum
         return phasor_corrected_pix_aligned
-
-
-def show_lifetime_histogram(
-    phasors_calibrated: Array,
-    method: str = "tau_phi",
-    interval: tuple[float, float] = (-2, 6),
-    bin_number: int = 50,
-    dfd_freq: float = 40e6,
-) -> None:
-    """Plot a histogram of pixel lifetimes."""
-    if method == "tau_phi":
-        lifetime = tau_phi(
-            np.real(phasors_calibrated), np.imag(phasors_calibrated), dfd_freq=dfd_freq
-        )
-        tau_data = 1e9 * lifetime.flatten()
-        plt.figure()
-        plt.hist(tau_data, range=interval, bins=bin_number)
-
-    if method == "tau_m":
-        lifetime = tau_m(
-            np.real(phasors_calibrated), np.imag(phasors_calibrated), dfd_freq=dfd_freq
-        )
-        tau_data = 1e9 * lifetime.flatten()
-        plt.figure()
-        plt.hist(tau_data, range=interval, bins=bin_number)
-
-
-def plot_flim_image(
-    data_4D: Array,
-    phasors_calibrated: Array,
-    method: str = "tau_phi",
-    pxsize: float = 0.04,
-    pxdwelltime: float = 91,
-    lifetime_bounds: tuple[float, float] = (1, 2.5),
-    log_scale: bool = False,
-    dfd_freq: float = 40e6,
-) -> None:
-    """Plot a lifetime map and its calibrated phasors."""
-    if gra is None:
-        raise ImportError("plot_flim_image requires brighteyes.imaging.plotting")
-
-    if method == "tau_phi":
-        data_histograms = data_4D.sum((-2, -1))
-        lifetime = tau_phi(
-            np.real(phasors_calibrated), np.imag(phasors_calibrated), dfd_freq=dfd_freq
-        )
-        fig = plt.figure(figsize=(9, 6))
-        gs = fig.add_gridspec(4, 4)
-        ax1 = fig.add_subplot(gs[0:2, 0:2])
-        ax2 = fig.add_subplot(gs[2:4, 0:2])
-        plot_phasor(
-            phasors_calibrated,
-            bins_2dplot=200,
-            log_scale=log_scale,
-            quadrant="first",
-            fig=fig,
-            ax=ax1,
-        )
-        gra.show_flim(
-            data_histograms,
-            lifetime * 1e9,
-            pxsize=pxsize,
-            pxdwelltime=pxdwelltime,
-            lifetime_bounds=lifetime_bounds,
-            fig=fig,
-            ax=ax2,
-        )
-        fig.tight_layout()
-
-    if method == "tau_m":
-        data_histograms = data_4D.sum((-2, -1))
-        lifetime = tau_m(
-            np.real(phasors_calibrated), np.imag(phasors_calibrated), dfd_freq=dfd_freq
-        )
-        fig = plt.figure(figsize=(9, 6))
-        gs = fig.add_gridspec(4, 4)
-        ax1 = fig.add_subplot(gs[0:2, 0:2])
-        ax2 = fig.add_subplot(gs[2:4, 0:2])
-        plot_phasor(
-            phasors_calibrated,
-            bins_2dplot=200,
-            log_scale=log_scale,
-            quadrant="first",
-            fig=fig,
-            ax=ax1,
-        )
-        gra.show_flim(
-            data_histograms,
-            lifetime * 1e9,
-            pxsize=pxsize,
-            pxdwelltime=pxdwelltime,
-            lifetime_bounds=lifetime_bounds,
-            fig=fig,
-            ax=ax2,
-        )
-        fig.tight_layout()
