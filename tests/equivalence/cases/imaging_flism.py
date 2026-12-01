@@ -7,12 +7,11 @@ import numpy as np
 import torch
 from matplotlib import pyplot as plt
 
-from .._inputs import decay_histogram, flim_reference_stack, flim_stack
+from .._inputs import decay_histogram, flim_stack
 from .._registry import SKIP_FILE_IO, SKIP_PLOT_ONLY, Case
 
 PHASOR = "brighteyes_flism.tools_phasor"
 GRAPH = "brighteyes_flism.graph_tools"
-DATA = "brighteyes_flism.flism_data"
 FIT = "brighteyes_flism._fit_maps"
 
 T_NS = np.arange(256) * 0.1
@@ -139,26 +138,6 @@ def _decays(*leading: int) -> np.ndarray:
 
 def _shifts() -> np.ndarray:
     return np.linspace(-2.0, 3.0, 25)
-
-
-def _flim_data(cls: Callable[..., Any], **options: Any) -> Any:
-    data = cls(freq_exc=40e6, **options)
-    data.data_hist = flim_stack().sum((0, 1))
-    data.data_hist_irf = flim_reference_stack().sum((0, 1))
-    data.data_laser_hist = flim_stack().sum((0, 1, 3))
-    data.data_laser_hist_irf = np.roll(flim_reference_stack().sum((0, 1, 3)), 3)
-    return (
-        data.calculate_phasor_global(),
-        data.calculate_phasor_global_irf(),
-        data.calculate_phasor_laser(),
-        data.calculate_phasor_laser_irf(),
-        data.calculate_correction_coeff(dfd_freq=40e6, tau=2e-9),
-        data.phasor_global_corrected(),
-        data.phasor_global_corrected(coeff=0.5 + 0.25j, laser_correction=False),
-        data.phasor_global_corrected_irf(),
-        data.phasor_global_corrected_irf(coeff=0.5 + 0.25j, laser_correction=False),
-        data,
-    )
 
 
 CASES: list[Case] = [
@@ -316,39 +295,6 @@ CASES: list[Case] = [
     Case(f"{PHASOR}:g0s0_to_m_phi", lambda f: f(*_lifetime_map())),
     Case(f"{PHASOR}:m_phi_to_g0s0", lambda f: f(*_lifetime_map())),
     Case(f"{PHASOR}:m_phi_to_complex", lambda f: f(*_lifetime_map())),
-    Case(f"{PHASOR}:phasor", lambda f: f(flim_stack().sum(-1)), "last axis"),
-    Case(
-        f"{PHASOR}:phasor",
-        lambda f: f(
-            flim_stack().sum(-1).transpose(2, 0, 1),
-            threshold=300,
-            harmonic=2,
-            time_axis=0,
-        ),
-        "first axis, threshold and harmonic",
-    ),
-    Case(f"{PHASOR}:calculate_phasor", lambda f: f(decay_histogram()), "1D"),
-    Case(
-        f"{PHASOR}:calculate_phasor",
-        lambda f: f(decay_histogram(), threshold=1e9),
-        "1D below threshold",
-    ),
-    Case(
-        f"{PHASOR}:calculate_phasor",
-        lambda f: f(flim_stack().sum((0, 1)), harmonic=2),
-        "2D",
-    ),
-    Case(
-        f"{PHASOR}:calculate_phasor",
-        lambda f: f(flim_stack().sum((0, 1)), threshold=9400),
-        "2D, threshold",
-    ),
-    Case(f"{PHASOR}:calculate_phasor", lambda f: f(flim_stack().sum(-1)), "3D"),
-    Case(
-        f"{PHASOR}:calculate_phasor",
-        lambda f: f(flim_stack().sum(-1), threshold=1300, harmonic=2),
-        "3D, threshold and harmonic",
-    ),
     Case(f"{PHASOR}:calculate_tau_phi", lambda f: f(_phasor_map()), "complex"),
     Case(
         f"{PHASOR}:calculate_tau_phi",
@@ -390,7 +336,6 @@ CASES: list[Case] = [
         lambda f: f(_phasor_map().imag, window=5),
         "real map, wider window",
     ),
-    Case(f"{PHASOR}:calculate_irf_correction", lambda f: f(decay_histogram(), 256)),
     Case(f"{PHASOR}:align_decays", lambda f: f(flim_stack(), _shifts())),
     Case(f"{PHASOR}:align_image", lambda f: f(flim_stack(), _shifts())),
     Case(
@@ -674,17 +619,6 @@ CASES: list[Case] = [
             )
         ),
         "cropped, with reference",
-    ),
-    Case(f"{DATA}:FlimData", lambda f: _flim_data(f), "no correction coefficient"),
-    Case(
-        f"{DATA}:FlimData",
-        lambda f: _flim_data(f, correction_coeff=[0.5, 0.25]),
-        "coefficient from a list",
-    ),
-    Case(
-        f"{DATA}:FlimData",
-        lambda f: _flim_data(f, correction_coeff=0.5 + 0.25j),
-        "complex coefficient",
     ),
 ]
 

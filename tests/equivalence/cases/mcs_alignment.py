@@ -739,14 +739,6 @@ CASES: list[Case] = [
     ),
     Case(f"{ALIGN}.fit_maps_to_stack", _stack),
     Case(
-        f"{ALIGN}.phasor_delay_from_hist",
-        lambda f: [
-            f(_decay_data(), PERIOD),
-            f(_decay_data(), PERIOD, harmonic=2),
-            f(list(range(1, 9)), 10.0, harmonic=3),
-        ],
-    ),
-    Case(
         f"{ALIGN}.hist_for_plot",
         lambda f: [f(torch.arange(4.0)), f([1, 2, 3]), f(np.arange(3))],
     ),

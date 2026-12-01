@@ -53,8 +53,6 @@ __all__ = [
     "align_image",
     "apply_lifetime_equalizer",
     "build_lifetime_equalizer",
-    "calculate_irf_correction",
-    "calculate_phasor",
     "calculate_phasor_on_img_ch",
     "calculate_phasor_on_img_pixels",
     "calibrate_phasor",
@@ -148,45 +146,6 @@ def plot_universal_circle(ax: Any = None) -> None:
     ax.plot([0, 0], [-1.1, 1.1], "--k")
 
 
-def calculate_phasor(
-    data_hist: ArrayLike, threshold: float = 1, harmonic: int = 1
-) -> ComplexArray | complex:
-    """Calculate the selected phasor harmonic from 1D, 2D, or 3D histograms."""
-    data = np.asarray(data_hist, dtype=float).copy()
-    if len(data.shape) == 1:
-        flux = float(np.sum(data))
-        if flux < threshold:
-            return np.nan + 1j * np.nan
-        with np.errstate(divide="ignore", invalid="ignore"):
-            f = np.fft.fft(data / flux)
-        return cast("complex", f[harmonic].conj())
-    elif len(data.shape) == 2:
-        flux = np.sum(data, axis=0, dtype=float)
-        normalized = np.divide(
-            data,
-            flux,
-            out=np.zeros_like(data, dtype=float),
-            where=flux > 0,
-        )
-        f = np.fft.fft(normalized, axis=0)
-        out = f[harmonic]
-        out[flux < threshold] = np.nan + 1j * np.nan
-        return cast("ComplexArray", out.conj())
-    elif len(data.shape) == 3:
-        flux = data.sum(-1)
-        transform = np.fft.fft(data, axis=-1)[..., harmonic].conj()
-        out = np.divide(
-            transform,
-            flux,
-            out=np.full(transform.shape, np.nan + 1j * np.nan, dtype=complex),
-            where=flux > 0,
-        )
-        out[flux < threshold] = np.nan + 1j * np.nan
-        return cast("ComplexArray", out)
-    else:
-        raise ValueError("Wrong input dimension")
-
-
 def calculate_phasor_on_img_ch(
     data_input: Array,
     threshold: float = 1,
@@ -252,7 +211,7 @@ def phasor_h5(data_path: str, data_input: Array, harmonic: int = 1) -> Any:
             "h5_dataset_phasor_pix", shape=h5_dim, dtype=np.complex128
         )
 
-        h5_dataset_phasor_pix[:, :] = calculate_phasor(data_input_3d[:, :, :], harmonic)
+        h5_dataset_phasor_pix[:, :] = phasor(data_input_3d[:, :, :], threshold=harmonic)
         return h5_dataset_phasor_pix
 
 
@@ -692,15 +651,6 @@ def cmap2d(intensity: Array, lifetime: Array, params: dict[str, Any]) -> FloatAr
     RGB = hsv_to_rgb(HSV)
 
     return RGB
-
-
-def calculate_irf_correction(hist_irf: Array, n_bins: int) -> Any:
-    """Calculate the phase correction in histogram bins."""
-    phasors_irf = calculate_phasor(hist_irf)
-    angle_irf = np.angle(phasors_irf)
-    correction_term = (angle_irf / (2 * np.pi)) * n_bins
-
-    return correction_term
 
 
 def find_shifts_irf_data(data_reference: Array, data: Array) -> FloatArray:
