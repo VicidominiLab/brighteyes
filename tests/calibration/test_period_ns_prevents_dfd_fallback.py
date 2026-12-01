@@ -6,7 +6,7 @@ from typing import cast
 import h5py
 import numpy as np
 
-from brighteyes.mcs.dataprep.h5_data_calibrator import H5DataCalibrator
+from brighteyes.calibration import Calibrator
 
 
 def test_payload_copy_adds_symmetric_source_shape_dtype_attrs(tmp_path: Path) -> None:
@@ -20,7 +20,7 @@ def test_payload_copy_adds_symmetric_source_shape_dtype_attrs(tmp_path: Path) ->
         # required=True makes the copy return a dataset, never None
         copied = cast(
             "h5py.Dataset",
-            H5DataCalibrator._copy_payload_dataset(
+            Calibrator._copy_payload_dataset(
                 h5,
                 raw,
                 "data_channels_extra",
@@ -38,7 +38,7 @@ def test_payload_copy_adds_symmetric_source_shape_dtype_attrs(tmp_path: Path) ->
 
 def test_analog_adc_calibration_attrs_default_to_nan_per_channel() -> None:
     """Default the analog ADC calibration to NaN for every channel."""
-    attrs = H5DataCalibrator._analog_adc_calibration_attrs(2)
+    attrs = Calibrator._analog_adc_calibration_attrs(2)
 
     assert attrs["adc_calibration_formula"] == (
         "voltage_v = adc_offset_v + adc_slope_v_per_adc_unit * adc_counts"

@@ -189,10 +189,11 @@ def test_new_path_maps_the_new_packages() -> None:
     )
     with pytest.raises(ValueError):
         new_path("brighteyes_mcs_reader.reader:x")
-    assert (
-        new_path("brighteyes_mcs_dataprep.h5_output_writers:x")
-        == "brighteyes.mcs.dataprep.h5_output_writers:x"
+    assert new_path("brighteyes_mcs_dataprep.h5_data_calibrator:H5DataCalibrator") == (
+        "brighteyes.calibration:Calibrator"
     )
+    with pytest.raises(ValueError):
+        new_path("brighteyes_mcs_dataprep.h5_output_writers:x")
     assert (
         new_path("s2ism.s2ism:batch_reconstruction")
         == "brighteyes.imaging.extraction.deconv.s2ism:batch_reconstruction"

@@ -11,6 +11,7 @@ _legacy = "brighteyes_mcs_reader.reader_legacy"
 _writers = "brighteyes_mcs_dataprep.h5_output_writers"
 _hash = "brighteyes_mcs_dataprep.h5_file_hash"
 _calibrator = "brighteyes_mcs_dataprep.h5_data_calibrator"
+_graph = "brighteyes_mcs_dataprep.graph"
 
 _module_moves = {
     (
@@ -133,7 +134,6 @@ _module_moves = {
     ),
     ("s2ism.s2ism", "brighteyes.common"): ("partial_convolution_rfft",),
     ("birfi.utils", "brighteyes.common"): ("partial_convolution",),
-    ("brighteyes_flism._fit_maps", "brighteyes.imaging.flism"): ("generate_fit_maps",),
     ("s2ism.dataio", "brighteyes.io"): ("is_mcs_file",),
     (_reader, "brighteyes.io"): (
         "DatasetInfo",
@@ -149,6 +149,16 @@ _module_moves = {
     ("brighteyes_flism.graph_tools", "brighteyes.io"): (
         "load_calibration_fit_traces",
         "load_calibration_summary",
+    ),
+    (
+        "brighteyes_mcs_dataprep.channel_skew_estimator",
+        "brighteyes.calibration",
+    ): ("estimate_channel_skew",),
+    (_graph, "brighteyes.calibration"): (
+        "plot_calibration_fit_traces",
+        "plot_calibration_lifetime_summary",
+        "plot_calibration_shift_summary",
+        "plot_lifetime_histogram",
     ),
 }
 
@@ -177,7 +187,7 @@ _renames = {
     "brighteyes_flism.tools_phasor:threshold_phasor": "brighteyes.common:threshold_phasor",
     "brighteyes_ism.analysis.FocusISM_lib:gaussian": "brighteyes.common:normalized_gaussian_2d",
     "brighteyes_ism.analysis.Tools_lib:GaussMultVar": "brighteyes.common:multivariate_gaussian",
-    "brighteyes_mcs_dataprep.graph:weighted_lifetime_stats": "brighteyes.common:weighted_lifetime_statistics",
+    f"{_graph}:weighted_lifetime_stats": "brighteyes.common:weighted_lifetime_statistics",
     "brighteyes_mcs_dataprep.tools_phasor:estimate_lifetime_from_birfi": "brighteyes.common:estimate_lifetime_from_decay_window",
     "brighteyes_mcs_dataprep.tools_phasor:estimate_lifetime_from_circmean": "brighteyes.common:estimate_lifetime_from_circular_mean",
     "brighteyes_mcs_dataprep.tools_phasor:estimate_lifetime_from_log": "brighteyes.common:estimate_lifetime_from_log_fit",
@@ -214,9 +224,7 @@ _renames = {
     "brighteyes_ism.analysis.Tools_lib:DownSample": "brighteyes.common:downsample",
     "brighteyes_ism.analysis.Tools_lib:Reorder": "brighteyes.common:reorder_axes",
     "brighteyes_ism.analysis.Tools_lib:UpSample": "brighteyes.common:upsample",
-    "brighteyes_mcs_dataprep.graph:normalize_histogram": (
-        "brighteyes.common:normalize_histogram"
-    ),
+    f"{_graph}:normalize_histogram": "brighteyes.common:normalize_histogram",
     "s2ism.dataio:list_mcs_datasets": "brighteyes.io:list_datasets",
     "s2ism.dataio:load_mcs": "brighteyes.io:load_legacy",
     "s2ism.dataio:read_mcs_signal": "brighteyes.io:read_signal",
@@ -242,6 +250,11 @@ _renames = {
     f"{_calibrator}:build_h5_output": "brighteyes.io:build_output",
     f"{_calibrator}:show_h5_structure": "brighteyes.io:show_structure",
     f"{_calibrator}:show_h5_structure_html": "brighteyes.io:show_structure_html",
+    f"{_calibrator}:H5DataCalibrator": "brighteyes.calibration:Calibrator",
+    f"{_calibrator}:calibrate_h5_file": "brighteyes.calibration:calibrate_file",
+    "brighteyes_flism._fit_maps:generate_fit_maps": (
+        "brighteyes.calibration:fit_lifetime_maps"
+    ),
 }
 
 paths = {
@@ -287,6 +300,16 @@ members: dict[str, str] = {
     f"{_alignment}.sum_channel_applying_shifts": (
         "brighteyes.common:sum_shifted_channels"
     ),
+    f"{_alignment}.clean_irf": "brighteyes.calibration:clean_irf",
+    f"{_alignment}.clean_irf_stack": "brighteyes.calibration:clean_irf",
+    f"{_alignment}.IRF_from_data_deconvolution": (
+        "brighteyes.calibration:estimate_irf_from_reference"
+    ),
+    f"{_alignment}.fit_data_with_ref_or_irf": "brighteyes.calibration:fit_decay",
+    f"{_alignment}.fit_model_data": "brighteyes.calibration:irf_convolved_decay",
+    f"{_alignment}.estimate_peak_dT_bins": "brighteyes.calibration:estimate_peak_shift",
+    f"{_alignment}.perform_fit_data": "brighteyes.calibration:fit_decay_to_irf",
+    f"{_alignment}.generate_fit_maps": "brighteyes.calibration:fit_lifetime_maps",
     f"{_legacy}:MCSMetadata.Print": "brighteyes.io:MCSMetadata.__str__",
 }
 _PHASOR_FOLD = (
@@ -335,6 +358,25 @@ def _keyword(
     return adapt
 
 
+def _without(*names: str) -> Callable[[Any], Any]:
+    """Return an adapter that drops the keywords `names` before the moved call.
+
+    The adapter keeps the module and name of the function it wraps, which some
+    cases read.
+    """
+
+    def adapt(function: Callable[..., Any]) -> Callable[..., Any]:
+        @wraps(function)
+        def call(*args: Any, **kwargs: Any) -> Any:
+            for name in names:
+                kwargs.pop(name, None)
+            return function(*args, **kwargs)
+
+        return call
+
+    return adapt
+
+
 adapters: dict[str, Callable[[Any], Any]] = {
     "brighteyes_ism.analysis.FRC_lib:hann2d": lambda new: (
         lambda width, height=None: new((width if height is None else height, width))
@@ -343,9 +385,11 @@ adapters: dict[str, Callable[[Any], Any]] = {
     "brighteyes_ism.simulation.PSF_sim:SPAD_PSF_3D": _keyword("process", "device"),
     "s2ism.s2ism:batch_reconstruction": _keyword("process", "device"),
     "s2ism.s2ism:max_likelihood_reconstruction": _keyword("process", "device"),
-    "brighteyes_mcs_dataprep.alignment:Alignment.sum_channel_applying_shifts": (
-        _keyword("backend", "device", {"numpy": "cpu", "np": "cpu"})
-    ),
+    f"{_alignment}.sum_channel_applying_shifts": lambda new: _keyword(
+        "backend", "device", {"numpy": "cpu", "np": "cpu"}
+    )(_without("show_progress")(new)),
+    f"{_alignment}.generate_fit_maps": _without("show_progress"),
+    f"{_calibrator}:H5OutputBuilder": _without("shifted_sum_show_progress"),
     f"{_legacy}:MCSMetadata": lambda new: (
         lambda handle: load_legacy_metadata(handle.filename)
     ),

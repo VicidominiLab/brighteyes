@@ -44,19 +44,19 @@ files inside it, which may change.
 | `s2ism.shift_vectors_minimizer` | `brighteyes.imaging.psf.finder.shift_vectors_minimizer` |
 | `s2ism.misalignment` | `brighteyes.imaging.psf.finder.misalignment` |
 
-The BIRFI, FLISM and MCS-DataPrep packages kept their module layout, so only
-the package prefix changes and the modules keep their names: `birfi` becomes
-`brighteyes.imaging.birfi`, `brighteyes_flism` becomes
-`brighteyes.imaging.flism` and `brighteyes_mcs_dataprep` becomes
-`brighteyes.mcs.dataprep`. The MCS reader and the code that writes MCS files
-are the exception, because they moved to `brighteyes.io`, as the section on
-MCS files below lists. For example, `from birfi.birfi import Birfi` becomes
-`from brighteyes.imaging.birfi.birfi import Birfi`. The helpers these modules
-shared, such as the padding, phasor and lifetime functions, moved from them to
-`brighteyes.common`, as the section on shared helpers below lists. So
-`brighteyes.imaging.birfi.utils` keeps only `plot_dataset`, and
-`brighteyes_mcs_dataprep.tools_phasor` has no counterpart in brighteyes,
-because all of its functions moved.
+The BIRFI and FLISM packages kept their module layout, so only the package
+prefix changes and the modules keep their names: `birfi` becomes
+`brighteyes.imaging.birfi` and `brighteyes_flism` becomes
+`brighteyes.imaging.flism`. For example, `from birfi.birfi import Birfi`
+becomes `from brighteyes.imaging.birfi.birfi import Birfi`. The two MCS
+packages did not keep their layout: the reader and the code that writes MCS
+files moved to `brighteyes.io`, and the calibration moved to
+`brighteyes.calibration`, as the sections on MCS files and on calibration
+below list. The helpers these modules shared, such as the padding, phasor and
+lifetime functions, moved from them to `brighteyes.common`, as the section on
+shared helpers below lists. So `brighteyes.imaging.birfi.utils` keeps only
+`plot_dataset`, and `brighteyes_mcs_dataprep.tools_phasor` has no counterpart
+in brighteyes, because all of its functions moved.
 
 A script that used the ISM and s2ISM packages changes like this:
 
@@ -306,6 +306,66 @@ they stood for instead: `create_sum_channels` for `create_sum`,
 `create_sum_channels_with_skew_correction` for `create_sum_using_shift` and
 `create_sum_shifted`, `sum_channels_run_id` for `sum_run_id`, and
 `sum_channels_with_skew_correction_run_id` for `sum_using_shift_run_id`.
+
+## Calibrate with `brighteyes.calibration`
+
+The calibration of BrightEyes-MCS-DataPrep, which fits the decay of each
+channel against an IRF and aligns the channels in time, now comes from
+`brighteyes.calibration`, and `brighteyes.mcs` is gone. Its `Alignment` class
+held only static methods, so each method became a function. Those that only
+calibration uses are in `brighteyes.calibration`, and those that FLISM and
+BIRFI use too are in `brighteyes.common`, as the section on shared helpers
+lists. Import every name in the table from `brighteyes.calibration`, for example
+`from brighteyes.calibration import calibrate_file`:
+
+| Original | New |
+| --- | --- |
+| `brighteyes_mcs_dataprep.h5_data_calibrator.H5DataCalibrator` | `Calibrator` |
+| `brighteyes_mcs_dataprep.h5_data_calibrator.calibrate_h5_file` | `calibrate_file` |
+| `Alignment.clean_irf`, `Alignment.clean_irf_stack` | `clean_irf` |
+| `Alignment.IRF_from_data_deconvolution` | `estimate_irf_from_reference` |
+| `Alignment.fit_data_with_ref_or_irf` | `fit_decay` |
+| `Alignment.perform_fit_data` | `fit_decay_to_irf` |
+| `Alignment.fit_model_data` | `irf_convolved_decay` |
+| `Alignment.estimate_peak_dT_bins` | `estimate_peak_shift` |
+| `Alignment.generate_fit_maps` | `fit_lifetime_maps` |
+
+`estimate_channel_skew` and the four figures of
+`brighteyes_mcs_dataprep.graph`, `plot_lifetime_histogram`,
+`plot_calibration_lifetime_summary`, `plot_calibration_shift_summary` and
+`plot_calibration_fit_traces`, kept their names.
+
+`clean_irf` takes the arguments of `clean_irf_stack`, `time_axis` and
+`normalize` included, so it cleans one trace or a stack of any shape. A
+single trace gives the same array as the old `clean_irf`. Because it converts
+its input with `brighteyes.common.as_numpy`, it also takes a torch tensor on
+the GPU, which made `clean_irf_stack` fail.
+
+Three arguments that were ignored are gone, so drop them from your calls:
+`show_progress` of `fit_lifetime_maps` and of
+`brighteyes.common.sum_shifted_channels`, and `shifted_sum_show_progress` of
+`brighteyes.io.OutputBuilder`.
+
+```python
+# Before
+from brighteyes_mcs_dataprep import Alignment, calibrate_h5_file
+
+calibrate_h5_file(data_path, reference_path)
+cleaned = Alignment.clean_irf_stack(irf_stack, normalize=True)
+maps = Alignment.generate_fit_maps(data, irf, t, period, show_progress=False)
+
+# After
+from brighteyes.calibration import calibrate_file, clean_irf, fit_lifetime_maps
+
+calibrate_file(data_path, reference_path)
+cleaned = clean_irf(irf_stack, normalize=True)
+maps = fit_lifetime_maps(data, irf, t, period)
+```
+
+`brighteyes_flism` also exported `Alignment`, `H5DataCalibrator`,
+`calibrate_h5_file`, `generate_fit_maps` and the other fitting functions at
+its top level. `brighteyes.imaging.flism` no longer does, so import them from
+`brighteyes.calibration` under their new names.
 
 ## Choose the device
 

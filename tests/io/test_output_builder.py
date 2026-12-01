@@ -101,7 +101,6 @@ def test_create_common_shifted_calibration_trace(tmp_path: Path) -> None:
     calibrator.shifted_sum_reverse_shifts = False
     calibrator.shifted_sum_backend = "cpu"
     calibrator.shifted_sum_chunk_size = None
-    calibrator.shifted_sum_show_progress = False
 
     metadata_attrs = {
         "source_metadata_path": "/raw/metadata",
@@ -333,7 +332,6 @@ def test_build_output_defaults_and_summed_irf_reference_products(
         create_virtual_channels=False,
         shifted_sum_backend="cpu",
         shifted_sum_reverse_shifts=False,
-        shifted_sum_show_progress=False,
         compression=None,
     ).build()
 
@@ -388,7 +386,6 @@ def test_build_output_defaults_and_summed_irf_reference_products(
         create_sum_channels=False,
         shifted_sum_backend="cpu",
         shifted_sum_reverse_shifts=False,
-        shifted_sum_show_progress=False,
         compression=None,
     ).build()
 
@@ -447,7 +444,6 @@ def test_circular_output_writes_matching_circular_axes(tmp_path: Path) -> None:
         create_virtual_channels=False,
         shifted_sum_backend="cpu",
         shifted_sum_reverse_shifts=False,
-        shifted_sum_show_progress=False,
         compression=None,
     ).build()
 

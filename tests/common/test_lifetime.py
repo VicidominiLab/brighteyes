@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 import torch
 
+from brighteyes.calibration import fit_decay
 from brighteyes.common import (
     decay_end_index,
     estimate_lifetime_from_circular_mean,
@@ -12,7 +13,6 @@ from brighteyes.common import (
     irf_phase_correction,
     phasor,
 )
-from brighteyes.mcs.dataprep import Alignment
 
 from ..equivalence._inputs import periodic_decay
 
@@ -40,9 +40,7 @@ def test_flism_and_calibration_share_one_lifetime_estimator(mode: str) -> None:
             )
         case "birfi":
             expected = estimate_lifetime_from_decay_window(t, reference)
-    result = Alignment.fit_data_with_ref_or_irf(
-        t, data, PERIOD_NS, ref=reference, tau_ref=mode
-    )
+    result = fit_decay(t, data, PERIOD_NS, ref=reference, tau_ref=mode)
     assert result["tau_ref"] == expected
 
 

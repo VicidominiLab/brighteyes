@@ -111,8 +111,6 @@ class OutputBuilder:
     When `output_path` is `None`, the `/output` group is appended directly
     to `data_path`. Pass an explicit `output_path` to copy the input file
     first and write outputs to the copy.
-
-    `shifted_sum_show_progress` is ignored; no progress bar is shown.
     """
 
     def __init__(
@@ -143,7 +141,6 @@ class OutputBuilder:
         shifted_sum_backend: str = "auto",
         shifted_sum_chunk_size: int | None = None,
         shifted_sum_reverse_shifts: bool = True,
-        shifted_sum_show_progress: bool = False,
         compression: str | int | None = "gzip",
         max_block_bytes: int = DEFAULT_MAX_BLOCK_BYTES,
     ) -> None:
@@ -182,7 +179,6 @@ class OutputBuilder:
         select_device(self.shifted_sum_backend)
         self.shifted_sum_chunk_size = shifted_sum_chunk_size
         self.shifted_sum_reverse_shifts = bool(shifted_sum_reverse_shifts)
-        self.shifted_sum_show_progress = bool(shifted_sum_show_progress)
         self.compression = compression
         self.max_block_bytes = int(max_block_bytes)
 
@@ -1345,7 +1341,6 @@ class OutputBuilder:
                     reverse_shifts=self.shifted_sum_reverse_shifts,
                     device=self.shifted_sum_backend,
                     chunk_size=self.shifted_sum_chunk_size,
-                    show_progress=self.shifted_sum_show_progress,
                 )
                 expected_shape = (
                     output_shape[:2] + (y1 - y0, output_shape[3]) + output_shape[4:]
@@ -1489,7 +1484,6 @@ class OutputBuilder:
             reverse_shifts=self.shifted_sum_reverse_shifts,
             device=self.shifted_sum_backend,
             chunk_size=self.shifted_sum_chunk_size,
-            show_progress=self.shifted_sum_show_progress,
         )
         if output_id in output_group:
             del output_group[output_id]
