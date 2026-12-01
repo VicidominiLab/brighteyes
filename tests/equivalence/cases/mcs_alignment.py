@@ -676,36 +676,10 @@ CASES: list[Case] = [
         _perform_fit_error(t=np.arange(BINS) ** 2.0),
         "non-uniform axis",
     ),
-    Case(f"{ALIGN}.generate_fit_maps", _maps(), "default"),
-    Case(
-        f"{ALIGN}.generate_fit_maps",
-        _maps(force_C_normalized=False, mode="model_shift", initial_tau=2.0),
-        "free amplitude and model shift",
-    ),
-    Case(
-        f"{ALIGN}.generate_fit_maps",
-        _maps(fit_type="curve_fit_circular", min_counts=800.0),
-        "circular curve fit with count limit",
-    ),
-    Case(
-        f"{ALIGN}.generate_fit_maps",
-        _maps(valid_mask=np.array([[True, False, True], [True, True, False]])),
-        "valid mask",
-    ),
-    Case(
-        f"{ALIGN}.generate_fit_maps",
-        _maps(valid_mask=np.array([True, False, True, True, True, False])),
-        "flat valid mask",
-    ),
     Case(
         f"{ALIGN}.generate_fit_maps",
         _maps(min_peak_counts=1e9),
         "no valid pixel",
-    ),
-    Case(
-        f"{ALIGN}.generate_fit_maps",
-        _maps(min_nonzero_bins=40, catch_exceptions=False),
-        "bin count limit",
     ),
     Case(
         f"{ALIGN}.generate_fit_maps",

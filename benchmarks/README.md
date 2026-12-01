@@ -16,18 +16,22 @@ uv run python benchmarks/run.py --device cpu --repeat 3 --output timings.json
 ```
 
 The device option reaches only the functions that take a device, which are
-`birfi` and `reconstruct_max_likelihood` today; the others run on the CPU
-either way. With `--device gpu` those two run on the first CUDA device, and
-the run stops before the first timing when torch finds no CUDA device.
+`fit_lifetime_maps`, `birfi` and `reconstruct_max_likelihood` today; the
+others run on the CPU either way. With `--device gpu` those three run on the
+first CUDA device, and the run stops before the first timing when torch finds
+no CUDA device.
 
 `--repeat` sets how many timed calls each script makes. One untimed call comes
 before them, because the first call also loads libraries and fills caches,
 which no later call repeats. The JSON file records the device
 the run used, the versions of torch and NumPy, and for each script the inputs
-it built and the seconds of each timed call.
+it built and the seconds of each timed call. `lifetime_fit_maps.py` fits the
+same image twice, once with `fit_type="likelihood"` and once with
+`fit_type="curve_fit"`, so its seconds are listed under the name of each fit
+type.
 
-A full run takes several minutes, and the lifetime fit spreads its pixels over
-every core. Run it on a machine that has nothing else to do, or in CI.
+A full run takes several minutes, so run it on a machine that has nothing else
+to do, or in CI.
 
 ## Running them in CI
 
@@ -52,7 +56,8 @@ together, and repeat both runs before trusting a small difference.
 
 A new script follows the same shape. It defines `INPUTS`, the names of what
 it builds its input from, and a function `benchmark(device, repeat)` that
-returns the timings of `time_call` from `_timing.py`. Adding the module to
+returns the timings of `time_call` from `_timing.py`, or a dictionary of them
+by name when it times one function in more than one way. Adding the module to
 `BENCHMARKS` in `run.py` includes it in every run.
 
 Python runs `run.py` with this folder first on its import path, so `run.py`
