@@ -473,6 +473,39 @@ def test_circular_output_writes_matching_circular_axes(tmp_path: Path) -> None:
         assert metadata_attrs["output_circular_point_count"] == 3
 
 
+def test_output_attributes_name_only_current_functions(tmp_path: Path) -> None:
+    """Write provenance and descriptions without the names the move removed."""
+    input_path = tmp_path / "input.h5"
+    trace = np.ones((4, 2))
+    with h5py.File(input_path, "w") as h5:
+        h5.create_dataset("raw/spad", data=np.ones((1, 1, 1, 1, 4, 2), np.uint16))
+        h5.create_group("raw/metadata")
+        h5.create_dataset("raw/axes/digital_time_ns", data=np.arange(4, dtype=float))
+        calibration_group = h5.create_group("calibration/results/spad")
+        calibration_group.attrs["time_bin_ns"] = 1.0
+        calibration_group.attrs["laser_period_ns"] = 12.5
+        calibration_group.create_dataset("channels/index", data=[0, 1])
+        calibration_group.create_dataset("timing/channel_skew_bins", data=[0.0, 0.0])
+        calibration_group.create_dataset("aligned/irf_trace", data=trace)
+        calibration_group.create_dataset("aligned/reference_trace", data=trace)
+
+    OutputBuilder(
+        input_path, create_virtual_channels=False, shifted_sum_backend="cpu"
+    ).build()
+
+    texts: list[str] = []
+    with h5py.File(input_path, "r") as h5:
+        h5["output"].visititems(
+            lambda _, node: texts.extend(
+                value for value in node.attrs.values() if isinstance(value, str)
+            )
+        )
+    assert "OutputBuilder.build" in texts
+    assert not [text for text in texts if "H5OutputBuilder" in text]
+    assert not [text for text in texts if "Alignment." in text]
+    assert any("sum_shifted_channels(" in text for text in texts)
+
+
 def test_builder_rejects_an_unknown_device_before_it_builds(tmp_path: Path) -> None:
     """Refuse an unknown shifted-sum device when the builder is created."""
     with pytest.raises(ValueError, match="device must be"):

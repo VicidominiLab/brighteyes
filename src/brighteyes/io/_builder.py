@@ -246,7 +246,7 @@ class OutputBuilder:
         self._set_attrs(
             provenance_group,
             {
-                "command": "H5OutputBuilder.build",
+                "command": "OutputBuilder.build",
                 **self._source_file_hash_attrs(run_group.file),
             },
         )
@@ -1932,7 +1932,7 @@ class OutputBuilder:
             "channel-skew-corrected sum of SPAD digital detector counts",
             (
                 "SPAD sum_channels_with_skew_correction output produced with "
-                "Alignment.sum_channel_applying_shifts(data, channel_skew)."
+                "sum_shifted_channels(data, channel_skew)."
             ),
         )
         self._create_common_shifted_calibration_trace(
@@ -1949,7 +1949,7 @@ class OutputBuilder:
             "channel-skew-corrected summed IRF trace",
             (
                 "Common IRF trace produced from aligned/irf_trace using "
-                "Alignment.sum_channel_applying_shifts(trace, channel_skew)."
+                "sum_shifted_channels(trace, channel_skew)."
             ),
         )
         self._create_common_shifted_calibration_trace(
@@ -1966,7 +1966,7 @@ class OutputBuilder:
             "channel-skew-corrected summed reference trace",
             (
                 "Common reference trace produced from aligned/reference_trace "
-                "using Alignment.sum_channel_applying_shifts(trace, channel_skew)."
+                "using sum_shifted_channels(trace, channel_skew)."
             ),
         )
 
@@ -1985,7 +1985,7 @@ class OutputBuilder:
                     "channel-skew-corrected sum of auxiliary digital FIFO counts",
                     (
                         "Auxiliary sum_channels_with_skew_correction output produced with "
-                        "Alignment.sum_channel_applying_shifts(data, channel_skew)."
+                        "sum_shifted_channels(data, channel_skew)."
                     ),
                 )
             else:
