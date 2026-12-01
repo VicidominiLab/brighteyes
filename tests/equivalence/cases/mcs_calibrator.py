@@ -5,11 +5,15 @@ import warnings
 from collections.abc import Callable
 from importlib import import_module
 from pathlib import Path
+from types import ModuleType, SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
 import h5py
 import numpy as np
+
+from brighteyes.io import OutputBuilder
+from brighteyes.mcs.dataprep import H5DataCalibrator, calibrate_h5_file
 
 from .._capture import error, printed, warned
 from .._h5_dump import h5_contents
@@ -18,6 +22,17 @@ from .._registry import Case
 
 CAL = "brighteyes_mcs_dataprep.h5_data_calibrator"
 CREATED_AT = frozenset({"created_utc", "created_at_iso8601"})
+
+
+def _side(f: Any) -> ModuleType | SimpleNamespace:
+    """Return the calibrator, builder and calibration function on the side of `f`."""
+    if f.__module__.startswith("brighteyes."):
+        return SimpleNamespace(
+            H5DataCalibrator=H5DataCalibrator,
+            H5OutputBuilder=OutputBuilder,
+            calibrate_h5_file=calibrate_h5_file,
+        )
+    return import_module(f.__module__)
 
 
 def _snapshot(folder: Path) -> dict[str, Any]:
@@ -94,7 +109,7 @@ def _calibrate(**kwargs: Any) -> Callable[[Any], Any]:
     def call(f: Callable[..., Any]) -> Any:
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
-            instance, _ = _calibrator(import_module(f.__module__), folder, kwargs)
+            instance, _ = _calibrator(_side(f), folder, kwargs)
             returned, caught = warned(lambda: f(instance))
             return Path(returned).name, caught, _snapshot(folder)
 
@@ -105,7 +120,7 @@ def _calibrate_error(**kwargs: Any) -> Callable[[Any], Any]:
     def call(f: Callable[..., Any]) -> Any:
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
-            instance, _ = _calibrator(import_module(f.__module__), folder, kwargs)
+            instance, _ = _calibrator(_side(f), folder, kwargs)
             return error(lambda: f(instance))
 
     return call
@@ -197,7 +212,7 @@ def _built(
     def call(f: Callable[..., Any]) -> Any:
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
-            module = import_module(f.__module__)
+            module = _side(f)
             path = _source(module, folder, source)
             options = dict(kwargs)
             if output_name is not None:
@@ -232,7 +247,7 @@ def _build_error(source: str = "calibrated", **kwargs: Any) -> Callable[[Any], A
     def call(f: Callable[..., Any]) -> Any:
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
-            module = import_module(f.__module__)
+            module = _side(f)
             path = _source(module, folder, source)
             return error(lambda: f(module.H5OutputBuilder(path, **kwargs)))
 
@@ -276,10 +291,6 @@ def _builder_instance(cls: Callable[..., Any]) -> Any:
                 aux_channels=[2],
                 include_aux_sum=False,
                 include_aux_shifted_sum=False,
-                create_sum=False,
-                create_sum_using_shift=False,
-                sum_run_id="x",
-                sum_using_shift_run_id="y",
             )
         )
         return (
@@ -291,35 +302,12 @@ def _builder_instance(cls: Callable[..., Any]) -> Any:
         )
 
 
-def _alias_properties(prop: property) -> Any:
-    cls = import_module(prop.fget.__module__).H5OutputBuilder
-    with tempfile.TemporaryDirectory() as name:
-        builder = cls(Path(name) / "file.h5")
-
-        def exercise() -> list[Any]:
-            values = []
-            for alias, value in (
-                ("create_sum", False),
-                ("create_sum_using_shift", False),
-                ("create_sum_shifted", True),
-                ("sum_run_id", "run_a"),
-                ("sum_using_shift_run_id", "run_b"),
-            ):
-                values.append(getattr(builder, alias))
-                setattr(builder, alias, value)
-                values.append(getattr(builder, alias))
-            return values
-
-        values, caught = warned(exercise)
-        return values, caught, vars(builder)["create_sum_channels"]
-
-
 def _functions(
     f: Callable[..., Any], output_name: str | None = None, **kwargs: Any
 ) -> tuple[str, Any, Any]:
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
-        module = import_module(f.__module__)
+        module = _side(f)
         path = _calibrated_file(module, folder)
         output = folder / output_name if output_name is not None else None
         returned, caught = warned(lambda: f(path, output, **kwargs))
@@ -743,12 +731,12 @@ CASES: list[Case] = [
     Case(
         f"{CAL}:H5OutputBuilder.build",
         _built(
-            create_sum=False,
-            create_sum_using_shift=True,
-            sum_using_shift_run_id="aliased",
+            create_sum_channels=False,
+            create_sum_channels_with_skew_correction=True,
+            sum_channels_with_skew_correction_run_id="aliased",
             primary_data_key="raw/spad",
         ),
-        "deprecated aliases",
+        "renamed run",
     ),
     Case(
         f"{CAL}:H5OutputBuilder.build",
@@ -769,9 +757,6 @@ CASES: list[Case] = [
         f"{CAL}:H5OutputBuilder.build",
         _build_error(channels=[20]),
         "channel out of range",
-    ),
-    Case(
-        f"{CAL}:H5OutputBuilder.create_sum", _alias_properties, "deprecated properties"
     ),
     Case(
         f"{CAL}:build_h5_output",

@@ -11,6 +11,8 @@ import numpy as np
 import pandas as pd
 from matplotlib import pyplot as plt
 
+from brighteyes.io import OutputProduct
+
 from .._capture import error as _error
 from .._h5_dump import h5_contents
 from .._inputs import mcs_h5_file, periodic_decay
@@ -70,9 +72,16 @@ def _in_folder(use: Callable[[Any, Path], Any]) -> Callable[[Any], Any]:
     return call
 
 
-def _products(module: Any) -> list[Any]:
+def _product_class(f: Callable[..., Any]) -> Any:
+    """Return the output product class on the side of `f`."""
+    if f.__module__.startswith("brighteyes."):
+        return OutputProduct
+    return import_module(f.__module__).H5OutputProduct
+
+
+def _products(product: Any) -> list[Any]:
     return [
-        module.H5OutputProduct(
+        product(
             "spad",
             np.arange(24, dtype=np.float64).reshape(2, 3, 4),
             {
@@ -82,12 +91,8 @@ def _products(module: Any) -> list[Any]:
                 "units": None,
             },
         ),
-        module.H5OutputProduct(
-            "fit_maps/tau", np.linspace(1, 2, 6).reshape(2, 3), compression=None
-        ),
-        module.H5OutputProduct(
-            "scalar", np.float64(3.5), {"where": Path("a") / "b"}, chunks=None
-        ),
+        product("fit_maps/tau", np.linspace(1, 2, 6).reshape(2, 3), compression=None),
+        product("scalar", np.float64(3.5), {"where": Path("a") / "b"}, chunks=None),
     ]
 
 
@@ -99,7 +104,7 @@ def _written(
 ) -> Callable[[Any], Any]:
     def use(f: Callable[..., Any], folder: Path) -> Any:
         source = mcs_h5_file(folder / "source.h5")
-        module = import_module(f.__module__)
+        product = _product_class(f)
         options = dict(kwargs)
         if output_name is not None:
             options["output_path"] = folder / output_name
@@ -107,7 +112,7 @@ def _written(
             f(
                 source,
                 "tool",
-                products(module) if products is not None else {"x": np.ones(3)},
+                products(product) if products is not None else {"x": np.ones(3)},
                 **options,
             )
             for _ in range(times)
@@ -131,12 +136,8 @@ def _write_error(**kwargs: Any) -> Callable[[Any], Any]:
     return _in_folder(use)
 
 
-def _extra_products(module: Any) -> list[Any]:
-    return [
-        module.H5OutputProduct(
-            "image", np.arange(12.0).reshape(3, 4), {"data_role": "image"}
-        )
-    ]
+def _extra_products(product: Any) -> list[Any]:
+    return [product("image", np.arange(12.0).reshape(3, 4), {"data_role": "image"})]
 
 
 def _ensure_output_group(f: Callable[..., Any]) -> Any:
@@ -430,7 +431,10 @@ def _error_of(*args: Any, **kwargs: Any) -> Callable[[Any], Any]:
 CASES: list[Case] = [
     Case(
         f"{WRITERS}:H5OutputProduct",
-        lambda cls: (cls("a", np.ones(2)), cls("b", [1, 2], {"k": 1}, None, 5)),
+        lambda cls: (
+            vars(cls("a", np.ones(2))),
+            vars(cls("b", [1, 2], {"k": 1}, None, 5)),
+        ),
     ),
     Case(f"{WRITERS}:ensure_output_group", _ensure_output_group),
     Case(f"{WRITERS}:resolve_output_run_id", _resolve_run_id),

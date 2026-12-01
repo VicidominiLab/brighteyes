@@ -4,7 +4,7 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-from brighteyes.mcs.reader import reader_legacy
+from brighteyes.io import load_legacy
 
 
 def _write_minimal_v006_file(path: Path) -> np.ndarray:
@@ -46,9 +46,9 @@ def test_load_v006_analog_aliases(tmp_path: Path) -> None:
     path = tmp_path / "minimal_v006.h5"
     analog = _write_minimal_v006_file(path)
 
-    data, metadata = reader_legacy.load(path, key="analog")
+    data, metadata = load_legacy(path, key="analog")
     np.testing.assert_array_equal(data, analog)
     assert metadata.version == "0.0.6"
 
-    data, _ = reader_legacy.load(path, key="data_analog")
+    data, _ = load_legacy(path, key="data_analog")
     np.testing.assert_array_equal(data, analog)

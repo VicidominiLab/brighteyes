@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 import torch
 
-from brighteyes.mcs.reader import load_raw, read_signal
+from brighteyes.io import load_raw, read_signal
 
 from ._compare import assert_same
 from ._inputs import mcs_h5_file
@@ -171,7 +171,10 @@ def test_compare_rejects_unknown_type() -> None:
 
 def test_run_resolves_new_path() -> None:
     """Map each old package prefix to its new location."""
-    assert new_path("brighteyes_ism.dataio.mcs:x") == "brighteyes.imaging.io.mcs:x"
+    assert (
+        new_path("brighteyes_ism.simulation.utils:x")
+        == "brighteyes.imaging.simulation.utils:x"
+    )
     assert (
         new_path("brighteyes_ism.analysis.APR_lib:APR")
         == "brighteyes.imaging.extraction.apr:APR"
@@ -181,10 +184,11 @@ def test_run_resolves_new_path() -> None:
 
 def test_new_path_maps_the_new_packages() -> None:
     """Map each moved package prefix to its location and refuse a lookalike name."""
-    assert (
-        new_path("brighteyes_mcs_reader.reader:read_signal")
-        == "brighteyes.mcs.reader.reader:read_signal"
+    assert new_path("brighteyes_mcs_reader.reader:read_signal") == (
+        "brighteyes.io:read_signal"
     )
+    with pytest.raises(ValueError):
+        new_path("brighteyes_mcs_reader.reader:x")
     assert (
         new_path("brighteyes_mcs_dataprep.h5_output_writers:x")
         == "brighteyes.mcs.dataprep.h5_output_writers:x"

@@ -15,7 +15,7 @@ license-files = [
   "src/brighteyes/imaging/psf/sim/LICENSE-psf-generator",
   "src/brighteyes/imaging/psf/sim/LICENSE-torchvision",
   "src/brighteyes/imaging/psf/sim/LICENSE-zernikepy",
-  "src/brighteyes/mcs/reader/LICENSE",
+  "src/brighteyes/io/LICENSE-mcs-reader",
 ]
 authors = [
   { name = "Alessandro Zunino", email = "alessandro.zunino@iit.it" },

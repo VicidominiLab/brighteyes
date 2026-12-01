@@ -29,8 +29,9 @@ def error(call: Callable[..., Any]) -> str:
 def warned(call: Callable[..., Any]) -> tuple[Any, list[tuple[str, str]]]:
     """Return the result of `call` with the category and text of each warning it issued.
 
-    The text has the old module name of the MCS reader replaced by its new
-    one, because the move rewrote it inside a warning message. The warning
+    The text has the old module name of the MCS reader replaced by the name
+    of the package that now reads the file, because the move rewrote it
+    inside a warning message. The warning
     the old channel sum gave when it fell back to the CPU is left out,
     because the device choice now falls back without one.
     """
@@ -40,7 +41,9 @@ def warned(call: Callable[..., Any]) -> tuple[Any, list[tuple[str, str]]]:
     return result, [
         (
             item.category.__name__,
-            str(item.message).replace("brighteyes_mcs_reader", "brighteyes.mcs.reader"),
+            str(item.message).replace(
+                "brighteyes_mcs_reader.reader_legacy", "brighteyes.io"
+            ),
         )
         for item in record
         if not str(item.message).startswith(CPU_FALLBACK)

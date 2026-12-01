@@ -9,6 +9,8 @@ from typing import Any
 import h5py
 import numpy as np
 
+from brighteyes.io import load_legacy_metadata
+
 from .._capture import error as _error
 from .._capture import printed as _printed
 from .._capture import warned as _warned
@@ -18,21 +20,22 @@ from .._registry import Case
 READER = "brighteyes_mcs_reader.reader"
 LEGACY = "brighteyes_mcs_reader.reader_legacy"
 
-PROPERTIES = (
-    "pxdwelltime",
-    "frametime",
-    "framerate",
-    "dx",
-    "dy",
-    "dz",
-    "pxszizes",
-    "pxsizes",
-    "nmicroim",
-    "ndatapoints",
-    "duration",
-    "dfd_freq",
-    "dfd_nbins",
-)
+# each property of the original metadata, with its name on the moved class
+PROPERTIES = {
+    "pxdwelltime": "pixel_dwell_time",
+    "frametime": "frame_time",
+    "framerate": "frame_rate",
+    "dx": "dx",
+    "dy": "dy",
+    "dz": "dz",
+    "pxszizes": "pixel_sizes",
+    "pxsizes": "pixel_sizes",
+    "nmicroim": "microimage_count",
+    "ndatapoints": "word_count",
+    "duration": "duration",
+    "dfd_freq": "dfd_frequency",
+    "dfd_nbins": "dfd_bin_count",
+}
 
 
 def _run(
@@ -58,8 +61,10 @@ def _fails(
 
 
 def _properties(metadata: Any) -> dict[str, Any]:
+    moved = type(metadata).__module__.startswith("brighteyes.")
     return {
-        name: _warned(lambda name=name: getattr(metadata, name)) for name in PROPERTIES
+        old: _warned(lambda name=new if moved else old: getattr(metadata, name))
+        for old, new in PROPERTIES.items()
     }
 
 
@@ -75,8 +80,11 @@ def _metadata_of(build: Callable[[Path], Path]) -> Callable[[Callable[..., Any]]
 def _printed_metadata(f: Callable[..., Any]) -> Any:
     with tempfile.TemporaryDirectory() as folder:
         path = mcs_legacy_h5_file(Path(folder) / "file.h5")
-        with h5py.File(path, "r") as handle:
-            metadata = import_module(f.__module__).MCSMetadata(handle)
+        if f.__module__.startswith("brighteyes."):
+            metadata = load_legacy_metadata(path)
+        else:
+            with h5py.File(path, "r") as handle:
+                metadata = import_module(f.__module__).MCSMetadata(handle)
         return _printed(lambda: f(metadata))
 
 
