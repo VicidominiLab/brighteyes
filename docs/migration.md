@@ -106,6 +106,31 @@ new name takes the same arguments as before unless a table says otherwise.
 | `Tools_lib.sigmoid` | `radial_sigmoid` |
 | `brighteyes_flism.tools_phasor.fourier_shift` | `shift_fourier` |
 
+Two of the merged helpers give different numbers from the copy they replace.
+`shift_linear` keeps the body of `Alignment.linear_shift`, which treats the
+histogram as periodic: a bin shifted in across the start interpolates between
+the last bin and the first. FLISM's `linear_shift` interpolated the last bin
+with itself there, so for a fractional shift one bin differs; without
+`cyclic`, FLISM's copy repeated the edge values, where `shift_linear` fills
+them with 0. `bin_pixels` sums every pixel of each block, where
+`sum_adjacent_pixel` added only the pixels on the block's diagonal, and it
+crops each spatial axis to a multiple of the block size by its own length.
+`shift_fourier` also accepts a 1D histogram, which made `fourier_shift` raise
+`NameError`.
+
+The two `hann2d` functions took their size in different forms, and
+`hann_window_2d` takes the number of rows first in one tuple:
+
+```python
+# Before
+window = FRC_lib.hann2d(width, height)
+window = APR_lib.hann2d(image.shape)
+
+# After
+window = hann_window_2d((height, width))
+window = hann_window_2d(image.shape[:2])
+```
+
 The decay models, lifetime estimators, phasor functions and Gaussian fits
 moved to `brighteyes.common` as well:
 
@@ -163,9 +188,6 @@ follow from the merge:
   warning. `calculate_phasor` gave 0 for such a channel of a (time, channel)
   stack at `threshold=0`.
 
-`phasor` with a `time_axis` other than the last now transforms along that
-axis; the original transformed the wrong axis there.
-
 ```python
 # Before
 phasors = calculate_phasor(histograms)  # histograms of shape (time, channel)
@@ -174,35 +196,13 @@ phasors = calculate_phasor(histograms)  # histograms of shape (time, channel)
 phasors = phasor(histograms, threshold=1, time_axis=0)
 ```
 
+`phasor` with a `time_axis` other than the last now transforms along that
+axis; the original transformed the wrong axis there.
+
 The packages `brighteyes_flism` and `brighteyes_mcs_dataprep` also exported
 some of these names at their top level, such as `centroid`, `linear_shift`,
 `calculate_tau_phi` and `normalize_histogram`. Those names come from
 `brighteyes.common` as well.
-
-Two of the merged helpers give different numbers from the copy they replace.
-`shift_linear` keeps the body of `Alignment.linear_shift`, which treats the
-histogram as periodic: a bin shifted in across the start interpolates between
-the last bin and the first. FLISM's `linear_shift` interpolated the last bin
-with itself there, so for a fractional shift one bin differs; without
-`cyclic`, FLISM's copy repeated the edge values, where `shift_linear` fills
-them with 0. `bin_pixels` sums every pixel of each block, where
-`sum_adjacent_pixel` added only the pixels on the block's diagonal, and it
-crops each spatial axis to a multiple of the block size by its own length.
-`shift_fourier` also accepts a 1D histogram, which made `fourier_shift` raise
-`NameError`.
-
-The two `hann2d` functions took their size in different forms, and
-`hann_window_2d` takes the number of rows first in one tuple:
-
-```python
-# Before
-window = FRC_lib.hann2d(width, height)
-window = APR_lib.hann2d(image.shape)
-
-# After
-window = hann_window_2d((height, width))
-window = hann_window_2d(image.shape[:2])
-```
 
 ## Choose the device
 
@@ -214,7 +214,8 @@ runs on the first CUDA device, so it raises `RuntimeError` on a machine without
 CUDA. Any other string raises `ValueError`, and a `torch.device` is used as
 given.
 
-The arguments it replaces had several names, and each read its value its own way:
+The arguments it replaces had several names, and each read its value its own
+way:
 
 | Function | Before | After |
 | --- | --- | --- |
