@@ -113,6 +113,30 @@ as before:
 `amd_update_fft` and `amd_stop` of `s2ism.s2ism` are no longer public, because
 they are inner steps of the reconstruction.
 
+The two pixel fits of focusISM became one, `brighteyes.imaging.focus_ism.fit_pixel`.
+It fits the weight and the width of the background, as `pixel_fit_2` did,
+unless you pass the width as `sigma_B`, in which case it fits the weight
+alone, as `pixel_fit_1` did. It always returns four values, the background,
+the focused signal, the width of the background and the r2 of the fit, so a
+call of `pixel_fit_1` takes one more value:
+
+```python
+# Before
+background, signal, r2 = pixel_fit_1(pixel, sigma_A, sigma_B)
+background, signal, width, r2 = pixel_fit_2(pixel, sigma_A)
+
+# After
+background, signal, _, r2 = fit_pixel(pixel, sigma_A, sigma_B=sigma_B)
+background, signal, width, r2 = fit_pixel(pixel, sigma_A)
+```
+
+A pixel whose fit fails no longer stops the run or hides its counts. When the
+fit does not converge, or meets a value that is not finite, `fit_pixel`
+returns the pixel's counts as background, with a zero signal, a width of 0
+and an r2 of 0. `pixel_fit_2` returned the pixel divided by its count there,
+and `pixel_fit_1` raised the error, which ended a whole `focusISM` run. Any
+other error still raises.
+
 ## Shared helpers in `brighteyes.common`
 
 The original packages each carried their own copy of a few helpers, such as
