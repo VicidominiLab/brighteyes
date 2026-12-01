@@ -6,17 +6,18 @@ root with that group, naming the directory to write to:
 
     uv run --group reference python scripts/capture_phase3_references.py tests/data/phase3
 
-Each file holds the inputs, the results and the name and version of the
-package that computed them. A capture already in the directory is kept, so
+Each file holds the inputs, the results and the name, version and git commit
+of the package that computed them. A capture already in the directory is kept, so
 only missing files are written.
 """
 
 import argparse
 import importlib
+import json
 import os
 import tempfile
 from collections.abc import Callable
-from importlib.metadata import version
+from importlib.metadata import distribution
 from pathlib import Path
 from typing import Any, cast
 
@@ -44,9 +45,16 @@ Arrays = dict[str, np.ndarray]
 Alignment = importlib.reload(alignment).Alignment
 
 
-def source(distribution: str) -> np.ndarray:
-    """Name the installed distribution that produced a capture."""
-    return np.array(f"{distribution} {version(distribution)}")
+def source(name: str) -> np.ndarray:
+    """Name the installed distribution that produced a capture.
+
+    A distribution installed from git is named with the commit it was built from.
+    """
+    installed = distribution(name)
+    direct_url = json.loads(installed.read_text("direct_url.json") or "{}")
+    commit = direct_url.get("vcs_info", {}).get("commit_id")
+    suffix = f" commit {commit}" if commit else ""
+    return np.array(f"{name} {installed.version}{suffix}")
 
 
 def time_axis() -> np.ndarray:
