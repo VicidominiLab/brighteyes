@@ -1,257 +1,241 @@
 # Origin: VicidominiLab/BrightEyes-FLISM, src/brighteyes_flism/flism_data.py at 85f0d96.
-"""Legacy FLIM data containers."""
+"""The global histograms of a FLIM sample and of its reference, and their phasors."""
 
 from __future__ import annotations
 
 import warnings
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 import h5py
 import numpy as np
 from numpy.typing import NDArray
 
-from ...common import phasor
+from ...common import correct_phasor, phasor
 from ...io import load_legacy_metadata
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from ...io import MCSMetadata
+
 FloatArray = NDArray[np.float64]
 ComplexArray = NDArray[np.complex128]
 
+SPAD_DATA_KEYS = ("raw/spad", "data")
+AUX_DATA_KEYS = ("raw/aux", "data_channels_extra")
 
+
+@dataclass(frozen=True, eq=False, kw_only=True)
 class FlimData:
-    """Container for global FLIM histograms and phasor-based calibration helpers."""
+    """The global histograms of a FLIM sample and of its reference.
 
-    SPAD_DATA_KEYS = ("raw/spad", "data")
-    AUX_DATA_KEYS = ("raw/aux", "data_channels_extra")
-    PRIMARY_DATA_KEYS = SPAD_DATA_KEYS
-    EXTRA_DATA_KEYS = AUX_DATA_KEYS
+    [`load_flim_data`][brighteyes.imaging.flism.load_flim_data] reads them
+    from MCS files.
 
-    def __init__(
-        self,
-        data_path: str | None = None,
-        data_path_irf: str | None = None,
-        freq_exc: float = 41.48e6,
-        correction_coeff: complex
-        | Sequence[float]
-        | np.ndarray[Any, Any]
-        | None = None,
-        step_size: int | None = None,
-        sub_image_dim: int = 100,
-        pre_filter: str | float | None = None,
-    ) -> None:
-        """Load data, aggregate histograms, and initialize phasor state."""
-        self.phasor_laser: complex | ComplexArray = 0.0j
-        self.phasor_laser_irf: complex | ComplexArray = 0.0j
-        self.freq_exc: float = freq_exc
+    Attributes
+    ----------
+    data_hist, data_hist_irf
+        The (time, channel) histogram of the sample and of the reference,
+        summed over every other axis.
+    data_laser_hist, data_laser_hist_irf
+        The histogram of the laser channel of the sample and of the reference.
+    metadata, metadata_irf
+        The metadata of the sample file and of the reference file.
+    freq_exc
+        The excitation frequency, in hertz.
+    correction_coeff
+        A phasor correction coefficient, or None.
+    """
 
-        self.sub_image_dim: int = sub_image_dim
-        self.data: h5py.File | None = None
-        self.data_irf: h5py.File | None = None
-        self.sliced_data: FloatArray | None = None
-        self.bin_number: int = 81
-        self.channel_number: int = 25
+    data_hist: FloatArray
+    data_hist_irf: FloatArray
+    data_laser_hist: FloatArray
+    data_laser_hist_irf: FloatArray
+    metadata: MCSMetadata | None = None
+    metadata_irf: MCSMetadata | None = None
+    freq_exc: float = 41.48e6
+    correction_coeff: complex | None = None
+    step_size: int | None = None
+    sub_image_dim: int = 100
 
-        if data_path is not None:
-            with h5py.File(data_path, "r") as hf:
-                img = self._first_dataset(hf, self.SPAD_DATA_KEYS, "SPAD data")
-                self.bin_number = img.shape[-2]
-                self.channel_number = img.shape[-1]
 
-        self.data_hist: FloatArray = np.zeros((self.bin_number, self.channel_number))
-        self.data_hist_irf: FloatArray = np.zeros(
-            (self.bin_number, self.channel_number)
+def load_flim_data(
+    data_path: str,
+    reference_path: str | None = None,
+    freq_exc: float = 41.48e6,
+    correction_coeff: complex | Sequence[float] | np.ndarray[Any, Any] | None = None,
+    step_size: int | None = None,
+    sub_image_dim: int = 100,
+    pre_filter: str | float | None = None,
+) -> FlimData:
+    """Read the global histograms of a FLIM sample, and of its reference if given.
+
+    Without a reference, its histograms are zeros. `pre_filter` changes both
+    histograms the same way: `"normalize"` scales each channel to the range
+    [0, 1], and a number sets every bin below that fraction of its channel's
+    maximum to the inverse of the largest such bin. A list or an array of two
+    values as `correction_coeff` gives its real and its imaginary part.
+
+    Warns
+    -----
+    RuntimeWarning
+        If `pre_filter` is neither a string nor a number.
+    """
+    data_hist, data_laser_hist = _read_histograms(data_path, "SPAD data")
+    metadata = load_legacy_metadata(data_path)
+    if reference_path is not None:
+        data_hist_irf, data_laser_hist_irf = _read_histograms(
+            reference_path, "SPAD IRF data"
         )
-        self.data_laser_hist: FloatArray = np.zeros(self.bin_number)
-        self.data_laser_hist_irf: FloatArray = np.zeros(self.bin_number)
-        self.data_laser_hist_non_sliced: FloatArray | None = None
-        self.metadata: Any = None
-        self.metadata_irf: Any = None
-        self.calib_ref: Any = None
-        self.phasors: ComplexArray | None = None
-        self.phasors_global: ComplexArray | None = None
-        self.phasors_global_irf: ComplexArray | None = None
-        self.shift_term: int = 0
-        self.correction_coeff: complex | ComplexArray | None = None
-        self.step_size: int | None = step_size
+        metadata_irf = load_legacy_metadata(reference_path)
+    else:
+        data_hist_irf = np.zeros(data_hist.shape)
+        data_laser_hist_irf = np.zeros(data_hist.shape[0])
+        metadata_irf = None
 
-        if data_path is not None:
-            if data_path_irf is not None:
-                self.load_data_irf(data_path_irf)
-            self.load_data(data_path)
-            if pre_filter is not None:
-                if isinstance(pre_filter, str):
-                    if pre_filter == "normalize":
-                        self.data_hist = (
-                            self.data_hist - np.nanmin(self.data_hist.T, axis=1)
-                        ) / (
-                            np.nanmax(self.data_hist.T, axis=1)
-                            - np.nanmin(self.data_hist.T, axis=1)
-                        )
-                        self.data_hist_irf = (
-                            self.data_hist_irf - np.nanmin(self.data_hist_irf.T, axis=1)
-                        ) / (
-                            np.nanmax(self.data_hist_irf.T, axis=1)
-                            - np.nanmin(self.data_hist_irf.T, axis=1)
-                        )
-                elif isinstance(pre_filter, (int, float)):
-                    threshold = pre_filter
-                    nnn = self.data_hist / np.max(self.data_hist, axis=0)
-                    nnn[nnn < threshold] = 1.0 / np.max(
-                        self.data_hist[nnn < threshold], axis=0
-                    )
-                    self.data_hist = nnn
-                    mmm = self.data_hist_irf / np.max(self.data_hist_irf, axis=0)
-                    mmm[mmm < threshold] = 1.0 / np.max(
-                        self.data_hist_irf[mmm < threshold], axis=0
-                    )
-                    self.data_hist_irf = mmm
-                else:
-                    # reachable for callers that pass a type the annotation excludes
-                    warnings.warn(  # type: ignore[unreachable]
-                        f"Ignoring unsupported pre_filter value {pre_filter!r}",
-                        RuntimeWarning,
-                        stacklevel=2,
-                    )
-            self.calculate_phasor_global_irf()
-            self.calculate_phasor_global()
-            self.calculate_phasor_laser()
-            self.calculate_phasor_laser_irf()
-
-        if correction_coeff is not None:
-            if isinstance(correction_coeff, (list, np.ndarray)):
-                self.correction_coeff = correction_coeff[0] + 1j * correction_coeff[1]
-            if isinstance(correction_coeff, complex):
-                self.correction_coeff = correction_coeff
-
-    @staticmethod
-    def _first_dataset(
-        handle: h5py.File | h5py.Group, candidates: Sequence[str], label: str
-    ) -> h5py.Dataset:
-        """Find the first matching HDF5 dataset."""
-        for key in candidates:
-            if key in handle and isinstance(handle[key], h5py.Dataset):
-                return handle[key]
-        tried = ", ".join(candidates)
-        raise KeyError(f"could not find {label} dataset; tried {tried}")
-
-    @staticmethod
-    def _sum_to_time_channel(dataset: h5py.Dataset) -> FloatArray:
-        """Sum all axes except time and channel."""
-        if dataset.ndim < 2:
-            raise ValueError(
-                f"dataset must have time and channel as final axes, got {dataset.shape}"
+    match pre_filter:
+        case None:
+            pass
+        case str() | int() | float():
+            data_hist = _pre_filter(data_hist, pre_filter)
+            data_hist_irf = _pre_filter(data_hist_irf, pre_filter)
+        case _:
+            # reachable for callers that pass a type the annotation excludes
+            warnings.warn(  # type: ignore[unreachable]
+                f"Ignoring unsupported pre_filter value {pre_filter!r}",
+                RuntimeWarning,
+                stacklevel=2,
             )
-        axes = tuple(range(dataset.ndim - 2))
+
+    coefficient: complex | None = None
+    if isinstance(correction_coeff, (list, np.ndarray)):
+        coefficient = correction_coeff[0] + 1j * correction_coeff[1]
+    if isinstance(correction_coeff, complex):
+        coefficient = correction_coeff
+
+    return FlimData(
+        data_hist=data_hist,
+        data_hist_irf=data_hist_irf,
+        data_laser_hist=data_laser_hist,
+        data_laser_hist_irf=data_laser_hist_irf,
+        metadata=metadata,
+        metadata_irf=metadata_irf,
+        freq_exc=freq_exc,
+        correction_coeff=coefficient,
+        step_size=step_size,
+        sub_image_dim=sub_image_dim,
+    )
+
+
+def _pre_filter(histogram: FloatArray, pre_filter: str | float) -> FloatArray:
+    """Return the histogram normalised as `load_flim_data` describes."""
+    if isinstance(pre_filter, str):
+        if pre_filter != "normalize":
+            return histogram
         return cast(
-            "FloatArray", np.asarray(dataset[...], dtype=np.float64).sum(axis=axes)
+            "FloatArray",
+            (histogram - np.nanmin(histogram.T, axis=1))
+            / (np.nanmax(histogram.T, axis=1) - np.nanmin(histogram.T, axis=1)),
         )
+    scaled = histogram / np.max(histogram, axis=0)
+    scaled[scaled < pre_filter] = 1.0 / np.max(histogram[scaled < pre_filter], axis=0)
+    return cast("FloatArray", scaled)
 
-    @classmethod
-    def _load_aux_laser_histogram(
-        cls, handle: h5py.File | h5py.Group, bin_number: int
-    ) -> FloatArray:
-        """Load and sum the auxiliary laser histogram."""
-        try:
-            aux_data = cls._first_dataset(handle, cls.AUX_DATA_KEYS, "aux data")
-        except KeyError:
-            return np.zeros(bin_number, dtype=np.float64)
-        if aux_data.shape[-1] <= 1:
-            return np.zeros(int(aux_data.shape[-2]), dtype=np.float64)
-        aux_hist = cls._sum_to_time_channel(aux_data)
-        return aux_hist[:, 1]
 
-    _load_extra_laser_histogram = _load_aux_laser_histogram
+def _first_dataset(
+    handle: h5py.File | h5py.Group, candidates: Sequence[str], label: str
+) -> h5py.Dataset:
+    """Find the first matching HDF5 dataset."""
+    for key in candidates:
+        if key in handle and isinstance(handle[key], h5py.Dataset):
+            return handle[key]
+    tried = ", ".join(candidates)
+    raise KeyError(f"could not find {label} dataset; tried {tried}")
 
-    def load_data(self, data_path: str) -> None:
-        """Load sample histograms and metadata."""
-        self.data = h5py.File(data_path)
-        self.metadata = load_legacy_metadata(data_path)
-        image = self._first_dataset(self.data, self.SPAD_DATA_KEYS, "SPAD data")
-        self.data_hist = self._sum_to_time_channel(image)
-        self.data_laser_hist = self._load_aux_laser_histogram(
-            self.data, self.data_hist.shape[0]
+
+def _sum_to_time_channel(dataset: h5py.Dataset) -> FloatArray:
+    """Sum all axes except time and channel."""
+    if dataset.ndim < 2:
+        raise ValueError(
+            f"dataset must have time and channel as final axes, got {dataset.shape}"
         )
+    axes = tuple(range(dataset.ndim - 2))
+    return cast("FloatArray", np.asarray(dataset[...], dtype=np.float64).sum(axis=axes))
 
-    def load_data_irf(self, data_path_irf: str) -> None:
-        """Load reference histograms and metadata."""
-        self.data_irf = h5py.File(data_path_irf)
-        self.metadata_irf = load_legacy_metadata(data_path_irf)
-        image_irf = self._first_dataset(
-            self.data_irf, self.SPAD_DATA_KEYS, "SPAD IRF data"
-        )
-        self.data_hist_irf = self._sum_to_time_channel(image_irf)
-        self.data_laser_hist_irf = self._load_aux_laser_histogram(
-            self.data_irf,
-            self.data_hist_irf.shape[0],
-        )
 
-    def calculate_phasor_global(self) -> ComplexArray:
-        """Calculate global phasors for the sample data."""
-        phasors = phasor(self.data_hist, threshold=1, time_axis=0)
-        self.phasors_global = phasors
-        return phasors
+def _load_aux_laser_histogram(
+    handle: h5py.File | h5py.Group, bin_number: int
+) -> FloatArray:
+    """Load and sum the auxiliary laser histogram."""
+    try:
+        aux_data = _first_dataset(handle, AUX_DATA_KEYS, "aux data")
+    except KeyError:
+        return np.zeros(bin_number, dtype=np.float64)
+    if aux_data.shape[-1] <= 1:
+        return np.zeros(int(aux_data.shape[-2]), dtype=np.float64)
+    aux_hist = _sum_to_time_channel(aux_data)
+    return aux_hist[:, 1]
 
-    def calculate_phasor_global_irf(self) -> ComplexArray:
-        """Calculate global phasors for the reference data."""
-        phasors = phasor(self.data_hist_irf, threshold=1, time_axis=0)
-        self.phasors_global_irf = phasors
-        return phasors
 
-    def calculate_phasor_laser(self) -> ComplexArray:
-        """Calculate the sample laser phasor, as a 0-d array."""
-        phasor_laser = phasor(self.data_laser_hist, threshold=1)
-        self.phasor_laser = phasor_laser
-        return phasor_laser
+def _read_histograms(path: str, label: str) -> tuple[FloatArray, FloatArray]:
+    """Return the summed SPAD histogram and the laser histogram of an MCS file."""
+    with h5py.File(path, "r") as handle:
+        histogram = _sum_to_time_channel(_first_dataset(handle, SPAD_DATA_KEYS, label))
+        return histogram, _load_aux_laser_histogram(handle, histogram.shape[0])
 
-    def calculate_phasor_laser_irf(self) -> ComplexArray:
-        """Calculate the reference laser phasor, as a 0-d array."""
-        phasor_laser_irf = phasor(self.data_laser_hist_irf, threshold=1)
-        self.phasor_laser_irf = phasor_laser_irf
-        return phasor_laser_irf
 
-    def calculate_correction_coeff(
-        self, dfd_freq: float = 41.48e6, tau: float = 10e-9
-    ) -> ComplexArray:
-        """Calculate and store the phasor correction coefficient."""
-        dfd_time = 1.0 / dfd_freq
+def global_phasor(flim: FlimData, reference: bool = False) -> ComplexArray:
+    """Return the phasor of each channel of the sample, or of the reference."""
+    histogram = flim.data_hist_irf if reference else flim.data_hist
+    return phasor(histogram, threshold=1, time_axis=0)
 
-        phasors_global = cast("ComplexArray", self.phasors_global)
-        ppp = phasors_global / abs(phasors_global)
 
-        theta = 2 * np.pi * tau / dfd_time
-        DeltaM = np.abs(phasors_global) / np.abs(np.cos(theta))
+def laser_phasor(flim: FlimData, reference: bool = False) -> ComplexArray:
+    """Return the phasor of the laser histogram, as a 0-d array."""
+    histogram = flim.data_laser_hist_irf if reference else flim.data_laser_hist
+    return phasor(histogram, threshold=1)
 
-        DeltaPhi = np.exp(1j * theta)
-        coeff = cast("ComplexArray", 1.0 / (ppp * DeltaM * DeltaPhi))
 
-        self.correction_coeff = coeff
+def correction_coefficient(
+    flim: FlimData, dfd_freq: float = 41.48e6, tau: float = 10e-9
+) -> ComplexArray:
+    """Return the coefficient that corrects each channel's phasor to a lifetime of `tau`.
 
-        return coeff
+    `dfd_freq` is the frequency of the laser, in hertz, and `tau` the known
+    lifetime of the sample, in seconds.
+    """
+    dfd_time = 1.0 / dfd_freq
 
-    def phasor_global_corrected(
-        self, coeff: complex = 1.0, laser_correction: bool = True
-    ) -> ComplexArray:
-        """Apply correction to the sample's global phasors."""
-        if laser_correction:
-            return (
-                cast("ComplexArray", self.phasors_global)
-                * coeff
-                * np.exp(1j * (-np.angle(self.phasor_laser)))
-            )
-        else:
-            return cast("ComplexArray", self.phasors_global) * coeff
+    phasors_global = global_phasor(flim)
+    ppp = phasors_global / abs(phasors_global)
 
-    def phasor_global_corrected_irf(
-        self, coeff: complex = 1.0, laser_correction: bool = True
-    ) -> ComplexArray:
-        """Apply correction to the reference's global phasors."""
-        if laser_correction:
-            return (
-                cast("ComplexArray", self.phasors_global_irf)
-                * coeff
-                * np.exp(1j * (-np.angle(self.phasor_laser)))
-            )
-        else:
-            return cast("ComplexArray", self.phasors_global_irf) * coeff
+    theta = 2 * np.pi * tau / dfd_time
+    DeltaM = np.abs(phasors_global) / np.abs(np.cos(theta))
+
+    DeltaPhi = np.exp(1j * theta)
+    return cast("ComplexArray", 1.0 / (ppp * DeltaM * DeltaPhi))
+
+
+def corrected_global_phasor(
+    flim: FlimData,
+    coeff: complex = 1.0,
+    laser_correction: bool = True,
+    reference: bool = False,
+) -> ComplexArray:
+    """Return the phasors of `global_phasor`, scaled by `coeff`.
+
+    With `laser_correction`, the phasors are also turned back by the phase of
+    the sample's laser phasor, for the reference too.
+    """
+    # TODO: the reference is corrected with the sample's laser phasor, not its own
+    # (laser_phasor(flim, reference=True)); needs discussion with the FLISM authors.
+    return cast(
+        "ComplexArray",
+        correct_phasor(
+            global_phasor(flim, reference),
+            cast("complex", laser_phasor(flim)),
+            coeff,
+            laser_correction,
+        ),
+    )

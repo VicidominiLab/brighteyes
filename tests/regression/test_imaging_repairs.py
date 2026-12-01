@@ -12,7 +12,7 @@ import numpy as np
 
 from brighteyes.calibration import fit_lifetime_maps
 from brighteyes.imaging.deconvolution import richardson_lucy_multi_image
-from brighteyes.imaging.flism import FlimData
+from brighteyes.imaging.flism import load_flim_data
 from brighteyes.plotting import show_depth_stack
 
 if TYPE_CHECKING:
@@ -28,11 +28,15 @@ def test_flmdata_loads_sample_without_irf_path(
         sample_path = Path(directory) / "sample.h5"
         with h5py.File(sample_path, "w") as handle:
             handle.create_dataset("data", data=np.ones((1, 1, 8, 5)))
-        monkeypatch.setattr(FlimData, "load_data", lambda _self, _path: None)
+        monkeypatch.setattr(
+            "brighteyes.imaging.flism._data.load_legacy_metadata", lambda _path: None
+        )
 
-        sample = FlimData(data_path=str(sample_path))
+        sample = load_flim_data(str(sample_path), correction_coeff=[0.5, 0.25])
 
         assert sample.data_hist.shape == (8, 5)
+        assert sample.data_hist_irf.shape == (8, 5)
+        assert sample.correction_coeff == 0.5 + 0.25j
 
 
 def test_depth_stack_renders_image_and_colorbar_headlessly() -> None:

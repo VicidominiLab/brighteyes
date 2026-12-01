@@ -7,7 +7,12 @@ import numpy as np
 import pytest
 
 from brighteyes.common import irf_phase_correction, phasor, phasor_delay
-from brighteyes.imaging.flism import FlimData
+from brighteyes.imaging.flism import (
+    FlimData,
+    corrected_global_phasor,
+    global_phasor,
+    laser_phasor,
+)
 
 from ..equivalence._inputs import (
     decay_histogram,
@@ -77,11 +82,13 @@ def test_phasor_delay_matches_the_original(reference: dict[str, np.ndarray]) -> 
 
 def test_flim_data_matches_the_original(reference: dict[str, np.ndarray]) -> None:
     """Reproduce the summed histograms and the six phasors of FLISM's data record."""
-    data = FlimData(freq_exc=40e6)
-    data.data_hist = flim_stack().sum((0, 1))
-    data.data_hist_irf = flim_reference_stack().sum((0, 1))
-    data.data_laser_hist = flim_stack().sum((0, 1, 3))
-    data.data_laser_hist_irf = np.roll(flim_reference_stack().sum((0, 1, 3)), 3)
+    data = FlimData(
+        freq_exc=40e6,
+        data_hist=flim_stack().sum((0, 1)),
+        data_hist_irf=flim_reference_stack().sum((0, 1)),
+        data_laser_hist=flim_stack().sum((0, 1, 3)),
+        data_laser_hist_irf=np.roll(flim_reference_stack().sum((0, 1, 3)), 3),
+    )
     for name, histogram in (
         ("flim_data_hist", data.data_hist),
         ("flim_data_hist_irf", data.data_hist_irf),
@@ -90,11 +97,11 @@ def test_flim_data_matches_the_original(reference: dict[str, np.ndarray]) -> Non
     ):
         assert np.array_equal(histogram, reference[name])
     for name, phasors in (
-        ("flim_global", data.calculate_phasor_global()),
-        ("flim_global_irf", data.calculate_phasor_global_irf()),
-        ("flim_laser", data.calculate_phasor_laser()),
-        ("flim_laser_irf", data.calculate_phasor_laser_irf()),
-        ("flim_corrected", data.phasor_global_corrected()),
-        ("flim_corrected_irf", data.phasor_global_corrected_irf()),
+        ("flim_global", global_phasor(data)),
+        ("flim_global_irf", global_phasor(data, reference=True)),
+        ("flim_laser", laser_phasor(data)),
+        ("flim_laser_irf", laser_phasor(data, reference=True)),
+        ("flim_corrected", corrected_global_phasor(data)),
+        ("flim_corrected_irf", corrected_global_phasor(data, reference=True)),
     ):
         _assert_phasors(phasors, reference[name])

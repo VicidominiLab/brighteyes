@@ -7,7 +7,10 @@ import numpy as np
 import torch
 from matplotlib import pyplot as plt
 
-from .._inputs import decay_histogram, flim_stack
+from brighteyes.common import phasor
+from brighteyes.imaging.flism import corrected_global_phasor, correction_coefficient
+
+from .._inputs import decay_histogram, flim_reference_stack, flim_stack
 from .._registry import SKIP_FILE_IO, SKIP_PLOT_ONLY, Case
 
 PHASOR = "brighteyes_flism.tools_phasor"
@@ -141,20 +144,42 @@ def _shifts() -> np.ndarray:
     return np.linspace(-2.0, 3.0, 25)
 
 
-def _flim_data(cls: Callable[..., Any], **options: Any) -> Any:
-    # the phasors are set by hand, because the phasor methods are retired
-    data = cls(freq_exc=40e6, **options)
-    data.phasors_global = _phasor_map()[0]
-    data.phasors_global_irf = _phasor_map()[1]
-    data.phasor_laser = _phasor_map()[0, 0]
-    data.phasor_laser_irf = _phasor_map()[1, 1]
+def _flim_data(cls: Callable[..., Any]) -> tuple[Any, ...]:
+    """Return the correction coefficient and the corrected phasors.
+
+    The old side starts from the phasors that `phasor` gives, set by hand,
+    because the phasor methods of the old class are retired, so both sides
+    correct the same phasors.
+    """
+    histograms = {
+        "data_hist": flim_stack().sum((0, 1)),
+        "data_hist_irf": flim_reference_stack().sum((0, 1)),
+        "data_laser_hist": flim_stack().sum((0, 1, 3)),
+        "data_laser_hist_irf": np.roll(flim_reference_stack().sum((0, 1, 3)), 3),
+    }
+    if cls.__module__.startswith("brighteyes_flism."):
+        data = cls(freq_exc=40e6)
+        data.phasors_global = phasor(histograms["data_hist"], threshold=1, time_axis=0)
+        data.phasors_global_irf = phasor(
+            histograms["data_hist_irf"], threshold=1, time_axis=0
+        )
+        data.phasor_laser = phasor(histograms["data_laser_hist"], threshold=1)
+        return (
+            data.calculate_correction_coeff(dfd_freq=40e6, tau=2e-9),
+            data.phasor_global_corrected(),
+            data.phasor_global_corrected(coeff=0.5 + 0.25j, laser_correction=False),
+            data.phasor_global_corrected_irf(),
+            data.phasor_global_corrected_irf(coeff=0.5 + 0.25j, laser_correction=False),
+        )
+    flim = cls(freq_exc=40e6, **histograms)
     return (
-        data.calculate_correction_coeff(dfd_freq=40e6, tau=2e-9),
-        data.phasor_global_corrected(),
-        data.phasor_global_corrected(coeff=0.5 + 0.25j, laser_correction=False),
-        data.phasor_global_corrected_irf(),
-        data.phasor_global_corrected_irf(coeff=0.5 + 0.25j, laser_correction=False),
-        data,
+        correction_coefficient(flim, dfd_freq=40e6, tau=2e-9),
+        corrected_global_phasor(flim),
+        corrected_global_phasor(flim, coeff=0.5 + 0.25j, laser_correction=False),
+        corrected_global_phasor(flim, reference=True),
+        corrected_global_phasor(
+            flim, coeff=0.5 + 0.25j, laser_correction=False, reference=True
+        ),
     )
 
 
@@ -647,17 +672,7 @@ CASES: list[Case] = [
         ),
         "cropped, with reference",
     ),
-    Case(f"{DATA}:FlimData", lambda f: _flim_data(f), "no correction coefficient"),
-    Case(
-        f"{DATA}:FlimData",
-        lambda f: _flim_data(f, correction_coeff=[0.5, 0.25]),
-        "coefficient from a list",
-    ),
-    Case(
-        f"{DATA}:FlimData",
-        lambda f: _flim_data(f, correction_coeff=0.5 + 0.25j),
-        "complex coefficient",
-    ),
+    Case(f"{DATA}:FlimData", _flim_data, "correction and corrected phasors"),
 ]
 
 _SHIFT_ERROR = (
