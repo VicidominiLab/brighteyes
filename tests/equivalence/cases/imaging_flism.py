@@ -12,6 +12,7 @@ from .._registry import SKIP_FILE_IO, SKIP_PLOT_ONLY, Case
 
 PHASOR = "brighteyes_flism.tools_phasor"
 GRAPH = "brighteyes_flism.graph_tools"
+DATA = "brighteyes_flism.flism_data"
 FIT = "brighteyes_flism._fit_maps"
 
 T_NS = np.arange(256) * 0.1
@@ -138,6 +139,23 @@ def _decays(*leading: int) -> np.ndarray:
 
 def _shifts() -> np.ndarray:
     return np.linspace(-2.0, 3.0, 25)
+
+
+def _flim_data(cls: Callable[..., Any], **options: Any) -> Any:
+    # the phasors are set by hand, because the phasor methods are retired
+    data = cls(freq_exc=40e6, **options)
+    data.phasors_global = _phasor_map()[0]
+    data.phasors_global_irf = _phasor_map()[1]
+    data.phasor_laser = _phasor_map()[0, 0]
+    data.phasor_laser_irf = _phasor_map()[1, 1]
+    return (
+        data.calculate_correction_coeff(dfd_freq=40e6, tau=2e-9),
+        data.phasor_global_corrected(),
+        data.phasor_global_corrected(coeff=0.5 + 0.25j, laser_correction=False),
+        data.phasor_global_corrected_irf(),
+        data.phasor_global_corrected_irf(coeff=0.5 + 0.25j, laser_correction=False),
+        data,
+    )
 
 
 CASES: list[Case] = [
@@ -295,6 +313,15 @@ CASES: list[Case] = [
     Case(f"{PHASOR}:g0s0_to_m_phi", lambda f: f(*_lifetime_map())),
     Case(f"{PHASOR}:m_phi_to_g0s0", lambda f: f(*_lifetime_map())),
     Case(f"{PHASOR}:m_phi_to_complex", lambda f: f(*_lifetime_map())),
+    # a time axis other than the last is tested by
+    # tests/common/test_lifetime.py::test_phasor_takes_a_time_axis_first_stack,
+    # because the original transformed the wrong axis there
+    Case(f"{PHASOR}:phasor", lambda f: f(flim_stack().sum(-1)), "last axis"),
+    Case(
+        f"{PHASOR}:phasor",
+        lambda f: f(flim_stack().sum(-1), threshold=300, harmonic=2),
+        "last axis, threshold and harmonic",
+    ),
     Case(f"{PHASOR}:calculate_tau_phi", lambda f: f(_phasor_map()), "complex"),
     Case(
         f"{PHASOR}:calculate_tau_phi",
@@ -619,6 +646,17 @@ CASES: list[Case] = [
             )
         ),
         "cropped, with reference",
+    ),
+    Case(f"{DATA}:FlimData", lambda f: _flim_data(f), "no correction coefficient"),
+    Case(
+        f"{DATA}:FlimData",
+        lambda f: _flim_data(f, correction_coeff=[0.5, 0.25]),
+        "coefficient from a list",
+    ),
+    Case(
+        f"{DATA}:FlimData",
+        lambda f: _flim_data(f, correction_coeff=0.5 + 0.25j),
+        "complex coefficient",
     ),
 ]
 
