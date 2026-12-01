@@ -5,6 +5,7 @@ from .test_imports import MODULES
 
 REMOVED = (
     "einops",
+    "joblib",
     "pandas",
     "psf_generator",
     "skimage",
