@@ -37,12 +37,24 @@ def _focus_calibration() -> np.ndarray:
     return _summed_series()[8:24, 8:24]
 
 
-def _color_map(call: Callable[[], Any]) -> tuple[Any, Any, Any]:
+# each field of the original color map, with its name on the moved class
+COLOR_MAP_FIELDS = {
+    "var_bounds": "value_range",
+    "int_bounds": "intensity_range",
+    "equalize": "equalize",
+    "colormap": "colormap",
+}
+
+
+def _color_map(call: Callable[[], Any]) -> tuple[Any, Any, dict[str, Any]]:
     color_map = call()
-    color_map.var_bounds = [0, 1]
-    color_map.int_bounds = [0, 20]
+    moved = call.__module__.startswith("brighteyes.")
+    names = {old: new if moved else old for old, new in COLOR_MAP_FIELDS.items()}
+    setattr(color_map, names["var_bounds"], [0, 1])
+    setattr(color_map, names["int_bounds"], [0, 20])
     image = color_map.image(ism_dataset()[:, :, 0], ism_dataset()[:, :, 1] / 20)
-    return image, color_map.colorbar(16), color_map
+    fields = {old: getattr(color_map, name) for old, name in names.items()}
+    return image, color_map.colorbar(16), fields
 
 
 def _kl_inputs() -> tuple[np.ndarray, np.ndarray]:

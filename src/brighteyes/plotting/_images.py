@@ -1,22 +1,22 @@
 # Origin: VicidominiLab/BrightEyes-ISM, src/brighteyes_ism/analysis/Graph_lib.py at d799720.
-"""Plotting helpers for imaging data."""
+"""Images, image stacks, detector data and shift vectors."""
 
 from __future__ import annotations
 
 import numbers
 from numbers import Number
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
-import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import gridspec
-from matplotlib.colors import ListedColormap, LogNorm, Normalize
+from matplotlib.colors import LogNorm, Normalize
 from matplotlib.widgets import Slider
 from matplotlib_scalebar.scalebar import ScaleBar
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 
-from ..psf.sim import airy_to_hex, det_coords
+from ..imaging.psf.sim import airy_to_hex, det_coords
+from ._colormaps import ColorMap2D
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -24,27 +24,12 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from matplotlib.cm import ScalarMappable
     from matplotlib.figure import Figure
+    from numpy.typing import NDArray
 
-    from .._types import Array
-
-_hot = mpl.colormaps["hot"].resampled(256)
-_hot_array = _hot(np.linspace(0, 1, 256))
-
-_bluehot = _hot_array.copy()
-_bluehot[:, 0] = _hot_array[:, 2]
-_bluehot[:, 2] = _hot_array[:, 0]
-
-bluehot = ListedColormap(_bluehot)
-
-_greenhot = _hot_array.copy()
-_greenhot[:, 0] = _hot_array[:, 1]
-_greenhot[:, 1] = _hot_array[:, 0]
-
-greenhot = ListedColormap(_greenhot)
+    Array = NDArray[Any]
 
 
-# %%
-def ShowImg(
+def show_image(
     image: Array,
     pxsize_x: float,
     clabel: str | Number | None = None,
@@ -135,7 +120,7 @@ def ShowImg(
     return fig, ax
 
 
-def ShowStack(
+def show_stack(
     image: Array,
     pxsize_x: float,
     pxsize_z: float,
@@ -297,7 +282,7 @@ def ShowStack(
     return fig
 
 
-def StackSlider(
+def add_stack_sliders(
     image: Array,
     pxsize_x: float,
     pxsize_z: float,
@@ -319,7 +304,7 @@ def StackSlider(
 
     # Make figure
 
-    fig = ShowStack(
+    fig = show_stack(
         image=image,
         pxsize_x=pxsize_x,
         pxsize_z=pxsize_z,
@@ -448,7 +433,7 @@ def StackSlider(
     return x_slider, y_slider, z_slider
 
 
-def ShowDataset(
+def show_dataset(
     dset: Array,
     cmap: str = "hot",
     pxsize: float | None = None,
@@ -538,7 +523,7 @@ def ShowDataset(
     return fig
 
 
-def PlotShiftVectors(
+def plot_shift_vectors(
     shift_vectors: Array,
     pxsize: float = 1,
     labels: bool = True,
@@ -578,7 +563,7 @@ def PlotShiftVectors(
     return fig, ax
 
 
-def ShowFingerprint(
+def show_fingerprint(
     dset: Array,
     cmap: str = "hot",
     colorbar: bool = False,
@@ -670,81 +655,6 @@ def ShowFingerprint(
     return fig, ax
 
 
-class ColorMap2D:
-    """Map intensity and a second value to RGB colors."""
-
-    var_bounds: Sequence[float]
-    int_bounds: Sequence[float]
-    equalize: bool
-    colormap: str
-
-    def __init__(self) -> None:
-        """Initialize the color-map settings."""
-        self.var_bounds = [0, 1]  # minimum and maximum variable value of the colorbar
-        self.int_bounds = [0, 1]  # minimum and maximum intensity value of the colorbar
-        self.equalize = True
-        self.colormap = "rainbow"
-
-    def image(self, intensity_map: Array, variable_map: Array) -> Array:
-        """Map intensity and a second variable to RGB values."""
-        output = np.zeros(intensity_map.shape + (3,))
-
-        intensity = np.clip(intensity_map, self.int_bounds[0], self.int_bounds[1])
-        intensity = (intensity - self.int_bounds[0]) / (
-            self.int_bounds[1] - self.int_bounds[0]
-        )
-
-        cmap = mpl.colormaps[self.colormap]
-        N = cmap.N
-        cmapArray = np.zeros((N, 3))
-
-        for i in range(N):
-            cmapArray[i, :] = cmap(i)[0:3]
-
-        # equalize luminescence
-        if self.equalize:
-            lmax = np.max(
-                (299 * cmapArray[:, 0] + 587 * cmapArray[:, 1] + 114 * cmapArray[:, 2])
-                / 1000
-            )
-            for i in range(N):
-                lum = (
-                    299 * cmapArray[i, 0]
-                    + 587 * cmapArray[i, 1]
-                    + 114 * cmapArray[i, 2]
-                ) / 1000
-                lumfactor = np.min((lmax / lum, 1 / np.max(cmapArray[i, :])))
-                cmapArray[i, :] *= lumfactor
-
-        # get index of color map for lifetime
-        variable = np.clip(variable_map, self.var_bounds[0], self.var_bounds[1])
-        idx = (
-            np.floor(
-                (variable - self.var_bounds[0])
-                / (self.var_bounds[1] - self.var_bounds[0])
-                * N
-            )
-        ).astype(int)
-        idx = np.clip(idx, 0, N - 1)
-        for k in range(3):
-            output[:, :, k] = np.take(cmapArray[:, k], idx) * intensity
-
-        return output
-
-    def colorbar(self, n: int) -> Array:
-        """Build an RGB color bar."""
-        LG = np.linspace(self.var_bounds[0], self.var_bounds[1], num=n)
-        VarGradient = np.tile(LG, (n, 1))
-
-        IG = np.linspace(self.int_bounds[0], self.int_bounds[1], num=n)
-        IntensityGradient = np.transpose(np.tile(IG, (n, 1)))
-
-        RGB_colormap = self.image(IntensityGradient, VarGradient)
-        RGB_colormap = np.moveaxis(RGB_colormap, 0, 1)
-
-        return RGB_colormap
-
-
 def show_flim(
     image: Array,
     lifetime: Array,
@@ -763,14 +673,14 @@ def show_flim(
     cmap.colormap = colormap
 
     if intensity_bounds is None:
-        cmap.int_bounds = [np.min(image), np.max(image)]
+        cmap.intensity_range = [np.min(image), np.max(image)]
     else:
-        cmap.int_bounds = intensity_bounds
+        cmap.intensity_range = intensity_bounds
 
     if lifetime_bounds is None:
-        cmap.var_bounds = [np.min(lifetime), np.max(lifetime)]
+        cmap.value_range = [np.min(lifetime), np.max(lifetime)]
     else:
-        cmap.var_bounds = lifetime_bounds
+        cmap.value_range = lifetime_bounds
 
     # Image
 
@@ -787,10 +697,10 @@ def show_flim(
 
     img_extent = (0, sz[1] * pxsize, 0, sz[0] * pxsize)
     cmap_extent = (
-        cmap.int_bounds[0],
-        cmap.int_bounds[1],
-        cmap.var_bounds[0],
-        cmap.var_bounds[1],
+        cmap.intensity_range[0],
+        cmap.intensity_range[1],
+        cmap.value_range[0],
+        cmap.value_range[1],
     )
 
     # Show image with colorbar
@@ -805,7 +715,7 @@ def show_flim(
     cax = divider.append_axes("right", size="5%", pad=0.05)
 
     cax.imshow(RGB_colormap, origin="lower", aspect="auto", extent=cmap_extent)
-    cax.set_xticks([int(cmap.int_bounds[0]), int(cmap.int_bounds[1])])
+    cax.set_xticks([int(cmap.intensity_range[0]), int(cmap.intensity_range[1])])
     cax.set_xlabel(f"Counts/{pxdwelltime} " + r"$\mathregular{\mu s}$")
     cax.set_ylabel(r"Lifetime (ns)")
     cax.yaxis.tick_right()
@@ -828,7 +738,7 @@ def show_flim(
     return fig, ax
 
 
-def depth_stack(
+def show_depth_stack(
     stack: Array,
     pxsize: Sequence[float],
     pxdwelltime: float,
@@ -846,8 +756,8 @@ def depth_stack(
     cmap = ColorMap2D()
     cmap.colormap = colormap
 
-    cmap.int_bounds = [np.min(image_mip), np.max(image_mip)]
-    cmap.var_bounds = [np.min(depth_mip), np.max(depth_mip)]
+    cmap.intensity_range = [np.min(image_mip), np.max(image_mip)]
+    cmap.value_range = [np.min(depth_mip), np.max(depth_mip)]
 
     # Image
 
@@ -865,10 +775,10 @@ def depth_stack(
 
     img_extent = (0, sz[1] * px[1], 0, sz[0] * px[0])
     cmap_extent = (
-        cmap.int_bounds[0],
-        cmap.int_bounds[1],
-        cmap.var_bounds[0],
-        cmap.var_bounds[1],
+        cmap.intensity_range[0],
+        cmap.intensity_range[1],
+        cmap.value_range[0],
+        cmap.value_range[1],
     )
 
     # Show image with colorbar
@@ -883,7 +793,7 @@ def depth_stack(
     cax = divider.append_axes("right", size="5%", pad=0.05)
 
     cax.imshow(RGB_colormap, origin="lower", aspect="auto", extent=cmap_extent)
-    cax.set_xticks([int(cmap.int_bounds[0]), int(cmap.int_bounds[1])])
+    cax.set_xticks([int(cmap.intensity_range[0]), int(cmap.intensity_range[1])])
     cax.set_xlabel(f"Counts/{pxdwelltime} " + r"$\mathregular{\mu s}$")
     cax.set_ylabel(r"Depth ($\mathregular{\mu m}$)")
     cax.yaxis.tick_right()

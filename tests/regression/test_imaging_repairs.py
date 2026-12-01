@@ -13,7 +13,7 @@ import numpy as np
 from brighteyes.calibration import fit_lifetime_maps
 from brighteyes.imaging.extraction.deconv.ism import MultiImg_RL_FFT
 from brighteyes.imaging.flism import FlimData
-from brighteyes.imaging.plotting import depth_stack
+from brighteyes.plotting import show_depth_stack
 
 if TYPE_CHECKING:
     import pytest
@@ -43,7 +43,7 @@ def test_depth_stack_renders_image_and_colorbar_headlessly() -> None:
         [np.where(depth_index == depth, intensity, 0) for depth in range(3)]
     ).astype(np.float64)
 
-    figure, axes = depth_stack(stack, pxsize=(0.1, 0.2, 0.3), pxdwelltime=1.0)
+    figure, axes = show_depth_stack(stack, pxsize=(0.1, 0.2, 0.3), pxdwelltime=1.0)
     try:
         figure.canvas.draw()
 

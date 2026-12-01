@@ -10,12 +10,6 @@ from ._fitting import (
     irf_convolved_decay,
 )
 from ._irf import clean_irf, estimate_irf_from_reference
-from ._plots import (
-    plot_calibration_fit_traces,
-    plot_calibration_lifetime_summary,
-    plot_calibration_shift_summary,
-    plot_lifetime_histogram,
-)
 
 __all__ = [
     "Calibrator",
@@ -28,8 +22,4 @@ __all__ = [
     "fit_decay_to_irf",
     "fit_lifetime_maps",
     "irf_convolved_decay",
-    "plot_calibration_fit_traces",
-    "plot_calibration_lifetime_summary",
-    "plot_calibration_shift_summary",
-    "plot_lifetime_histogram",
 ]

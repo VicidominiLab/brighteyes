@@ -12,13 +12,9 @@ from torch.fft import fftn
 from ...common import (
     decay_end_index,
     estimate_lifetime_from_centroid,
-    partial_convolution,
     richardson_lucy,
     select_device,
     truncated_exponential,
-)
-from .utils import (
-    plot_dataset,
 )
 
 
@@ -238,66 +234,3 @@ class Birfi:
         )
 
         return self.irf
-
-    def plot_raw_and_fit(self) -> None:
-        """Plot measured data, fitted curves, and decay bounds."""
-        if self.data_fit is None:
-            raise RuntimeError("Run generate_data_fit() first.")
-
-        # Move tensors to CPU for plotting
-        time = self.time.cpu().numpy()
-        raw = self.data.cpu().numpy()
-        fit = self.data_fit.cpu().numpy()
-        t0 = cast("torch.Tensor", self.t0)
-        t1 = cast("torch.Tensor", self.t1)
-
-        # First, plot raw data as scatter (points)
-        fig, ax = plot_dataset(time, raw, color="k", linestyle="none", marker=".")
-
-        # Overlay full fit curve
-        fig, ax = plot_dataset(time, fit, color="r", linestyle="-", fig=fig, ax=ax)
-
-        # Draw vertical dashed lines at t0 and t1
-        for c in range(self.num_channels):
-            t0_val = self.time[int(t0[c])].item()
-            t1_val = self.time[int(t1[c])].item()
-            ax[c].axvline(t0_val, color="grey", linestyle="--", alpha=0.5)
-            ax[c].axvline(t1_val, color="grey", linestyle="--", alpha=0.5)
-
-        fig.legend(
-            ["Raw", "Fit", "Fitting interval"],
-            loc="upper right",
-            bbox_to_anchor=(0.98, 0.95),
-        )
-
-    def plot_forward_model(self) -> None:
-        """Plot measured data against the convolved response model."""
-        if self.irf is None:
-            raise RuntimeError("Run richardson_lucy_deconvolution() first.")
-
-        time = self.time.cpu().numpy()
-        raw = self.data.cpu().numpy()
-
-        forward = partial_convolution(
-            self.irf,
-            cast("torch.Tensor", self.kernel),
-            dim1="xc",
-            dim2="x",
-            axis="x",
-            fourier=(False, False),
-        )
-        forward += (
-            cast("_FitParameters", self.params)["C"].unsqueeze(0).to(forward.device)
-        )  # Add offset on same device
-        forward_array = forward.cpu().numpy()  # Move to CPU only for plotting
-
-        # First, plot raw data as scatter
-        fig, ax = plot_dataset(time, raw, color="k", linestyle="none", marker=".")
-        # Then add forward model as line
-        fig, ax = plot_dataset(
-            time, forward_array, color="g", linestyle="-", fig=fig, ax=ax
-        )
-
-        fig.legend(
-            ["Measured", "IRF ⊗ Exp"], loc="upper right", bbox_to_anchor=(0.95, 0.95)
-        )

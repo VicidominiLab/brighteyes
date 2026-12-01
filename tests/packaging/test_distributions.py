@@ -51,7 +51,7 @@ def test_distributions_include_imaging_without_deferred_modules(tmp_path: Path) 
         assert "src/brighteyes/imaging/extraction/focus_ism/_focus.py" in names
         assert "src/brighteyes/imaging/simulator/_image.py" in names
         assert "src/brighteyes/imaging/utils/_frc.py" in names
-        assert "src/brighteyes/imaging/plotting/_images.py" in names
+        assert "src/brighteyes/plotting/_images.py" in names
         assert "src/brighteyes/imaging/psf/sim/_psf.py" in names
         assert "src/brighteyes/io/_reader.py" in names
 
