@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
     from numpy.typing import NDArray
 
-    from ..imaging.birfi.birfi import Birfi
+    from ..imaging.birfi import Birfi
 
 
 def plot_channels(
