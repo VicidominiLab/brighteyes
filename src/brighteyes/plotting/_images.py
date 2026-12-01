@@ -16,6 +16,7 @@ from matplotlib_scalebar.scalebar import ScaleBar
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 from ..imaging.psf.sim import airy_to_hex, det_coords
+from ..imaging.utils import fingerprint
 from ._colormaps import ColorMap2D
 
 if TYPE_CHECKING:
@@ -27,6 +28,64 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
 
     Array = NDArray[Any]
+
+
+def _label_colorbar(
+    cax: Axes, label: str | Number | None, top: object, bottom: object
+) -> None:
+    """Write a label along a color bar, and the values at its two ends on it.
+
+    A number as `label` is the pixel dwell time in microseconds.
+    """
+    if isinstance(label, Number):
+        label = f"Counts / {label:.0f} " + r"$\mathregular{\mu s}$"
+    cax.text(
+        0.6,
+        0.5,
+        cast("str", label),
+        horizontalalignment="center",
+        verticalalignment="center",
+        rotation="vertical",
+        transform=cax.transAxes,
+    )
+    cax.text(
+        0.6,
+        0.98,
+        f"{top}",
+        horizontalalignment="center",
+        verticalalignment="top",
+        rotation="vertical",
+        transform=cax.transAxes,
+    )
+    cax.text(
+        0.6,
+        0.02,
+        f"{bottom}",
+        horizontalalignment="center",
+        verticalalignment="bottom",
+        rotation="vertical",
+        transform=cax.transAxes,
+        color="white",
+    )
+
+
+def _add_scale_bar(
+    ax: Axes,
+    pixel_size: float,
+    length_fraction: float = 0.25,
+    location: str | None = None,
+) -> None:
+    """Add a white scale bar in micrometres to an image."""
+    ax.add_artist(
+        ScaleBar(
+            pixel_size,
+            "um",
+            box_alpha=0,
+            color="w",
+            location=location,
+            length_fraction=length_fraction,
+        )
+    )
 
 
 def show_image(
@@ -64,7 +123,7 @@ def show_image(
     if colorbar == True:
         divider = make_axes_locatable(ax)
         cax = divider.append_axes("right", size="5%", pad=0.05)
-        cbar = fig.colorbar(im, cax=cax, ticks=[])
+        fig.colorbar(im, cax=cax, ticks=[])
 
         if integer_values == True:
             vmax_text = int(np.floor(vmax))
@@ -73,49 +132,9 @@ def show_image(
             vmax_text = np.round(vmax, 3)
             vmin_text = np.round(vmin, 3)
 
-        if isinstance(clabel, Number):
-            clabel_text = f"Counts / {clabel:.0f} " + r"$\mathregular{\mu s}$"
-        else:
-            clabel_text = cast("str", clabel)
+        _label_colorbar(cax, clabel, vmax_text, vmin_text)
 
-        cbar.ax.text(
-            0.6,
-            0.5,
-            clabel_text,
-            horizontalalignment="center",
-            verticalalignment="center",
-            rotation="vertical",
-            transform=cax.transAxes,
-        )
-        cbar.ax.text(
-            0.6,
-            0.98,
-            f"{vmax_text}",
-            horizontalalignment="center",
-            verticalalignment="top",
-            rotation="vertical",
-            transform=cax.transAxes,
-        )
-        cbar.ax.text(
-            0.6,
-            0.02,
-            f"{vmin_text}",
-            horizontalalignment="center",
-            verticalalignment="bottom",
-            rotation="vertical",
-            transform=cax.transAxes,
-            color="white",
-        )
-
-    scalebar = ScaleBar(
-        pxsize_x,
-        "um",  # default, extent is calibrated in meters
-        box_alpha=0,
-        color="w",
-        length_fraction=0.25,
-    )
-
-    ax.add_artist(scalebar)
+    _add_scale_bar(ax, pxsize_x)
 
     return fig, ax
 
@@ -223,61 +242,15 @@ def show_stack(
 
     # add colorbar
 
-    vmax_text = int(np.floor(vmax))
-    vmin_text = int(np.floor(vmin))
-
-    if isinstance(clabel, Number):
-        clabel_text = f"Counts / {clabel:.0f} " + r"$\mathregular{\mu s}$"
-    else:
-        clabel_text = cast("str", clabel)
-
     y0 = ax[-1, -1].get_position().y0
     y1 = ax[0, 0].get_position().y1
     height = y1 - y0
 
     cax = fig.add_axes((0.96, y0, 0.03, height))
-    cbar = fig.colorbar(im, cax=cax, ticks=[])
+    fig.colorbar(im, cax=cax, ticks=[])
+    _label_colorbar(cax, clabel, int(np.floor(vmax)), int(np.floor(vmin)))
 
-    cbar.ax.text(
-        0.6,
-        0.5,
-        clabel_text,
-        horizontalalignment="center",
-        verticalalignment="center",
-        rotation="vertical",
-        transform=cax.transAxes,
-    )
-    cbar.ax.text(
-        0.6,
-        0.98,
-        f"{vmax_text}",
-        horizontalalignment="center",
-        verticalalignment="top",
-        rotation="vertical",
-        transform=cax.transAxes,
-    )
-    cbar.ax.text(
-        0.6,
-        0.02,
-        f"{vmin_text}",
-        horizontalalignment="center",
-        verticalalignment="bottom",
-        rotation="vertical",
-        transform=cax.transAxes,
-        color="white",
-    )
-
-    # add scalebar
-
-    scalebar = ScaleBar(
-        1,
-        "um",  # default, extent is calibrated in meters
-        box_alpha=0,
-        color="w",
-        length_fraction=0.25,
-    )
-
-    ax[0, 1].add_artist(scalebar)
+    _add_scale_bar(ax[0, 1], 1)
 
     return fig
 
@@ -482,16 +455,7 @@ def show_dataset(
 
     # float is listed because type checkers do not see it registered as a Number
     if isinstance(pxsize, (numbers.Number, float)):
-        scalebar = ScaleBar(
-            pxsize,
-            "um",  # default, extent is calibrated in meters
-            box_alpha=0,
-            color="w",
-            location="lower right",
-            length_fraction=0.5,
-        )
-
-        ax[-1, -1].add_artist(scalebar)
+        _add_scale_bar(ax[-1, -1], pxsize, length_fraction=0.5, location="lower right")
 
     fig.tight_layout()
     if colorbar == True and normalize == True:
@@ -578,18 +542,19 @@ def show_fingerprint(
     if fig is None or ax is None:
         fig, ax = plt.subplots()
 
-    fingerprint = dset.sum(axis=(0, 1))
-
+    counts: Array
     if name == "airyscan":
         N = 7
         hex_grid = True
-        fingerprint = airy_to_hex(fingerprint)
-    else:
+        counts = airy_to_hex(dset.sum(axis=(0, 1)))
+    elif hex_grid is True:
         N = int(np.ceil(np.sqrt(dset.shape[-1])))
+        counts = dset.sum(axis=(0, 1))
+    else:
+        counts = fingerprint(dset)
 
     if normalize is True:
-        max_counts = np.nanmax(fingerprint)
-        fingerprint = fingerprint / max_counts
+        counts = np.divide(counts, np.nanmax(counts))
 
     if hex_grid is True:
         k = (N - 1) / 2
@@ -601,56 +566,72 @@ def show_fingerprint(
         s = np.flip(s, axis=0)
 
         mappable: ScalarMappable = ax.hexbin(
-            s[0], s[1], fingerprint, gridsize=(grid_width, N // 2), cmap=cmap
+            s[0], s[1], counts, gridsize=(grid_width, N // 2), cmap=cmap
         )
         w = N // 2 + 1
         ax.set_xlim((-w, w))
         ax.set_ylim((-w, w))
         ax.set_aspect("equal")
     else:
-        fingerprint = fingerprint.reshape(N, N)
-        mappable = ax.imshow(fingerprint, cmap=cmap)
+        mappable = ax.imshow(counts, cmap=cmap)
         ax.set_aspect("equal")
 
     ax.axis("off")
     fig.tight_layout()
 
     if colorbar is True:
-        vmax = int(np.floor(np.max(fingerprint)))
-        vmin = int(np.floor(np.min(fingerprint)))
-
         divider = make_axes_locatable(ax)
         cax = divider.append_axes("right", size="5%", pad=0.05)
-        cbar = fig.colorbar(mappable, cax=cax, ticks=[])
+        fig.colorbar(mappable, cax=cax, ticks=[])
+        _label_colorbar(
+            cax, clabel, int(np.floor(np.max(counts))), int(np.floor(np.min(counts)))
+        )
 
-        cbar.ax.text(
-            0.6,
-            0.5,
-            cast("str", clabel),
-            horizontalalignment="center",
-            verticalalignment="center",
-            rotation="vertical",
-            transform=cax.transAxes,
-        )
-        cbar.ax.text(
-            0.6,
-            0.98,
-            f"{vmax}",
-            horizontalalignment="center",
-            verticalalignment="top",
-            rotation="vertical",
-            transform=cax.transAxes,
-        )
-        cbar.ax.text(
-            0.6,
-            0.02,
-            f"{vmin}",
-            horizontalalignment="center",
-            verticalalignment="bottom",
-            rotation="vertical",
-            transform=cax.transAxes,
-            color="white",
-        )
+    return fig, ax
+
+
+def _show_two_variable(
+    color_map: ColorMap2D,
+    image: Array,
+    variable: Array,
+    extent: tuple[float, float, float, float],
+    colorbar_size: int,
+    pxdwelltime: float,
+    variable_label: str,
+    fig: Figure | None,
+    ax: Axes | None,
+) -> tuple[Figure, Axes]:
+    """Show an intensity image colored by a second variable, with a 2D color bar."""
+    rgb = color_map.image(image, variable)
+    rgb_colorbar = color_map.colorbar(colorbar_size)
+    colorbar_extent = (
+        color_map.intensity_range[0],
+        color_map.intensity_range[1],
+        color_map.value_range[0],
+        color_map.value_range[1],
+    )
+
+    if fig is None or ax is None:
+        fig, ax = plt.subplots()
+
+    ax.imshow(rgb, extent=extent)
+    ax.axis("off")
+
+    divider = make_axes_locatable(ax)
+    cax = divider.append_axes("right", size="5%", pad=0.05)
+
+    cax.imshow(rgb_colorbar, origin="lower", aspect="auto", extent=colorbar_extent)
+    cax.set_xticks(
+        [int(color_map.intensity_range[0]), int(color_map.intensity_range[1])]
+    )
+    cax.set_xlabel(f"Counts/{pxdwelltime} " + r"$\mathregular{\mu s}$")
+    cax.set_ylabel(variable_label)
+    cax.yaxis.tick_right()
+    cax.yaxis.set_label_position("right")
+
+    _add_scale_bar(ax, 1)
+
+    plt.tight_layout()
 
     return fig, ax
 
@@ -667,75 +648,19 @@ def show_flim(
     ax: Axes | None = None,
 ) -> tuple[Figure, Axes]:
     """Display intensity and lifetime in a shared color map."""
-    # params settings
-
-    cmap = ColorMap2D()
-    cmap.colormap = colormap
-
     if intensity_bounds is None:
-        cmap.intensity_range = [np.min(image), np.max(image)]
-    else:
-        cmap.intensity_range = intensity_bounds
-
+        intensity_bounds = [np.min(image), np.max(image)]
     if lifetime_bounds is None:
-        cmap.value_range = [np.min(lifetime), np.max(lifetime)]
-    else:
-        cmap.value_range = lifetime_bounds
-
-    # Image
-
-    RGB = cmap.image(image, lifetime)
-
-    # Colorbar
-
-    N = 256
-    RGB_colormap = cmap.colorbar(N)
-
-    # Define extents
-
-    sz = image.shape
-
-    img_extent = (0, sz[1] * pxsize, 0, sz[0] * pxsize)
-    cmap_extent = (
-        cmap.intensity_range[0],
-        cmap.intensity_range[1],
-        cmap.value_range[0],
-        cmap.value_range[1],
+        lifetime_bounds = [np.min(lifetime), np.max(lifetime)]
+    color_map = ColorMap2D(
+        value_range=lifetime_bounds,
+        intensity_range=intensity_bounds,
+        colormap=colormap,
     )
-
-    # Show image with colorbar
-
-    if fig is None or ax is None:
-        fig, ax = plt.subplots()
-
-    ax.imshow(RGB, extent=img_extent)
-    ax.axis("off")
-
-    divider = make_axes_locatable(ax)
-    cax = divider.append_axes("right", size="5%", pad=0.05)
-
-    cax.imshow(RGB_colormap, origin="lower", aspect="auto", extent=cmap_extent)
-    cax.set_xticks([int(cmap.intensity_range[0]), int(cmap.intensity_range[1])])
-    cax.set_xlabel(f"Counts/{pxdwelltime} " + r"$\mathregular{\mu s}$")
-    cax.set_ylabel(r"Lifetime (ns)")
-    cax.yaxis.tick_right()
-    cax.yaxis.set_label_position("right")
-
-    # Add scalebar
-
-    scalebar = ScaleBar(
-        1,
-        "um",  # default, extent is calibrated in meters
-        box_alpha=0,
-        color="w",
-        length_fraction=0.25,
+    extent = (0, image.shape[1] * pxsize, 0, image.shape[0] * pxsize)
+    return _show_two_variable(
+        color_map, image, lifetime, extent, 256, pxdwelltime, "Lifetime (ns)", fig, ax
     )
-
-    ax.add_artist(scalebar)
-
-    plt.tight_layout()
-
-    return fig, ax
 
 
 def show_depth_stack(
@@ -750,67 +675,21 @@ def show_depth_stack(
     """Display maximum intensity and depth projections."""
     image_mip = stack.max(axis=axis)
     depth_mip = stack.argmax(axis=axis) * pxsize[axis]
-
-    # params settings
-
-    cmap = ColorMap2D()
-    cmap.colormap = colormap
-
-    cmap.intensity_range = [np.min(image_mip), np.max(image_mip)]
-    cmap.value_range = [np.min(depth_mip), np.max(depth_mip)]
-
-    # Image
-
-    RGB = cmap.image(image_mip, depth_mip)
-
-    # Colorbar
-
-    N = stack.shape[axis]
-    RGB_colormap = cmap.colorbar(N)
-
-    # Define extents
-
-    sz = image_mip.shape
+    color_map = ColorMap2D(
+        value_range=[np.min(depth_mip), np.max(depth_mip)],
+        intensity_range=[np.min(image_mip), np.max(image_mip)],
+        colormap=colormap,
+    )
     px = np.delete(pxsize, axis)
-
-    img_extent = (0, sz[1] * px[1], 0, sz[0] * px[0])
-    cmap_extent = (
-        cmap.intensity_range[0],
-        cmap.intensity_range[1],
-        cmap.value_range[0],
-        cmap.value_range[1],
+    extent = (0, image_mip.shape[1] * px[1], 0, image_mip.shape[0] * px[0])
+    return _show_two_variable(
+        color_map,
+        image_mip,
+        depth_mip,
+        extent,
+        stack.shape[axis],
+        pxdwelltime,
+        r"Depth ($\mathregular{\mu m}$)",
+        fig,
+        ax,
     )
-
-    # Show image with colorbar
-
-    if fig is None or ax is None:
-        fig, ax = plt.subplots()
-
-    ax.imshow(RGB, extent=img_extent)
-    ax.axis("off")
-
-    divider = make_axes_locatable(ax)
-    cax = divider.append_axes("right", size="5%", pad=0.05)
-
-    cax.imshow(RGB_colormap, origin="lower", aspect="auto", extent=cmap_extent)
-    cax.set_xticks([int(cmap.intensity_range[0]), int(cmap.intensity_range[1])])
-    cax.set_xlabel(f"Counts/{pxdwelltime} " + r"$\mathregular{\mu s}$")
-    cax.set_ylabel(r"Depth ($\mathregular{\mu m}$)")
-    cax.yaxis.tick_right()
-    cax.yaxis.set_label_position("right")
-
-    # Add scalebar
-
-    scalebar = ScaleBar(
-        1,
-        "um",  # default, extent is calibrated in meters
-        box_alpha=0,
-        color="w",
-        length_fraction=0.25,
-    )
-
-    ax.add_artist(scalebar)
-
-    plt.tight_layout()
-
-    return fig, ax
