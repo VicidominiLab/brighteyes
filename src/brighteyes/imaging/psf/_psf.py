@@ -154,7 +154,8 @@ class SimulationSettings:
     aperture_radius
         The radius of the aperture of the objective, in millimetres.
     beam_radius
-        The radius of an incident Gaussian beam, in millimetres.
+        The radius of an incident Gaussian beam, in millimetres, which no
+        simulation reads yet.
     polarization_amplitude
         The angle, in degrees, whose cosine and sine weigh the two components
         of the polarization.
@@ -163,7 +164,8 @@ class SimulationSettings:
     intensity
         The intensity of the field at the pupil.
     field
-        `"PlaneWave"` for a flat field at the pupil, or `"Gaussian"`.
+        `"PlaneWave"` for a flat field at the pupil. A `"Gaussian"` field is
+        not supported yet, and the simulation fails with it.
     mask
         The name of a phase mask at the pupil, such as `"vortex"`, or None.
     mask_sampling
