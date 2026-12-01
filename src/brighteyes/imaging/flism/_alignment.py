@@ -23,12 +23,12 @@ def find_irf_shifts(data_reference: Array, data: Array) -> FloatArray:
 
     shift_vec = np.empty(nch)
     for i in range(nch):
-        shift_vec[i], *_ = phase_cross_correlation(
+        shift_vec[i] = phase_cross_correlation(
             data_hist_irf[:, i],
             data_hist_input[:, i],
             upsample_factor=100,
             normalization=None,
-        )
+        )[0][0]
 
     return shift_vec
 
@@ -41,9 +41,9 @@ def find_temporal_shifts(data_4D: Array) -> FloatArray:
     shift_vec = np.empty(nch)
 
     for i in range(nch):
-        shift_vec[i], *_ = phase_cross_correlation(
+        shift_vec[i] = phase_cross_correlation(
             data_hist[:, 12], data_hist[:, i], upsample_factor=100, normalization=None
-        )
+        )[0][0]
 
     return shift_vec
 
