@@ -56,11 +56,15 @@ inside it, which may change.
 | `s2ism.shift_vectors_minimizer` | `brighteyes.imaging.psf` |
 | `s2ism.misalignment` | `brighteyes.imaging.psf` |
 
-The BIRFI and FLISM packages kept their module layout, so only the package
-prefix changes and the modules keep their names: `birfi` becomes
-`brighteyes.imaging.birfi` and `brighteyes_flism` becomes
-`brighteyes.imaging.flism`. For example, `from birfi.birfi import Birfi`
-becomes `from brighteyes.imaging.birfi.birfi import Birfi`. The two MCS
+The modules of BIRFI and FLISM are private now, so import their names from
+the package: `birfi` becomes `brighteyes.imaging.birfi` and `brighteyes_flism`
+becomes `brighteyes.imaging.flism`. For example, `from birfi.birfi import Birfi`
+becomes `from brighteyes.imaging.birfi import Birfi`, and
+`from brighteyes_flism.tools_phasor import align_image` becomes
+`from brighteyes.imaging.flism import align_image`. Three functions of FLISM
+took new names: `find_shifts_irf_data` became `find_irf_shifts`,
+`calculate_phasor_on_img_ch` became `write_channel_phasors` and
+`calculate_phasor_on_img_pixels` became `write_pixel_phasors`. The two MCS
 packages did not keep their layout: the reader and the code that writes MCS
 files moved to `brighteyes.io`, and the calibration moved to
 `brighteyes.calibration`, as the sections on MCS files and on calibration

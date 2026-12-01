@@ -9,7 +9,7 @@ import numpy as np
 import torch
 from torch.fft import fftn
 
-from brighteyes.imaging.birfi.birfi import Birfi
+from brighteyes.imaging.birfi import Birfi
 
 from .._inputs import decay_histogram, positive_tensor, unit_tensor
 from .._registry import SKIP_PLOT_ONLY, Case

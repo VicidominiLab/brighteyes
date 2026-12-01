@@ -179,6 +179,9 @@ def test_run_resolves_new_path() -> None:
         new_path("brighteyes_ism.analysis.APR_lib:APR") == "brighteyes.imaging.apr:apr"
     )
     assert new_path("brighteyes_flism.tools:x") == "brighteyes.imaging.flism.tools:x"
+    assert new_path("brighteyes_flism.tools_phasor:find_shifts_irf_data") == (
+        "brighteyes.imaging.flism:find_irf_shifts"
+    )
 
 
 def test_new_path_maps_the_new_packages() -> None:

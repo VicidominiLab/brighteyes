@@ -16,7 +16,7 @@ import torch
 from threadpoolctl import threadpool_limits
 
 from brighteyes import datasets
-from brighteyes.imaging.birfi.birfi import Birfi
+from brighteyes.imaging.birfi import Birfi
 
 
 def capture(output: Path) -> None:
