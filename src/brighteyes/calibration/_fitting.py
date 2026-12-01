@@ -424,13 +424,13 @@ def irf_convolved_decay(
     if len(t_ns) != len(irf_hist):
         raise ValueError("t and irf must have the same 1D length")
     if len(t_ns) < 2:
-        raise ValueError("fit_model_data requires at least two time samples")
+        raise ValueError("irf_convolved_decay requires at least two time samples")
     if mode not in {"model_shift", "irf_shift"}:
         raise ValueError(f"Unsupported mode: {mode}. Supported model_shift, irf_shift")
 
     dt_ns = float(t_ns[1] - t_ns[0])
     if not np.allclose(np.diff(t_ns), dt_ns):
-        raise ValueError("fit_model_data requires uniformly spaced t values")
+        raise ValueError("irf_convolved_decay requires uniformly spaced t values")
 
     irf_sum = irf_hist.sum()
     if not np.isfinite(irf_sum) or irf_sum <= 0:
@@ -1191,12 +1191,12 @@ def fit_decay_to_irf(
     if len(t_ns) != len(data_hist) or len(t_ns) != len(irf_hist):
         raise ValueError("t, data, and irf must have the same 1D length")
     if len(t_ns) < 2:
-        raise ValueError("perform_fit_data requires at least two time samples")
+        raise ValueError("fit_decay_to_irf requires at least two time samples")
     if not custom_model and mode not in {"model_shift", "irf_shift"}:
         raise ValueError(f"Unsupported mode: {mode}. Supported model_shift, irf_shift")
     dt_ns = float(t_ns[1] - t_ns[0])
     if not np.allclose(np.diff(t_ns), dt_ns):
-        raise ValueError("perform_fit_data requires uniformly spaced t values")
+        raise ValueError("fit_decay_to_irf requires uniformly spaced t values")
 
     data_sum = data_hist.sum()
     irf_sum = irf_hist.sum()
