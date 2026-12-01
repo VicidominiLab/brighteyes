@@ -2,6 +2,7 @@
 
 import matplotlib.pyplot as plt
 import numpy as np
+import pytest
 
 from brighteyes.plotting import plot_calibration_shift_summary
 
@@ -32,3 +33,22 @@ def test_shift_summary_reads_an_old_table() -> None:
         )
     finally:
         plt.close(figure)
+
+
+def test_shift_summary_refuses_a_fitted_delay_it_cannot_read() -> None:
+    """Raise `ValueError` for a fitted delay that is not a number."""
+    table = {
+        "channel": np.arange(3),
+        "channel_skew": np.zeros(3),
+        "channel_skew_err": np.full(3, 0.1),
+        "delay_correction_ns": np.zeros(3),
+        "delay_correction_err_ns": np.full(3, 0.01),
+        "fitted_delay_ns": np.array(["0.1", "n/a", "0.3"]),
+        "fitted_delay_err_ns": np.full(3, 0.02),
+    }
+
+    try:
+        with pytest.raises(ValueError, match="n/a"):
+            plot_calibration_shift_summary(table)
+    finally:
+        plt.close("all")

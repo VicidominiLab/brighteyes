@@ -246,10 +246,13 @@ def plot_calibration_shift_summary(
         ).astype(float)
         delay_correction = _column(table, "delay_correction_ns").astype(float)
         try:
-            fitted_delay = _column(table, "fitted_delay_ns").astype(float)
-            fitted_delay_err = _column(table, "fitted_delay_err_ns").astype(float)
+            fitted = _column(table, "fitted_delay_ns")
+            fitted_err = _column(table, "fitted_delay_err_ns")
         except _MISSING_COLUMN:
             fitted_delay = None
+        else:
+            fitted_delay = fitted.astype(float)
+            fitted_delay_err = fitted_err.astype(float)
 
         shift_container = ax_shift.errorbar(
             channels,
