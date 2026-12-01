@@ -314,7 +314,7 @@ excitation = SimulationSettings(wavelength=640)
 print(grid)
 ```
 
-### Functions in place of `Birfi`, `GridFinder` and `ImageSimulator`
+### Functions in place of `Birfi`, `FlimData`, `GridFinder` and `ImageSimulator`
 
 `GridFinder` and `ImageSimulator` became functions that return a frozen
 record, so the order of the calls can no longer be wrong. `estimate_grid`
@@ -340,7 +340,7 @@ estimated = estimate_grid(data, grid, ex.wavelength, em.wavelength, em.na).grid
 noisy = simulate_image(phantom, psf, signal=50).noisy
 ```
 
-BIRFI changed the same way. `birfi` runs the steps of `Birfi.run`
+BIRFI and FLISM changed the same way. `birfi` runs the steps of `Birfi.run`
 in the same order and returns a `BirfiResult`, whose fields hold what the
 methods kept: `t0` and `t1`, the fit `parameters`, the fitted curves as
 `fit`, the `kernel`, the `irf` and the `forward_model` that
@@ -358,6 +358,27 @@ result = birfi(data, 0.1, steps=2000, rl_iterations=100)
 irf = result.irf
 plot_birfi_fit(result)
 ```
+
+`load_flim_data` reads the files that the constructor of `FlimData` read,
+with the same arguments, apart from `data_path_irf`, which is now
+`reference_path`, and returns a frozen `FlimData` with the summed histograms,
+the laser histograms and the metadata of the sample and of the reference. It
+closes the files, where `FlimData` kept them open in `data` and `data_irf`.
+The phasor methods became functions that take the record, and the methods
+named after the reference became a `reference` flag:
+
+| Before | After |
+| --- | --- |
+| `FlimData(data_path, data_path_irf)` | `load_flim_data(data_path, reference_path)` |
+| `data.calculate_phasor_global()`, `data.calculate_phasor_global_irf()` | `global_phasor(flim)`, `global_phasor(flim, reference=True)` |
+| `data.calculate_phasor_laser()`, `data.calculate_phasor_laser_irf()` | `laser_phasor(flim)`, `laser_phasor(flim, reference=True)` |
+| `data.calculate_correction_coeff()` | `correction_coefficient(flim)` |
+| `data.phasor_global_corrected()`, `data.phasor_global_corrected_irf()` | `corrected_global_phasor(flim)`, `corrected_global_phasor(flim, reference=True)` |
+
+The record no longer keeps the phasors it computed, such as
+`phasors_global`, so call the function that computes them. As before,
+`corrected_global_phasor(flim, reference=True)` turns the phasors of the
+reference by the phase of the sample's laser phasor.
 
 ## Shared helpers in `brighteyes.common`
 
@@ -468,7 +489,8 @@ uses it.
 Every phasor now comes from `phasor`, which divides by the total count after
 the Fourier transform. `calculate_phasor` divided before it, so the phasors of
 `calculate_phasor`, `calculate_irf_correction`, `phasor_delay` and the
-`FlimData` phasor methods can change in the last bit. Four other changes
+phasor methods of FLISM's `FlimData`, now `global_phasor` and `laser_phasor`,
+can change in the last bit. Four other changes
 follow from the merge:
 
 - `phasor` takes the time axis last by default, where `calculate_phasor` took
@@ -476,8 +498,8 @@ follow from the merge:
   `calculate_phasor` also defaulted to `threshold=1`, and `phasor` to
   `threshold=0`.
 - One histogram gives a 0-d array, where `calculate_phasor` returned a complex
-  scalar. `phasor_delay` returns its phasor as a 0-d array too, and so do
-  the laser phasor methods of `FlimData`, so a check such as
+  scalar. `phasor_delay` returns its phasor as a 0-d array too, and so does
+  `laser_phasor`, so a check such as
   `isinstance(value, complex)` is now false for them.
 - `phasor` computes in the precision of its input, so a `float32` histogram
   gives `complex64` phasors. `calculate_phasor` converted its input to
