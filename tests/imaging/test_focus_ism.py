@@ -75,6 +75,17 @@ def test_fit_pixel_recovers_the_two_gaussians() -> None:
     np.testing.assert_allclose(background.sum(), 150.0, rtol=1e-8)
 
 
+def test_fit_pixel_accepts_a_view_with_negative_strides() -> None:
+    """Split a reversed view of a micro-image as its copy is split."""
+    pixel = _two_gaussians(500.0, 0.3, 5.0)
+    for split, copy_split in zip(
+        fit_pixel(pixel[::-1], 1.2, device="cpu"),
+        fit_pixel(pixel[::-1].copy(), 1.2, device="cpu"),
+        strict=True,
+    ):
+        np.testing.assert_array_equal(split, copy_split)
+
+
 def test_fit_keeps_the_start_that_ends_at_the_lower_cost() -> None:
     """Keep the split from the width bound where it costs less than the usual start's."""
     _, signal, width, _ = fit_pixel(TWO_MINIMA, 1.2, 2.4, device="cpu")
