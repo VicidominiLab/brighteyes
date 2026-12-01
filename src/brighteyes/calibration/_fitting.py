@@ -1507,6 +1507,9 @@ def _fit_map_one_pixel(
 # changing the cost by far more than its rounding
 _CORNER_DISTANCE: Final = 1e-3
 _CORNER_NUDGE: Final = 1e-6
+# a fit this close to a corner stopped on it, where one farther away, such as
+# dT 2.0005, can sit in a smooth minimum beside it
+_CORNER_STALL: Final = 1e-8
 # the memory of a batched fit grows with its pixels, about 63 kB each at 91
 # bins on the CPU, so a large image is fitted a block of pixels at a time;
 # shortcut: fixed block size, make it a parameter if GPUs need larger blocks
@@ -1745,8 +1748,12 @@ def _fit_maps_batched(
         & (cost(rows[resting], pinned - nudge) > middle)
         & (cost(rows[resting], pinned + nudge) > middle)
     )
+    # a fit stalled on a corner that is no minimum may have its other
+    # parameters unsettled, so SciPy fits it again
+    stalled = (full[resting, 1] - corner[resting]).abs() <= _CORNER_STALL
     full[resting[minimum]] = pinned[minimum]
     converged[resting[minimum]] = True
+    converged[resting[~minimum & stalled]] = False
 
     costs = cost(rows, full)
     best = torch.where(torch.isnan(costs), torch.inf, costs).view(3, pixels).argmin(0)
@@ -1848,8 +1855,9 @@ def fit_lifetime_maps(
     of it, and keeps the fit of lowest cost. A fit that stops on a corner,
     where the slope of the cost along `dT` changes sign, keeps that `dT` and
     has its other parameters fitted with `dT` held there. A pixel whose
-    batched fit does not converge, and every pixel of a custom model, is
-    fitted on its own with SciPy, as `fit_decay_to_irf` fits it.
+    batched fit does not converge or stops on a corner where the slope keeps
+    its sign, and every pixel of a custom model, is fitted on its own with
+    SciPy, as `fit_decay_to_irf` fits it.
 
     When `force_C_normalized` is left as `None`, the historical default
     is kept for the built-in single-exponential model (`C` fixed to 1)

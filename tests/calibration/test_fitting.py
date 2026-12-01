@@ -154,3 +154,27 @@ def test_fit_lifetime_maps_settles_the_lifetime_on_a_model_shift_corner() -> Non
                 _deviance(image[y, x], shift[y, x], factor * lifetime, "model_shift")
                 > middle
             ), (y, x)
+
+
+def test_fit_lifetime_maps_fits_a_fit_stalled_on_a_corner_with_scipy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Fit a pixel with SciPy when its batched fit stalls on a corner that is no minimum."""
+
+    def stalled(*args: Any, **kwargs: Any) -> tuple[torch.Tensor, torch.Tensor]:
+        parameters, converged = fit_batched(*args, **kwargs)
+        # only the first fit frees dT, beside the lifetime
+        if parameters.shape[-1] == 2:
+            parameters[:, 0] = torch.round(parameters[:, 0])
+        return parameters, torch.ones_like(converged)
+
+    monkeypatch.setattr("brighteyes.calibration._fitting.fit_batched", stalled)
+    decay = irf_convolved_decay(TIME, 1.0, 0.3, 2.5, IRF, PERIOD)
+    image = np.random.default_rng(0).poisson(2000 * decay, (1, 1, 64)).astype(float)
+    maps = fit_lifetime_maps(image, IRF, TIME, PERIOD, device="cpu")
+    expected, _ = fit_decay_to_irf(
+        TIME, image[0, 0], IRF, PERIOD, force_C_normalized=True
+    )
+    np.testing.assert_array_equal(
+        [maps[name][0, 0] for name in ("C", "dT", "tau")], expected["param_values"]
+    )
