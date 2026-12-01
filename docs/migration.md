@@ -144,12 +144,19 @@ background, signal, _, r2 = fit_pixel(pixel, sigma_A, sigma_B=sigma_B)
 background, signal, width, r2 = fit_pixel(pixel, sigma_A)
 ```
 
-A pixel whose fit fails no longer stops the run or hides its counts. When the
-fit does not converge, or meets a value that is not finite, `fit_pixel`
-returns the pixel's counts as background, with a zero signal, a width of 0
-and an r2 of 0. `pixel_fit_2` returned the pixel divided by its count there,
-and `pixel_fit_1` raised the error, which ended a whole `focusISM` run. Any
-other error still raises.
+A pixel whose fit fails now keeps its counts. When the fit does not converge,
+or meets a value that is not finite, `fit_pixel` returns the pixel's counts as
+background, with a zero signal, a width of 0 and an r2 of 0. `pixel_fit_2`,
+the fit that `focusISM` ran, returned the pixel divided by its count there, so
+a failed pixel in the background of `focus_ism` now holds its counts where it
+held values that summed to 1. `pixel_fit_1` raised the error, which stopped
+any loop that called it. Any other error still raises.
+
+`fit_pixel` also raises `ValueError` when `sigma_B_bound` is above
+`4 * sigma_A`, the width the free fit starts from. The originals could not
+fit any pixel with such a bound and returned each one as background, so
+`focus_ism`, which takes `sigma_B_bound` as a multiple of the focused width,
+now raises for a value above 4.
 
 `focus_ism` no longer opens a window to select its calibration region by
 hand, so the default `calibration="manual"` raises `ValueError`. Draw the
@@ -254,10 +261,14 @@ changed how they are called:
 - `simulate_spad_psf` takes the arguments of `SPAD_PSF_3D` in the same order
   and returns the z-stack, unless you pass `plane`: then it simulates that one
   plane and returns the 2D arrays, each normalised to a sum of 1, as
-  `SPAD_PSF_2D` did with `z_shift`. With STED settings it now runs: the
-  original set the mask of your settings to a name the pupil rejected and
-  failed. It simulates the donut from a copy of the settings, so yours keep
-  their mask.
+  `SPAD_PSF_2D` did with `z_shift`. Because `SPAD_PSF_2D` took
+  `n_photon_excitation`, `stedPar`, `z_shift` and `spad` in that order after
+  the settings, pass them by keyword when you replace a positional call of it:
+  `SPAD_PSF_2D(grid, ex, em, 2)` becomes
+  `simulate_spad_psf(grid, ex, em, n_photon_excitation=2, plane=0)`. With STED
+  settings it now runs: the original set the mask of your settings to a name
+  the pupil rejected and failed. It simulates the donut from a copy of the
+  settings, so yours keep their mask.
 - `pinhole_mask(size, radius, shape)` takes the shape as `"square"`,
   `"circle"` or `"hexagon"` and raises `ValueError` for any other. A square
   takes half its side as `radius`, where `square` took the whole side.
@@ -448,9 +459,10 @@ Three of these merged with a function that does the same job:
   dataset of the file it had already closed. It takes the threshold as
   `threshold`, where `phasor_h5` used its `harmonic` as the threshold.
 - `richardson_lucy_deconvolution` became `estimate_irf`, which takes the same
-  arguments but runs 300 iterations by default,
-  `brighteyes.common.DEFAULT_IRF_ITERATIONS`, where
-  `richardson_lucy_deconvolution` ran 30. Pass `iterations=30` to keep its
+  arguments in the same order but names `tau_R` as `tau` and `T` as `period`,
+  so a call that passed them by keyword uses the new names. It also runs 300
+  iterations by default, `brighteyes.common.DEFAULT_IRF_ITERATIONS`, where
+  `richardson_lucy_deconvolution` ran 30, so pass `iterations=30` to keep its
   result.
 
 ```python
@@ -482,10 +494,18 @@ flag:
 | `data.calculate_correction_coeff()` | `correction_coefficient(flim)` |
 | `data.phasor_global_corrected()`, `data.phasor_global_corrected_irf()` | `corrected_global_phasor(flim)`, `corrected_global_phasor(flim, reference=True)` |
 
-The record no longer keeps the phasors it computed, such as
-`phasors_global`, so call the function that computes them. As before,
-`corrected_global_phasor(flim, reference=True)` turns the phasors of the
-reference by the phase of the sample's laser phasor:
+The record holds only what loading produced, so several attributes of
+`FlimData` are gone. The phasors it kept, `phasors_global`,
+`phasors_global_irf`, `phasor_laser` and `phasor_laser_irf`, come from
+`global_phasor` and `laser_phasor`, and `bin_number` and `channel_number` are
+the two sizes of `flim.data_hist.shape`. `correction_coefficient` returns the
+coefficient without storing it, so `correction_coeff` keeps the value passed
+to `load_flim_data`. Besides the open files `data` and `data_irf`, the record
+drops `sliced_data`, `data_laser_hist_non_sliced`, `calib_ref`, `phasors` and
+`shift_term`, which nothing filled in.
+
+As before, `corrected_global_phasor(flim, reference=True)` turns the phasors
+of the reference by the phase of the sample's laser phasor:
 
 ```python
 # Before
