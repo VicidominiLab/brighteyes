@@ -789,13 +789,30 @@ Three arguments that were ignored are gone, so drop them from your calls:
 `brighteyes.common.sum_shifted_channels`, and `shifted_sum_show_progress` of
 `brighteyes.io.OutputBuilder`.
 
+`fit_lifetime_maps` fits the built-in model to all pixels at once with
+`brighteyes.common.fit_batched`, on the device its new `device` argument
+names, so it no longer takes `n_jobs`, `backend` and `job_chunk_size`, which
+spread the pixels over joblib workers. Drop them from your calls. A custom
+`model_fn` is still fitted one pixel at a time with SciPy, and so is a pixel
+whose batched fit does not converge. The batched fit stops at a tighter
+tolerance than SciPy, so its maps can differ slightly from the old ones. It
+also fits each pixel from its starting `dT` and from one bin to either side,
+and keeps the fit of lowest cost, so a pixel whose cost has more than one
+minimum can end in a different one. Because the IRF is shifted by linear
+interpolation, the cost has a corner at every whole bin of `dT`, and a fit
+that stops on one now gives that whole number of bins, where the old function
+stopped just beside it. An
+unknown `mode` or `fit_type`, or an unevenly spaced `t`, now raises
+`ValueError` for the built-in model, where the old function returned maps of
+NaN unless `catch_exceptions` was `False`.
+
 ```python
 # Before
 from brighteyes_mcs_dataprep import Alignment, calibrate_h5_file
 
 calibrate_h5_file(data_path, reference_path)
 cleaned = Alignment.clean_irf_stack(irf_stack, normalize=True)
-maps = Alignment.generate_fit_maps(data, irf, t, period, show_progress=False)
+maps = Alignment.generate_fit_maps(data, irf, t, period, show_progress=False, n_jobs=-1)
 
 # After
 from brighteyes.calibration import calibrate_file, clean_irf, fit_lifetime_maps
