@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from brighteyes.calibration import fit_lifetime_maps
-from brighteyes.imaging.extraction.deconv.ism import MultiImg_RL_FFT
+from brighteyes.imaging.deconvolution import richardson_lucy_multi_image
 from brighteyes.imaging.flism import FlimData
 from brighteyes.plotting import show_depth_stack
 
@@ -71,7 +71,7 @@ def test_fit_maps_work_after_importing_flism() -> None:
 def test_multi_image_deconvolution_pads_with_default_background() -> None:
     """Deconvolve padded images when no background is given."""
     images = np.random.default_rng(0).poisson(5, (16, 16, 3)).astype(float)
-    result = MultiImg_RL_FFT(np.ones((5, 5, 3)), images, max_iter=2, pad=2)
+    result = richardson_lucy_multi_image(np.ones((5, 5, 3)), images, max_iter=2, pad=2)
     assert result is not None
     assert result.shape == (16, 16)
     assert np.isfinite(result).all()
@@ -81,8 +81,8 @@ def test_multi_image_deconvolution_returns_every_padded_iteration() -> None:
     """Return each unpadded iteration, ending with the single-result output."""
     images = np.random.default_rng(0).poisson(5, (16, 16, 3)).astype(float)
     psf = np.ones((5, 5, 3))
-    every = MultiImg_RL_FFT(psf, images, max_iter=2, pad=2, out="all")
-    last = MultiImg_RL_FFT(psf, images, max_iter=2, pad=2)
+    every = richardson_lucy_multi_image(psf, images, max_iter=2, pad=2, out="all")
+    last = richardson_lucy_multi_image(psf, images, max_iter=2, pad=2)
     assert every is not None
     assert every.shape == (2, 16, 16)
     np.testing.assert_array_equal(every[-1], last)

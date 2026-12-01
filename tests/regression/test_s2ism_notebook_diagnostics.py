@@ -20,7 +20,7 @@ def test_kl_diagnostic_preserves_plane_and_iteration_axes() -> None:
     factors = np.array([[1.0, 1.0], [2.0, 4.0], [4.0, 2.0]])
     context: dict[str, Any] = {
         "np": np,
-        "tools": import_module("brighteyes.imaging.utils"),
+        "s2": import_module("brighteyes.imaging.s2ism"),
         "ground_truth": ground_truth,
         "recon_ph": factors[:, :, None, None] * ground_truth,
     }

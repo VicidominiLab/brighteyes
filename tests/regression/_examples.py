@@ -11,16 +11,21 @@ from typing import Any, cast
 import numpy as np
 import torch
 
-original_modules = {
-    "apr": "brighteyes.imaging.analysis.APR_lib",
-    "frc": "brighteyes.imaging.analysis.FRC_lib",
-    "birfi": "brighteyes.imaging.birfi.birfi",
+original_functions = {
+    "apr": "brighteyes.imaging.analysis.APR_lib:APR",
+    "frc": "brighteyes.imaging.analysis.FRC_lib:FRC_resolution",
+    "birfi": "brighteyes.imaging.birfi.birfi:Birfi",
 }
-current_modules = {
-    **original_modules,
-    "apr": "brighteyes.imaging.extraction.apr",
-    "frc": "brighteyes.imaging.utils",
+current_functions = {
+    **original_functions,
+    "apr": "brighteyes.imaging.apr:apr",
+    "frc": "brighteyes.imaging.frc:resolution",
 }
+
+
+def _function(path: str) -> Any:
+    module, _, name = path.partition(":")
+    return getattr(import_module(module), name)
 
 
 def numerical_arrays(value: object, prefix: str = "result") -> dict[str, np.ndarray]:
@@ -51,32 +56,27 @@ def execute(
     random.seed(0)
     np.random.seed(0)
     torch.manual_seed(0)
-    modules = original_modules if original else current_modules
+    functions = original_functions if original else current_functions
+    apr = _function(functions["apr"])
     match example:
         case "ism-apr":
             image = inputs["raw"].sum(axis=(0, 1, 4))
-            result = import_module(modules["apr"]).APR(image, **parameters)
+            result = apr(image, **parameters)
         case "ism-frc":
             options = dict(parameters)
             reassignment = options.pop("apr")
             frames = inputs["raw"].sum(axis=(0, 1))
             images = [frames[:, :, offset::2, :].sum(axis=-2) for offset in (0, 1)]
-            reassigned = [
-                import_module(modules["apr"]).APR(image, **reassignment)[1]
-                for image in images
-            ]
+            reassigned = [apr(image, **reassignment)[1] for image in images]
+            resolution = _function(functions["frc"])
             result = (
-                import_module(modules["frc"]).FRC_resolution(
-                    images[0].sum(-1), images[1].sum(-1), **options
-                ),
-                import_module(modules["frc"]).FRC_resolution(
-                    reassigned[0].sum(-1), reassigned[1].sum(-1), **options
-                ),
+                resolution(images[0].sum(-1), images[1].sum(-1), **options),
+                resolution(reassigned[0].sum(-1), reassigned[1].sum(-1), **options),
             )
         case "birfi-simulation":
             options = dict(parameters)
             dt = options.pop("dt")
-            estimator = import_module(modules["birfi"]).Birfi(
+            estimator = _function(functions["birfi"])(
                 torch.from_numpy(inputs["decays"]), dt=dt, device=torch.device("cpu")
             )
             result = estimator.run(**options)

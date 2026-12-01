@@ -3,8 +3,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from brighteyes.imaging.extraction.apr._blur import gaussian_blur
-from brighteyes.imaging.extraction.focus_ism._r2 import r2_score
+from brighteyes.imaging.apr._blur import gaussian_blur
+from brighteyes.imaging.focus_ism._r2 import r2_score
 from brighteyes.imaging.psf.sim._rotate import rotate_nearest
 
 VENDORED = Path(__file__).resolve().parents[1] / "data" / "vendored"

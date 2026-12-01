@@ -15,8 +15,8 @@ from matplotlib.widgets import Slider
 from matplotlib_scalebar.scalebar import ScaleBar
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 
+from ..imaging import fingerprint
 from ..imaging.psf.sim import airy_to_hex, det_coords
-from ..imaging.utils import fingerprint
 from ._colormaps import ColorMap2D
 
 if TYPE_CHECKING:

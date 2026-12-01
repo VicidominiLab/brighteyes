@@ -11,7 +11,7 @@ from scipy.special import kl_div as kl
 from scipy.stats import pearsonr as pearson
 
 from brighteyes import common
-from brighteyes.imaging.extraction.apr import ShiftVectors
+from brighteyes.imaging.apr import estimate_shift_vectors
 from brighteyes.imaging.psf import sim
 
 from .. import mag_finder as mag
@@ -40,7 +40,7 @@ class GridFinder(sim.GridParameters):
         usf = 50
         # assuming a dataset with shape (Ny x Nx x Nch), we crop the outer frame of 5 pixels
 
-        shift, _ = ShiftVectors(dset[5:-5, 5:-5, :], usf, ref, filter_sigma=1)
+        shift, _ = estimate_shift_vectors(dset[5:-5, 5:-5, :], usf, ref, filter_sigma=1)
         par = svm.find_parameters(shift, self.geometry, self.name)
         shift_value = par[0] * self.pxsizex
         self.shift = shift_value  # um

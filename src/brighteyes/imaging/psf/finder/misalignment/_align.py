@@ -9,7 +9,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from brighteyes.common import fit_gaussian_2d
-from brighteyes.imaging.extraction.apr import ShiftVectors
+from brighteyes.imaging.apr import estimate_shift_vectors
 
 from ..shift_vectors_minimizer import find_parameters, rotation_matrix
 
@@ -43,7 +43,7 @@ def find_misalignment(
 
         coords = -np.asarray([gauss[1], gauss[0]])
 
-        shift, _ = ShiftVectors(
+        shift, _ = estimate_shift_vectors(
             dset[5:-5, 5:-5], 50, dset.shape[-1] // 2, filter_sigma=1
         )
         _, rotation, mirroring = find_parameters(shift)
