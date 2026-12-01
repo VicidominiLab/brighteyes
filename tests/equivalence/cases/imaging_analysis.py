@@ -35,6 +35,10 @@ def _meshgrid() -> tuple[np.ndarray, np.ndarray]:
     return np.meshgrid(axis, axis)
 
 
+def _focus_image() -> np.ndarray:
+    return _summed_series()[:20, :20]
+
+
 def _focus_calibration() -> np.ndarray:
     return _summed_series()[8:24, 8:24]
 
@@ -49,7 +53,7 @@ def _close_fit(old: object, new: object) -> None:
 
 
 def _focus_split(
-    sigma_B_bound: float = 2, apr: bool = True
+    image: np.ndarray, sigma_B_bound: float = 2, apr: bool = True
 ) -> Callable[[object, object], None]:
     """Return a comparison of focusISM's results by the rule of the deconv3 reference."""
 
@@ -60,7 +64,7 @@ def _focus_split(
         assert_focus_split(
             (new_maps[0], new_maps[1]),
             (old_maps[0], old_maps[1]),
-            _summed_series()[:20, :20],
+            image,
             _focus_calibration(),
             sigma_B_bound=sigma_B_bound,
             apr=apr,
@@ -241,17 +245,17 @@ CASES: list[Case] = [
     Case(
         f"{FOCUS}:focusISM",
         lambda f: f(
-            _summed_series()[:20, :20],
+            _focus_image(),
             calibration=_focus_calibration(),
             parallelize=False,
         ),
         "apr, summed",
-        _focus_split(),
+        _focus_split(_focus_image()),
     ),
     Case(
         f"{FOCUS}:focusISM",
         lambda f: f(
-            _summed_series()[:20, :20],
+            _focus_image(),
             sigma_B_bound=3,
             apr=False,
             calibration=_focus_calibration(),
@@ -259,7 +263,7 @@ CASES: list[Case] = [
             parallelize=False,
         ),
         "no apr, per channel",
-        _focus_split(sigma_B_bound=3, apr=False),
+        _focus_split(_focus_image(), sigma_B_bound=3, apr=False),
     ),
     Case(f"{GRAPH}:ColorMap2D", _color_map),
     Case(f"{TOOLS}:sigmoid", lambda f: f(np.linspace(0, 1, 50), 0.3, 0.05)),
