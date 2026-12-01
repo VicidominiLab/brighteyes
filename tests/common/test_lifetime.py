@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pytest
 import torch
@@ -7,6 +9,7 @@ from brighteyes.common import (
     estimate_lifetime_from_circular_mean,
     estimate_lifetime_from_decay_window,
     estimate_lifetime_from_log_fit,
+    phasor,
 )
 from brighteyes.mcs.dataprep import Alignment
 
@@ -127,3 +130,25 @@ def test_decay_end_index_matches_both_loops() -> None:
             ) == _birfi_end(
                 data, channel, slopes[:, channel], t0, persistence, threshold
             )
+
+
+def test_phasor_takes_a_time_axis_first_stack() -> None:
+    """Give a (time, channel) stack the phasors of its transpose, NaN for no counts."""
+    stack = np.random.default_rng(0).poisson(20.0, size=(16, 4)).astype(float)
+    stack[:, 2] = 0
+    phasors = phasor(stack, threshold=1, time_axis=0)
+    assert np.array_equal(phasors, phasor(stack.T, threshold=1), equal_nan=True)
+    assert np.isnan(phasors[2])
+
+
+def test_phasor_of_zero_counts_is_nan_without_a_warning() -> None:
+    """Give NaN for a histogram of zero counts in every shape, and 0-d for one."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        single = phasor(np.zeros(8))
+        channels = phasor(np.zeros((8, 3)), time_axis=0)
+        image = phasor(np.zeros((2, 2, 8)))
+    assert single.shape == ()
+    assert np.isnan(single)
+    assert np.isnan(channels).all()
+    assert np.isnan(image).all()

@@ -12,7 +12,7 @@ from numpy.typing import NDArray
 
 from brighteyes.mcs.reader import reader_legacy
 
-from .tools_phasor import calculate_phasor
+from ...common import phasor
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -192,25 +192,25 @@ class FlimData:
 
     def calculate_phasor_global(self) -> ComplexArray:
         """Calculate global phasors for the sample data."""
-        phasors = cast("ComplexArray", calculate_phasor(data_hist=self.data_hist))
+        phasors = phasor(self.data_hist, threshold=1, time_axis=0)
         self.phasors_global = phasors
         return phasors
 
     def calculate_phasor_global_irf(self) -> ComplexArray:
         """Calculate global phasors for the reference data."""
-        phasors = cast("ComplexArray", calculate_phasor(data_hist=self.data_hist_irf))
+        phasors = phasor(self.data_hist_irf, threshold=1, time_axis=0)
         self.phasors_global_irf = phasors
         return phasors
 
     def calculate_phasor_laser(self) -> complex:
         """Calculate the sample laser phasor."""
-        self.phasor_laser = cast("complex", calculate_phasor(self.data_laser_hist))
+        self.phasor_laser = cast("complex", phasor(self.data_laser_hist, threshold=1))
         return self.phasor_laser
 
     def calculate_phasor_laser_irf(self) -> complex:
         """Calculate the reference laser phasor."""
         self.phasor_laser_irf = cast(
-            "complex", calculate_phasor(self.data_laser_hist_irf)
+            "complex", phasor(self.data_laser_hist_irf, threshold=1)
         )
         return self.phasor_laser_irf
 

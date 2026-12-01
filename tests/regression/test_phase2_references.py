@@ -6,9 +6,8 @@ from typing import Any
 import numpy as np
 import pytest
 
-from brighteyes.common import phasor_delay
-from brighteyes.imaging.flism import FlimData, calculate_phasor
-from brighteyes.imaging.flism.tools_phasor import calculate_irf_correction
+from brighteyes.common import irf_phase_correction, phasor, phasor_delay
+from brighteyes.imaging.flism import FlimData
 
 from ..equivalence._inputs import (
     decay_histogram,
@@ -34,22 +33,26 @@ def _assert_phasors(actual: Any, expected: np.ndarray) -> None:
     np.testing.assert_allclose(np.asarray(actual), expected, rtol=1e-12, atol=1e-15)
 
 
-def test_calculate_phasor_matches_the_original(
-    reference: dict[str, np.ndarray],
-) -> None:
+def test_phasor_matches_the_original(reference: dict[str, np.ndarray]) -> None:
     """Reproduce the phasors of 1D, 2D and 3D histograms at thresholds 0 and 1."""
+    zero_channel = int(reference["zero_channel"])
     stack_2d = flim_stack().sum((0, 1))
-    stack_2d[:, int(reference["zero_channel"])] = 0
-    for name, histograms in (
-        ("1d", decay_histogram()),
-        ("2d", stack_2d),
-        ("3d", flim_stack().sum(-1)),
+    stack_2d[:, zero_channel] = 0
+    for name, histograms, time_axis in (
+        ("1d", decay_histogram(), -1),
+        ("2d", stack_2d, 0),
+        ("3d", flim_stack().sum(-1), -1),
     ):
         for threshold in (0, 1):
-            _assert_phasors(
-                calculate_phasor(histograms, threshold=threshold),
-                reference[f"calculate_phasor_{name}_threshold_{threshold}"],
-            )
+            actual = phasor(histograms, threshold=threshold, time_axis=time_axis)
+            expected = reference[f"calculate_phasor_{name}_threshold_{threshold}"]
+            if name == "2d" and threshold == 0:
+                # the original gave 0 for a channel of zero counts
+                assert expected[zero_channel] == 0
+                assert np.isnan(actual[zero_channel])
+                actual = np.delete(actual, zero_channel)
+                expected = np.delete(expected, zero_channel)
+            _assert_phasors(actual, expected)
 
 
 def test_irf_correction_matches_the_original(
@@ -57,7 +60,7 @@ def test_irf_correction_matches_the_original(
 ) -> None:
     """Reproduce the phase correction of a decay histogram."""
     _assert_phasors(
-        calculate_irf_correction(decay_histogram(), 256),
+        irf_phase_correction(decay_histogram(), 256),
         reference["calculate_irf_correction"],
     )
 
