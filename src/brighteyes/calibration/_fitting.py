@@ -1507,6 +1507,10 @@ def _fit_map_one_pixel(
 # changing the cost by far more than its rounding
 _CORNER_DISTANCE: Final = 1e-3
 _CORNER_NUDGE: Final = 1e-6
+# the memory of a batched fit grows with its pixels, about 63 kB each at 91
+# bins on the CPU, so a large image is fitted a block of pixels at a time;
+# shortcut: fixed block size, make it a parameter if GPUs need larger blocks
+_PIXELS_PER_BLOCK: Final = 8192
 
 
 def _shift_cyclic(histograms: torch.Tensor, shift: torch.Tensor) -> torch.Tensor:
@@ -1826,7 +1830,7 @@ def fit_lifetime_maps(
     `valid_mask` are applied before fitting so low-information pixels can
     be skipped cheaply.
 
-    The built-in model is fitted to all pixels at once on `device`, as
+    The built-in model is fitted to 8192 pixels at a time on `device`, as
     [`select_device`][brighteyes.common.select_device] reads it, through
     [`fit_batched`][brighteyes.common.fit_batched]. Each `fit_type`
     minimises the residuals that
@@ -1930,29 +1934,33 @@ def fit_lifetime_maps(
 
     remaining = valid_indices
     if model_fn is None:
-        values, errors, converged = _fit_maps_batched(
-            data_2d[valid_indices],
-            t_ns,
-            irf_hist,
-            float(period),
-            initial_tau,
-            initial_dT,
-            initial_C,
-            mode,
-            fit_type,
-            resolved_force_C_normalized,
-            p0,
-            bounds,
-            resolved_parameter_names,
-            amplitude_param,
-            delay_param,
-            lifetime_param,
-            device,
-        )
-        fitted = valid_indices[converged]
-        for param_idx, name in enumerate(resolved_parameter_names):
-            fit_maps[name].flat[fitted] = values[converged, param_idx]
-            fit_maps[f"{name}_err"].flat[fitted] = errors[converged, param_idx]
+        converged = np.zeros(valid_indices.size, dtype=bool)
+        for first in range(0, valid_indices.size, _PIXELS_PER_BLOCK):
+            block = valid_indices[first : first + _PIXELS_PER_BLOCK]
+            values, errors, settled = _fit_maps_batched(
+                data_2d[block],
+                t_ns,
+                irf_hist,
+                float(period),
+                initial_tau,
+                initial_dT,
+                initial_C,
+                mode,
+                fit_type,
+                resolved_force_C_normalized,
+                p0,
+                bounds,
+                resolved_parameter_names,
+                amplitude_param,
+                delay_param,
+                lifetime_param,
+                device,
+            )
+            converged[first : first + block.size] = settled
+            fitted = block[settled]
+            for param_idx, name in enumerate(resolved_parameter_names):
+                fit_maps[name].flat[fitted] = values[settled, param_idx]
+                fit_maps[f"{name}_err"].flat[fitted] = errors[settled, param_idx]
         remaining = valid_indices[~converged]
 
     worker_kwargs: dict[str, Any] = {
