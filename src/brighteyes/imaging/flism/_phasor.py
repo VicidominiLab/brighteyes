@@ -14,6 +14,7 @@ from numpy.typing import NDArray
 from torch.fft import fftn
 
 from ...common import (
+    DEFAULT_IRF_ITERATIONS,
     centered_periodic_exponential,
     phasor,
     phasor_to_polar,
@@ -30,23 +31,29 @@ FloatArray = NDArray[np.float64]
 ComplexArray = NDArray[np.complex128]
 
 
-def richardson_lucy_deconvolution(
+def estimate_irf(
     ref_data: Any,
     t: ArrayLike,
     C_R: float,
-    tau_R: float,
-    T: float,
-    iterations: int = 30,
+    tau: float,
+    period: float,
+    iterations: int = DEFAULT_IRF_ITERATIONS,
     eps: float = 1e-8,
     regularization: int = 3,
 ) -> Any:
-    """Estimate the instrument response with Richardson-Lucy deconvolution."""
+    """Estimate the instrument response of a reference decay.
+
+    The reference decay `ref_data`, sampled at the times `t`, is deconvolved
+    with Richardson-Lucy iterations by the periodic exponential of amplitude
+    `C_R`, lifetime `tau` and period `period` that the reference dye has. The
+    result is a float64 tensor shaped like `ref_data`.
+    """
     if not torch.is_tensor(ref_data):
         ref_data = torch.as_tensor(ref_data)
 
     ref_data = ref_data.to(dtype=torch.float64)
     kernel = torch.as_tensor(
-        centered_periodic_exponential(t, C_R, tau_R, T),
+        centered_periodic_exponential(t, C_R, tau, period),
         dtype=ref_data.dtype,
         device=ref_data.device,
     )
@@ -56,29 +63,6 @@ def richardson_lucy_deconvolution(
     kernel_t_fft = fftn(kernel_t, dim=0)
     y = torch.clamp(ref_data, min=0)
     return richardson_lucy(y, kernel_fft, kernel_t_fft, iterations, eps, regularization)
-
-
-def estimate_irf(
-    ref_data: Any,
-    t: ArrayLike,
-    C_R: float,
-    tau: float,
-    period: float,
-    iterations: int = 300,
-    eps: float = 1e-8,
-    regularization: int = 3,
-) -> Any:
-    """Estimate an instrument response with the default fit settings."""
-    return richardson_lucy_deconvolution(
-        ref_data,
-        t,
-        C_R,
-        tau,
-        period,
-        iterations=iterations,
-        eps=eps,
-        regularization=regularization,
-    )
 
 
 def write_channel_phasors(
@@ -122,34 +106,6 @@ def write_channel_phasors(
     fi.close()
 
 
-def phasor_h5(data_path: str, data_input: Array, harmonic: int = 1) -> Any:
-    """Write a pixel phasor matrix to an HDF5 file."""
-    data_input_shape = data_input.shape
-    if len(data_input_shape) == 4:
-        data_input_3d = np.sum(data_input, axis=-1)
-    else:
-        data_input_3d = data_input.copy()
-
-    directory, filename = os.path.split(data_path)
-    filename = os.path.splitext(filename)[0]
-    new_filename = filename + "_phasors_matrix.h5"
-    new_file_path = os.path.join(directory, new_filename)
-    if len(data_input_shape) < 3:
-        raise ValueError("data_input must have 3 or more dimensions")
-    elif len(data_input_shape) >= 6:
-        raise ValueError("use write_channel_phasors() instead")
-
-    with h5py.File(new_file_path, "w") as fil:
-        x_dim, y_dim = data_input_3d.shape[0], data_input_3d.shape[1]
-        h5_dim = (x_dim, y_dim)
-        h5_dataset_phasor_pix = fil.create_dataset(
-            "h5_dataset_phasor_pix", shape=h5_dim, dtype=np.complex128
-        )
-
-        h5_dataset_phasor_pix[:, :] = phasor(data_input_3d[:, :, :], threshold=harmonic)
-        return h5_dataset_phasor_pix
-
-
 def write_pixel_phasors(
     data_path: str,
     data_input: Array,
@@ -157,18 +113,30 @@ def write_pixel_phasors(
     harmonic: int = 1,
     phasor_pix_data_size: int = 100,
 ) -> None:
-    """Write pixel phasors to an HDF5 file."""
-    data_input_3d = np.sum(data_input, axis=-1)
+    """Write the phasor of each pixel to `<name>_phasors_matrix.h5` beside `data_path`.
+
+    `data_input` is a (y, x, time) stack, or a (y, x, time, channel) stack
+    whose channels are summed first. The phasors go to the dataset
+    `h5_dataset_phasor_pix`, computed in blocks of `phasor_pix_data_size`
+    pixels along each spatial axis.
+
+    Raises
+    ------
+    ValueError
+        If `data_input` has fewer than 3 axes or more than 4.
+    """
+    if data_input.ndim == 4:
+        data_input_3d = np.sum(data_input, axis=-1)
+    else:
+        data_input_3d = data_input
     data_input_shape = data_input_3d.shape
 
     directory, filename = os.path.split(data_path)
     filename = os.path.splitext(filename)[0]
     new_filename = filename + "_phasors_matrix.h5"
     new_file_path = os.path.join(directory, new_filename)
-    if len(data_input_shape) < 3:
-        raise ValueError("data_input must have 3 or more dimensions")
-    elif len(data_input_shape) >= 6:
-        raise ValueError("use write_channel_phasors() instead")
+    if len(data_input_shape) != 3:
+        raise ValueError("data_input must have 3 or 4 dimensions")
 
     with h5py.File(new_file_path, "w") as fil:
         x_dim, y_dim = data_input_3d.shape[0], data_input_3d.shape[1]
