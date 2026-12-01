@@ -68,6 +68,28 @@ def plot_channels(
     return fig, ax
 
 
+def _plot_measured_with_curve(
+    time: NDArray[Any],
+    measured: NDArray[Any],
+    curve: NDArray[Any],
+    color: str,
+    labels: list[str],
+    anchor: tuple[float, float],
+    bounds: list[tuple[float, float]] | None = None,
+) -> None:
+    """Draw the measured decay of each channel as points and a curve as a line.
+
+    `bounds` holds the start and end time of each channel's decay, drawn as
+    dashed lines before the legend, so the legend's third entry shows them.
+    """
+    fig, ax = plot_channels(time, measured, color="k", linestyle="none", marker=".")
+    fig, ax = plot_channels(time, curve, color=color, linestyle="-", fig=fig, ax=ax)
+    for axes, (start, end) in zip(ax, bounds or []):
+        axes.axvline(start, color="grey", linestyle="--", alpha=0.5)
+        axes.axvline(end, color="grey", linestyle="--", alpha=0.5)
+    fig.legend(labels, loc="upper right", bbox_to_anchor=anchor)
+
+
 def plot_birfi_fit(estimator: Birfi) -> None:
     """Plot measured data, fitted curves, and decay bounds.
 
@@ -79,30 +101,23 @@ def plot_birfi_fit(estimator: Birfi) -> None:
     if estimator.data_fit is None:
         raise RuntimeError("Run generate_data_fit() first.")
 
-    # Move tensors to CPU for plotting
-    time = estimator.time.cpu().numpy()
-    raw = estimator.data.cpu().numpy()
-    fit = estimator.data_fit.cpu().numpy()
     t0 = cast("torch.Tensor", estimator.t0)
     t1 = cast("torch.Tensor", estimator.t1)
-
-    # First, plot raw data as scatter (points)
-    fig, ax = plot_channels(time, raw, color="k", linestyle="none", marker=".")
-
-    # Overlay full fit curve
-    fig, ax = plot_channels(time, fit, color="r", linestyle="-", fig=fig, ax=ax)
-
-    # Draw vertical dashed lines at t0 and t1
-    for c in range(estimator.num_channels):
-        t0_val = estimator.time[int(t0[c])].item()
-        t1_val = estimator.time[int(t1[c])].item()
-        ax[c].axvline(t0_val, color="grey", linestyle="--", alpha=0.5)
-        ax[c].axvline(t1_val, color="grey", linestyle="--", alpha=0.5)
-
-    fig.legend(
+    bounds = [
+        (
+            estimator.time[int(t0[c])].item(),
+            estimator.time[int(t1[c])].item(),
+        )
+        for c in range(estimator.num_channels)
+    ]
+    _plot_measured_with_curve(
+        estimator.time.cpu().numpy(),
+        estimator.data.cpu().numpy(),
+        estimator.data_fit.cpu().numpy(),
+        "r",
         ["Raw", "Fit", "Fitting interval"],
-        loc="upper right",
-        bbox_to_anchor=(0.98, 0.95),
+        (0.98, 0.95),
+        bounds,
     )
 
 
@@ -117,9 +132,6 @@ def plot_birfi_forward_model(estimator: Birfi) -> None:
     if estimator.irf is None:
         raise RuntimeError("Run richardson_lucy_deconvolution() first.")
 
-    time = estimator.time.cpu().numpy()
-    raw = estimator.data.cpu().numpy()
-
     forward = partial_convolution(
         estimator.irf,
         cast("torch.Tensor", estimator.kernel),
@@ -129,18 +141,12 @@ def plot_birfi_forward_model(estimator: Birfi) -> None:
         fourier=(False, False),
     )
     params = cast("dict[str, torch.Tensor]", estimator.params)
-    forward += params["C"].unsqueeze(0).to(forward.device)  # Add offset on same device
-    forward_array = forward.cpu().numpy()  # Move to CPU only for plotting
-
-    # First, plot raw data as scatter
-    fig, ax = plot_channels(time, raw, color="k", linestyle="none", marker=".")
-    # Then add forward model as line
-    fig, ax = plot_channels(
-        time, forward_array, color="g", linestyle="-", fig=fig, ax=ax
-    )
-
-    fig.legend(
+    forward += params["C"].unsqueeze(0).to(forward.device)
+    _plot_measured_with_curve(
+        estimator.time.cpu().numpy(),
+        estimator.data.cpu().numpy(),
+        forward.cpu().numpy(),
+        "g",
         ["Measured", r"IRF $\otimes$ Exp"],
-        loc="upper right",
-        bbox_to_anchor=(0.95, 0.95),
+        (0.95, 0.95),
     )
