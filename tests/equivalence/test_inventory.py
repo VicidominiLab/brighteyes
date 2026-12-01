@@ -8,7 +8,7 @@ from typing import cast
 import pytest
 
 from ._registry import Case, new_path, resolve
-from ._relocations import removed, retired
+from ._relocations import removed, retired, retired_cases
 from .cases import ALL_CASES, ALL_SKIPPED
 
 OLD_PACKAGES = (
@@ -85,9 +85,39 @@ def check_inventory(
     )
 
 
+def check_retired_cases(inventory: set[str], cases: list[Case]) -> None:
+    """Require each retired case to be unregistered and to name an original definition.
+
+    A retired case is keyed `old[label]`, as the equivalence tests name it,
+    and belongs to a name that keeps other cases.
+    """
+    registered = {f"{case.old}[{case.label}]" for case in cases}
+    assert not registered & retired_cases.keys(), "retired cases still registered"
+    stale = sorted(
+        _top_level(key.partition("[")[0] for key in retired_cases) - inventory
+    )
+    assert not stale, f"{len(stale)} retired cases name nothing:\n" + "\n".join(stale)
+
+
 def test_every_public_name_is_covered() -> None:
     """Give each original definition coverage or an explicit removal reason."""
     check_inventory(public_names(), ALL_CASES, ALL_SKIPPED)
+
+
+def test_retired_cases_are_gone() -> None:
+    """Keep each retired case out of the cases and tied to an original definition."""
+    check_retired_cases(public_names(), ALL_CASES)
+
+
+def test_retired_case_cannot_remain(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reject a retired case that is still registered."""
+    monkeypatch.setattr(
+        "tests.equivalence.test_inventory.retired_cases",
+        {"sample.old:name[label]": "the original raises"},
+    )
+    case = Case("sample.old:name", lambda target: target(), "label")
+    with pytest.raises(AssertionError, match="retired cases still registered"):
+        check_retired_cases({"sample.old:name"}, [case])
 
 
 def test_removed_name_cannot_remain_in_cases(monkeypatch: pytest.MonkeyPatch) -> None:

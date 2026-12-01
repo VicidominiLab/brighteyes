@@ -496,6 +496,26 @@ retired: dict[str, str] = {
     f"{_settings}.Print": _SPELLED_OUT,
     f"{_estimator}:GridFinder.Print": _SPELLED_OUT,
 }
+_STED_RUNS = (
+    "the STED branch runs now, where the original raises; "
+    "pinned by test_sted_narrows_the_excitation"
+)
+_IN_ORDER = (
+    "birfi runs its steps in order and the figures take its result, "
+    "so no step can run before the one it needs"
+)
+_birfi = "birfi.birfi:Birfi"
+retired_cases: dict[str, str] = {
+    f"{_estimator}:psf_estimator_from_data[STED fails]": _STED_RUNS,
+    f"{_estimator}:find_out_of_focus_from_param[STED fails]": _STED_RUNS,
+    f"{_estimator}:conditioning[STED fails]": _STED_RUNS,
+    f"{_birfi}[fit_exponential: before the interval fails]": _IN_ORDER,
+    f"{_birfi}[generate_data_fit: before the fit fails]": _IN_ORDER,
+    f"{_birfi}[generate_kernel: before the fit fails]": _IN_ORDER,
+    f"{_birfi}[richardson_lucy_deconvolution: before the kernel fails]": _IN_ORDER,
+    f"{_birfi}.plot_forward_model[before the deconvolution fails]": _IN_ORDER,
+    f"{_birfi}.plot_raw_and_fit[before the fit fails]": _IN_ORDER,
+}
 
 
 def _keyword(
