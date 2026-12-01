@@ -9,6 +9,7 @@ from brighteyes.common import (
     estimate_lifetime_from_circular_mean,
     estimate_lifetime_from_decay_window,
     estimate_lifetime_from_log_fit,
+    irf_phase_correction,
     phasor,
 )
 from brighteyes.mcs.dataprep import Alignment
@@ -139,6 +140,15 @@ def test_phasor_takes_a_time_axis_first_stack() -> None:
     phasors = phasor(stack, threshold=1, time_axis=0)
     assert np.array_equal(phasors, phasor(stack.T, threshold=1), equal_nan=True)
     assert np.isnan(phasors[2])
+
+
+def test_irf_phase_correction_reads_a_time_first_stack() -> None:
+    """Correct each channel of a (time, channel) IRF stack, passed as a list too."""
+    stack = np.random.default_rng(0).poisson(20.0, size=(16, 3))
+    stack[:, 1] = 0
+    expected = [irf_phase_correction(stack[:, c].astype(float), 16) for c in range(3)]
+    for histograms in (stack, stack.tolist()):
+        np.testing.assert_array_equal(irf_phase_correction(histograms, 16), expected)
 
 
 def test_phasor_of_zero_counts_is_nan_without_a_warning() -> None:

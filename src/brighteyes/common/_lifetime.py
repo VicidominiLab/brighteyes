@@ -515,9 +515,16 @@ def median_filter_phasors(phasor_map: Array, window: int = 3) -> Array:
     return cast("Array", filtered_phasors)
 
 
-def irf_phase_correction(hist_irf: Array, n_bins: int) -> Any:
-    """Return the phase of an IRF histogram's phasor in histogram bins."""
-    phasors_irf = phasor(hist_irf, threshold=1)
+def irf_phase_correction(hist_irf: ArrayLike, n_bins: int) -> Any:
+    """Return the phase of an IRF histogram's phasor in histogram bins.
+
+    A 2D `hist_irf` is a (time, channel) stack, and any other shape has time
+    on its last axis. The phasor is computed in float64.
+    """
+    histograms = as_numpy(hist_irf, dtype=float)
+    phasors_irf = phasor(
+        histograms, threshold=1, time_axis=0 if histograms.ndim == 2 else -1
+    )
     angle_irf = np.angle(phasors_irf)
     correction_term = (angle_irf / (2 * np.pi)) * n_bins
 
