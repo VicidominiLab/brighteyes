@@ -54,3 +54,10 @@ A new script follows the same shape. It defines `INPUTS`, the names of what
 it builds its input from, and a function `benchmark(device, repeat)` that
 returns the timings of `time_call` from `_timing.py`. Adding the module to
 `BENCHMARKS` in `run.py` includes it in every run.
+
+Python runs `run.py` with this folder first on its import path, so `run.py`
+can import each script by its file name. The same order makes `birfi.py` and
+`s2ism.py` hide the original `birfi` and `s2ism` packages of the `reference`
+dependency group while the benchmarks run. For mypy, which has this folder on
+its search path as well, `import s2ism` names the script too. A new script
+takes a name that no installed package uses.
