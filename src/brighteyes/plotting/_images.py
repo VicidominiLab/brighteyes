@@ -16,7 +16,7 @@ from matplotlib_scalebar.scalebar import ScaleBar
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 from ..imaging import fingerprint
-from ..imaging.psf.sim import airy_to_hex, det_coords
+from ..imaging.psf import convert_channel_layout, detector_coordinates
 from ._colormaps import ColorMap2D
 
 if TYPE_CHECKING:
@@ -546,7 +546,7 @@ def show_fingerprint(
     if name == "airyscan":
         N = 7
         hex_grid = True
-        counts = airy_to_hex(dset.sum(axis=(0, 1)))
+        counts = convert_channel_layout(dset.sum(axis=(0, 1)), "hexagonal")
     elif hex_grid is True:
         N = int(np.ceil(np.sqrt(dset.shape[-1])))
         counts = dset.sum(axis=(0, 1))
@@ -562,7 +562,7 @@ def show_fingerprint(
         if name == "airyscan":
             grid_width -= 1
 
-        s = -det_coords(N, "hex")
+        s = -detector_coordinates(N, "hex")
         s = np.flip(s, axis=0)
 
         mappable: ScalarMappable = ax.hexbin(

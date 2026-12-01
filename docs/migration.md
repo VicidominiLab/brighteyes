@@ -42,8 +42,8 @@ inside it, which may change.
 | `brighteyes_ism.analysis.Tools_lib` (`fingerprint`) | `brighteyes.imaging` |
 | `brighteyes_ism.analysis.Tools_lib` (`kl_divergence`) | `brighteyes.imaging.s2ism` |
 | `brighteyes_ism.analysis.Graph_lib` | `brighteyes.plotting`, see below |
-| `brighteyes_ism.simulation.detector` | `brighteyes.imaging.psf.sim` |
-| `brighteyes_ism.simulation.PSF_sim` | `brighteyes.imaging.psf.sim` |
+| `brighteyes_ism.simulation.detector` | `brighteyes.imaging.psf` |
+| `brighteyes_ism.simulation.PSF_sim` | `brighteyes.imaging.psf` |
 | `brighteyes_ism.simulation.simulator` | `brighteyes.imaging.simulator` |
 | `brighteyes_ism.simulation.Tubulin_sim` | `brighteyes.imaging.simulator` |
 | `brighteyes_ism.simulation.utils` (`partial_convolution`) | `brighteyes.common` |
@@ -51,10 +51,10 @@ inside it, which may change.
 | `s2ism.s2ism` | `brighteyes.imaging.s2ism` |
 | `s2ism.s2ism` (`partial_convolution_rfft`) | `brighteyes.common` |
 | `s2ism.dataio` | `brighteyes.io`, see below |
-| `s2ism.psf_estimator` | `brighteyes.imaging.psf.finder.psf_estimator` |
-| `s2ism.mag_finder` | `brighteyes.imaging.psf.finder.mag_finder` |
-| `s2ism.shift_vectors_minimizer` | `brighteyes.imaging.psf.finder.shift_vectors_minimizer` |
-| `s2ism.misalignment` | `brighteyes.imaging.psf.finder.misalignment` |
+| `s2ism.psf_estimator` | `brighteyes.imaging.psf` |
+| `s2ism.mag_finder` | `brighteyes.imaging.psf` |
+| `s2ism.shift_vectors_minimizer` | `brighteyes.imaging.psf` |
+| `s2ism.misalignment` | `brighteyes.imaging.psf` |
 
 The BIRFI and FLISM packages kept their module layout, so only the package
 prefix changes and the modules keep their names: `birfi` becomes
@@ -136,6 +136,88 @@ returns the pixel's counts as background, with a zero signal, a width of 0
 and an r2 of 0. `pixel_fit_2` returned the pixel divided by its count there,
 and `pixel_fit_1` raised the error, which ended a whole `focusISM` run. Any
 other error still raises.
+
+### PSF simulation and estimation
+
+The PSF simulation of BrightEyes-ISM and the PSF estimation of s2ISM now share
+one package, `brighteyes.imaging.psf`, so import every name below from it. The
+names follow the same style as the ones above:
+
+| Original | New |
+| --- | --- |
+| `PSF_sim.simSettings` | `SimulationSettings` |
+| `PSF_sim.singlePSF` | `simulate_psf` |
+| `PSF_sim.SPAD_PSF_3D`, `PSF_sim.SPAD_PSF_2D` | `simulate_spad_psf`, see below |
+| `detector.circle`, `detector.square`, `detector.hexagon` | `pinhole_mask`, see below |
+| `detector.det_coords` | `detector_coordinates` |
+| `detector.custom_detector` | `detector_mask` |
+| `detector.hex_to_airy`, `detector.airy_to_hex` | `convert_channel_layout`, see below |
+| `mag_finder.scalar_psf` | `simulate_scalar_psf` |
+| `mag_finder.scalar_psf_det` | `simulate_scalar_detection_psf` |
+| `mag_finder.rect` | `rectangle_function` |
+| `mag_finder.shift_value` | `theoretical_shift` |
+| `mag_finder.loss_shift` | `magnification_loss` |
+| `mag_finder.find_mag`, `mag_finder.loss_minimizer` | `estimate_magnification` |
+| `misalignment.find_misalignment` | `estimate_misalignment` |
+| `misalignment.realign_psf` | `center_psf` |
+| `psf_estimator.psf_width` | `estimate_psf_width` |
+| `psf_estimator.psf_estimator_from_data` | `estimate_psf_from_data` |
+| `psf_estimator.find_upsampling` | `choose_upsampling` |
+| `psf_estimator.find_out_of_focus`, `psf_estimator.find_out_of_focus_from_param` | `find_out_of_focus_plane`, see below |
+| `psf_estimator.find_max_discrepancy` | `find_max_discrepancy_plane` |
+| `psf_estimator.conditioning` | `compare_psf_planes` |
+| `shift_vectors_minimizer.shift_matrix` | `detector_shift_vectors` |
+| `shift_vectors_minimizer.crop_shift` | `select_central_shifts` |
+| `shift_vectors_minimizer.loss_shifts` | `shift_vector_loss` |
+| `shift_vectors_minimizer.loss_minimizer` | `fit_shift_vectors` |
+| `shift_vectors_minimizer.find_parameters` | `estimate_detector_geometry` |
+| `shift_vectors_minimizer.calc_shift_vectors` | `shift_vectors_from_parameters` |
+
+`GridParameters`, `GridFinder`, `combine_psf_irf`, `rotation_matrix`,
+`mirror_matrix` and `transform_shift_vectors` kept their names.
+`rect_grid`, `hex_grid`, `pinhole_array` and `transform_detector` are no
+longer public, because they are steps of `detector_mask`.
+
+Several of these functions merged with another that did the same job:
+
+- `simulate_spad_psf` takes the arguments of `SPAD_PSF_3D` in the same order
+  and returns the z-stack, unless you pass `plane`: then it simulates that one
+  plane and returns the 2D arrays, each normalised to a sum of 1, as
+  `SPAD_PSF_2D` did with `z_shift`. With STED settings it now runs: the
+  original set the mask of your settings to a name the pupil rejected and
+  failed. It simulates the donut from a copy of the settings, so yours keep
+  their mask.
+- `pinhole_mask(size, radius, shape)` takes the shape as `"square"`,
+  `"circle"` or `"hexagon"` and raises `ValueError` for any other. A square
+  takes half its side as `radius`, where `square` took the whole side.
+- `convert_channel_layout(data, to)` reorders the last axis to the Airyscan
+  channels with `to="airyscan"`, as `hex_to_airy` did, or to the hexagonal
+  grid with `to="hexagonal"`, as `airy_to_hex` did.
+- `estimate_magnification` takes the arguments of `loss_minimizer` in the same
+  order, with `m_0=500`, `tol=1e-6` and `opt=None`, which means at most 10000
+  iterations, as defaults, so a call of `find_mag` works unchanged.
+- `find_out_of_focus_plane` compares the stacks you pass as `input_psf` on the
+  planes of `grid`, as `find_out_of_focus` did, and otherwise simulates them,
+  as `find_out_of_focus_from_param` did, with that function's arguments.
+- `detector_coordinates` raises `ValueError` for a geometry other than
+  `"rect"` or `"hex"`, where `det_coords` raised a bare `Exception`.
+
+```python
+# Before
+psf_2d, detection, excitation = sim.SPAD_PSF_2D(grid, ex, em, z_shift=100)
+mask = detector.square(31, 6)
+depth, psf = est.find_out_of_focus(grid, stack, mode="KL")
+
+# After
+psf_2d, detection, excitation = simulate_spad_psf(grid, ex, em, plane=100)
+mask = pinhole_mask(31, 3, "square")
+depth, psf, curve = find_out_of_focus_plane(grid=grid, input_psf=stack, mode="KL")
+```
+
+The tubulin phantoms of `brighteyes.imaging.simulator` follow the same style:
+`tubSettings` became `TubulinSettings`, `functionPhTub` became
+`tubulin_phantom`, `getElipsoid` became `ellipsoid` and `thetaVariation`
+became `theta_variation`.
 
 ## Shared helpers in `brighteyes.common`
 
@@ -531,23 +613,24 @@ focus, background, ism = focus_ism(image, calibration=image[y0:y1, x0:x1])
 ```
 
 The out-of-focus search of s2ISM drew its curve when `graph` was true.
-`find_out_of_focus` and `find_out_of_focus_from_param` no longer take `graph`
-and return the curve as a third value: the KL divergence or the Pearson
-correlation of each plane of the PSF with its first plane.
-`find_max_discrepancy` no longer takes `graph` either. `plot_out_of_focus_curve`
-draws the figure that `graph` gave from the curve, the spacing of the planes
-and the depth found:
+`find_out_of_focus_plane`, which replaces `find_out_of_focus` and
+`find_out_of_focus_from_param`, takes no `graph` and returns the curve as a
+third value: the KL divergence or the Pearson correlation of each plane of the
+PSF with its first plane. `find_max_discrepancy_plane`, formerly
+`find_max_discrepancy`, no longer takes `graph` either.
+`plot_out_of_focus_curve` draws the figure that `graph` gave from the curve,
+the spacing of the planes and the depth found:
 
 ```python
 # Before
 depth, psf = est.find_out_of_focus(grid, stack, mode="Pearson", graph=True)
 
 # After
-depth, psf, curve = est.find_out_of_focus(grid, stack, mode="Pearson")
+depth, psf, curve = find_out_of_focus_plane(grid=grid, input_psf=stack)
 plot_out_of_focus_curve(curve, grid.pxsizez, depth)
 ```
 
-Without a grid, `find_out_of_focus_from_param` spaces its planes by
+Without a grid, `find_out_of_focus_plane` spaces its planes by
 `round(1.5 * exPar.depth_of_field / 60)`, which is the spacing to pass.
 
 ## Choose the device
@@ -567,7 +650,7 @@ way:
 | Function | Before | After |
 | --- | --- | --- |
 | `reconstruct_max_likelihood`, `reconstruct_in_batches` | `process="gpu"`, which fell back to the CPU without CUDA, and any other string ran on the CPU | `device="auto"` |
-| `SPAD_PSF_3D`, `SPAD_PSF_2D` | `process="gpu"`, read the same way | `device="auto"` |
+| `simulate_spad_psf`, formerly `SPAD_PSF_3D` and `SPAD_PSF_2D` | `process="gpu"`, read the same way | `device="auto"` |
 | `Birfi` | `device=None`, or any device name torch accepts, such as `"mps"` | `device="auto"`, or a `torch.device` for a device other than the CPU and CUDA |
 | `sum_shifted_channels`, formerly `Alignment.sum_channel_applying_shifts` | `backend="auto"`, which warned when it fell back to the CPU, ignored case and surrounding spaces, and took `"numpy"` and `"np"` as names of the CPU | `device="auto"` |
 

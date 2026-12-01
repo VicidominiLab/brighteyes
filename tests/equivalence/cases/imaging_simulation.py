@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 import torch
 
-from .._registry import Case
+from .._registry import Case, Legacy
 
 PSF = "brighteyes_ism.simulation.PSF_sim"
 TUBULIN = "brighteyes_ism.simulation.Tubulin_sim"
@@ -22,9 +22,9 @@ NX = 16
 CPU = torch.device("cpu")
 
 
-def _psf_sim(module: ModuleType) -> ModuleType:
-    if module.__name__.startswith("brighteyes.imaging."):
-        return import_module("brighteyes.imaging.psf.sim")
+def _psf_sim(module: ModuleType | Legacy) -> ModuleType | Legacy:
+    if isinstance(module, Legacy):
+        return module
     return import_module(f"{module.__package__}.PSF_sim")
 
 
@@ -192,8 +192,11 @@ def _partial_convolution_fourier(module: ModuleType, fourier: tuple[bool, bool])
     )
 
 
-def _module(obj: Any) -> ModuleType:
-    return import_module(obj.__module__)
+def _module(obj: Any) -> Any:
+    """Return the module of an old object, or the moved names of every old module."""
+    if obj.__module__.startswith("brighteyes_ism."):
+        return import_module(obj.__module__)
+    return Legacy(PSF, DETECTOR, TUBULIN, SIMULATOR, UTILS)
 
 
 CASES: list[Case] = [

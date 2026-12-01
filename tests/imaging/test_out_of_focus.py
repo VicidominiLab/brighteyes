@@ -6,8 +6,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from brighteyes.imaging.psf import sim
-from brighteyes.imaging.psf.finder.psf_estimator import find_out_of_focus
+from brighteyes.imaging.psf import GridParameters, find_out_of_focus_plane
 
 
 def _moving_spot() -> np.ndarray:
@@ -24,12 +23,14 @@ def test_out_of_focus_returns_its_curve(
     mode: str, extremum: Callable[[Any], Any]
 ) -> None:
     """Return the curve over the planes, with the chosen depth at its extremum."""
-    grid = sim.GridParameters()
+    grid = GridParameters()
     grid.Nz = 6
     grid.pxsizez = 50.0
     stack = _moving_spot()
 
-    depth, _, curve = find_out_of_focus(grid, [stack, stack, stack], mode=mode)
+    depth, _, curve = find_out_of_focus_plane(
+        grid=grid, input_psf=[stack, stack, stack], mode=mode
+    )
 
     assert curve.shape == (6,)
     assert depth == extremum(curve) * grid.pxsizez

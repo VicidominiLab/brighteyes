@@ -5,7 +5,7 @@ import torch
 
 from brighteyes.imaging.apr._blur import gaussian_blur
 from brighteyes.imaging.focus_ism._r2 import r2_score
-from brighteyes.imaging.psf.sim._rotate import rotate_nearest
+from brighteyes.imaging.psf._rotate import rotate_nearest
 
 VENDORED = Path(__file__).resolve().parents[1] / "data" / "vendored"
 

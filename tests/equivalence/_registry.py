@@ -62,6 +62,33 @@ def resolve(path: str) -> Any:
     return reduce(getattr, qualname.split("."), import_module(module))
 
 
+def moved(old: str) -> Any:
+    """Return the moved object of an old `module:qualname` path, called the old way.
+
+    An adapter registered for the old name wraps the moved object, so the old
+    call pattern reaches a function that merged into another.
+    """
+    target = resolve(new_path(old))
+    return adapters[old](target) if old in adapters else target
+
+
+class Legacy:
+    """The names of old modules, each the moved object called the old way.
+
+    A name is looked up in the modules in the order given.
+    """
+
+    def __init__(self, *modules: str) -> None:
+        self.modules = modules
+
+    def __getattr__(self, name: str) -> Any:
+        for module in self.modules:
+            old = f"{module}:{name}"
+            if old in paths or old in members:
+                return moved(old)
+        raise AttributeError(name)
+
+
 def run(case: Case) -> None:
     """Call the old and the moved object with equal seeds and compare the results.
 
@@ -69,10 +96,7 @@ def run(case: Case) -> None:
     call pattern reaches a function that merged into another.
     """
     results = []
-    for path in (case.old, new_path(case.old)):
-        target = resolve(path)
-        if path != case.old and case.old in adapters:
-            target = adapters[case.old](target)
+    for target in (resolve(case.old), moved(case.old)):
         random.seed(0)
         np.random.seed(0)
         torch.manual_seed(0)

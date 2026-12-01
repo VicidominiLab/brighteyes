@@ -12,6 +12,11 @@ _writers = "brighteyes_mcs_dataprep.h5_output_writers"
 _hash = "brighteyes_mcs_dataprep.h5_file_hash"
 _calibrator = "brighteyes_mcs_dataprep.h5_data_calibrator"
 _graph = "brighteyes_mcs_dataprep.graph"
+_detector = "brighteyes_ism.simulation.detector"
+_psf_sim = "brighteyes_ism.simulation.PSF_sim"
+_tubulin = "brighteyes_ism.simulation.Tubulin_sim"
+_shifts = "s2ism.shift_vectors_minimizer"
+_estimator = "s2ism.psf_estimator"
 
 _module_moves = {
     ("brighteyes_ism.analysis.FRC_lib", "brighteyes.imaging.frc"): ("fixed_threshold",),
@@ -23,71 +28,21 @@ _module_moves = {
         "ColorMap2D",
         "show_flim",
     ),
-    ("brighteyes_ism.simulation.detector", "brighteyes.imaging.psf.sim"): (
-        "airy_to_hex",
-        "circle",
-        "custom_detector",
-        "det_coords",
-        "hex_grid",
-        "hex_to_airy",
-        "hexagon",
-        "pinhole_array",
-        "rect_grid",
-        "square",
-        "transform_detector",
-    ),
-    ("brighteyes_ism.simulation.PSF_sim", "brighteyes.imaging.psf.sim"): (
+    ("brighteyes_ism.simulation.PSF_sim", "brighteyes.imaging.psf"): (
         "GridParameters",
-        "SPAD_PSF_2D",
-        "SPAD_PSF_3D",
-        "simSettings",
-        "singlePSF",
     ),
-    ("s2ism.mag_finder", "brighteyes.imaging.psf.finder.mag_finder"): (
-        "find_mag",
-        "loss_minimizer",
-        "loss_shift",
-        "rect",
-        "scalar_psf",
-        "scalar_psf_det",
-        "shift_value",
-    ),
-    (
-        "s2ism.shift_vectors_minimizer",
-        "brighteyes.imaging.psf.finder.shift_vectors_minimizer",
-    ): (
-        "calc_shift_vectors",
-        "crop_shift",
-        "find_parameters",
-        "loss_minimizer",
-        "loss_shifts",
+    ("s2ism.shift_vectors_minimizer", "brighteyes.imaging.psf"): (
         "mirror_matrix",
         "rotation_matrix",
-        "shift_matrix",
         "transform_shift_vectors",
     ),
-    ("s2ism.psf_estimator", "brighteyes.imaging.psf.finder.psf_estimator"): (
+    ("s2ism.psf_estimator", "brighteyes.imaging.psf"): (
         "GridFinder",
         "combine_psf_irf",
-        "conditioning",
-        "find_max_discrepancy",
-        "find_out_of_focus",
-        "find_out_of_focus_from_param",
-        "find_upsampling",
-        "psf_estimator_from_data",
-        "psf_width",
-    ),
-    ("s2ism.misalignment", "brighteyes.imaging.psf.finder.misalignment"): (
-        "find_misalignment",
-        "realign_psf",
     ),
     ("brighteyes_ism.analysis.FocusISM_lib", "brighteyes.imaging.focus_ism"): (
         "fingerprint_model",
     ),
-    (
-        "brighteyes_ism.simulation.Tubulin_sim",
-        "brighteyes.imaging.simulator",
-    ): ("functionPhTub", "getElipsoid", "thetaVariation", "tubSettings"),
     (
         "brighteyes_ism.simulation.simulator",
         "brighteyes.imaging.simulator",
@@ -207,6 +162,55 @@ _renames = {
     "brighteyes_ism.analysis.FocusISM_lib:pixel_fit_2": (
         "brighteyes.imaging.focus_ism:fit_pixel"
     ),
+    f"{_detector}:circle": "brighteyes.imaging.psf:pinhole_mask",
+    f"{_detector}:square": "brighteyes.imaging.psf:pinhole_mask",
+    f"{_detector}:hexagon": "brighteyes.imaging.psf:pinhole_mask",
+    f"{_detector}:det_coords": "brighteyes.imaging.psf:detector_coordinates",
+    f"{_detector}:custom_detector": "brighteyes.imaging.psf:detector_mask",
+    f"{_detector}:hex_to_airy": "brighteyes.imaging.psf:convert_channel_layout",
+    f"{_detector}:airy_to_hex": "brighteyes.imaging.psf:convert_channel_layout",
+    f"{_psf_sim}:simSettings": "brighteyes.imaging.psf:SimulationSettings",
+    f"{_psf_sim}:singlePSF": "brighteyes.imaging.psf:simulate_psf",
+    f"{_psf_sim}:SPAD_PSF_3D": "brighteyes.imaging.psf:simulate_spad_psf",
+    f"{_psf_sim}:SPAD_PSF_2D": "brighteyes.imaging.psf:simulate_spad_psf",
+    "s2ism.mag_finder:scalar_psf": "brighteyes.imaging.psf:simulate_scalar_psf",
+    "s2ism.mag_finder:scalar_psf_det": (
+        "brighteyes.imaging.psf:simulate_scalar_detection_psf"
+    ),
+    "s2ism.mag_finder:rect": "brighteyes.imaging.psf:rectangle_function",
+    "s2ism.mag_finder:shift_value": "brighteyes.imaging.psf:theoretical_shift",
+    "s2ism.mag_finder:loss_shift": "brighteyes.imaging.psf:magnification_loss",
+    "s2ism.mag_finder:loss_minimizer": "brighteyes.imaging.psf:estimate_magnification",
+    "s2ism.mag_finder:find_mag": "brighteyes.imaging.psf:estimate_magnification",
+    "s2ism.misalignment:find_misalignment": (
+        "brighteyes.imaging.psf:estimate_misalignment"
+    ),
+    "s2ism.misalignment:realign_psf": "brighteyes.imaging.psf:center_psf",
+    f"{_shifts}:shift_matrix": "brighteyes.imaging.psf:detector_shift_vectors",
+    f"{_shifts}:crop_shift": "brighteyes.imaging.psf:select_central_shifts",
+    f"{_shifts}:loss_shifts": "brighteyes.imaging.psf:shift_vector_loss",
+    f"{_shifts}:loss_minimizer": "brighteyes.imaging.psf:fit_shift_vectors",
+    f"{_shifts}:find_parameters": "brighteyes.imaging.psf:estimate_detector_geometry",
+    f"{_shifts}:calc_shift_vectors": (
+        "brighteyes.imaging.psf:shift_vectors_from_parameters"
+    ),
+    f"{_estimator}:psf_width": "brighteyes.imaging.psf:estimate_psf_width",
+    f"{_estimator}:psf_estimator_from_data": (
+        "brighteyes.imaging.psf:estimate_psf_from_data"
+    ),
+    f"{_estimator}:find_upsampling": "brighteyes.imaging.psf:choose_upsampling",
+    f"{_estimator}:find_out_of_focus": "brighteyes.imaging.psf:find_out_of_focus_plane",
+    f"{_estimator}:find_out_of_focus_from_param": (
+        "brighteyes.imaging.psf:find_out_of_focus_plane"
+    ),
+    f"{_estimator}:find_max_discrepancy": (
+        "brighteyes.imaging.psf:find_max_discrepancy_plane"
+    ),
+    f"{_estimator}:conditioning": "brighteyes.imaging.psf:compare_psf_planes",
+    f"{_tubulin}:tubSettings": "brighteyes.imaging.simulator:TubulinSettings",
+    f"{_tubulin}:thetaVariation": "brighteyes.imaging.simulator:theta_variation",
+    f"{_tubulin}:getElipsoid": "brighteyes.imaging.simulator:ellipsoid",
+    f"{_tubulin}:functionPhTub": "brighteyes.imaging.simulator:tubulin_phantom",
     "s2ism.s2ism:batch_reconstruction": (
         "brighteyes.imaging.s2ism:reconstruct_in_batches"
     ),
@@ -368,6 +372,12 @@ members: dict[str, str] = {
         "brighteyes.imaging.s2ism._reconstruct:_expectation_maximization_step"
     ),
     "s2ism.s2ism:amd_stop": "brighteyes.imaging.s2ism._reconstruct:_update_convergence",
+    f"{_detector}:rect_grid": "brighteyes.imaging.psf._detector:_rectangular_grid",
+    f"{_detector}:hex_grid": "brighteyes.imaging.psf._detector:_hexagonal_grid",
+    f"{_detector}:pinhole_array": "brighteyes.imaging.psf._detector:_place_pinholes",
+    f"{_detector}:transform_detector": (
+        "brighteyes.imaging.psf._detector:_transform_detector"
+    ),
     "birfi.birfi:Birfi.plot_raw_and_fit": "brighteyes.plotting:plot_birfi_fit",
     "birfi.birfi:Birfi.plot_forward_model": (
         "brighteyes.plotting:plot_birfi_forward_model"
@@ -463,6 +473,54 @@ def _without_graph(function: Callable[..., Any]) -> Callable[..., Any]:
     return call
 
 
+def _given_stack(function: Callable[..., Any]) -> Callable[..., Any]:
+    """Return an adapter that passes the grid and the PSF stack by keyword.
+
+    It drops `graph` and the discrepancy curve, as `_depth_and_psf` does.
+    """
+
+    @wraps(function)
+    def call(
+        gridPar: Any, input_psf: Any, mode: str = "Pearson", graph: bool = False
+    ) -> Any:
+        depth, psf, _ = function(grid=gridPar, input_psf=input_psf, mode=mode)
+        return depth, psf
+
+    return call
+
+
+def _single_plane(function: Callable[..., Any]) -> Callable[..., Any]:
+    """Return an adapter that simulates the plane `z_shift`, in the old order."""
+
+    @wraps(function)
+    def call(
+        gridPar: Any,
+        exPar: Any,
+        emPar: Any,
+        n_photon_excitation: int = 1,
+        stedPar: Any = None,
+        z_shift: float = 0,
+        spad: Any = None,
+        normalize: bool = True,
+        process: str = "auto",
+        output: str = "numpy",
+    ) -> Any:
+        return function(
+            gridPar,
+            exPar,
+            emPar,
+            stedPar,
+            spad,
+            n_photon_excitation,
+            normalize=normalize,
+            device=process,
+            output=output,
+            plane=z_shift,
+        )
+
+    return call
+
+
 def _fixed_width(function: Callable[..., Any]) -> Callable[..., Any]:
     """Return an adapter that passes the background width as `sigma_B`.
 
@@ -480,12 +538,11 @@ def _fixed_width(function: Callable[..., Any]) -> Callable[..., Any]:
     return call
 
 
-_estimator = "s2ism.psf_estimator"
 adapters: dict[str, Callable[[Any], Any]] = {
     "brighteyes_ism.analysis.FRC_lib:hann2d": lambda new: (
         lambda width, height=None: new((width if height is None else height, width))
     ),
-    "brighteyes_ism.simulation.PSF_sim:SPAD_PSF_2D": _keyword("process", "device"),
+    "brighteyes_ism.simulation.PSF_sim:SPAD_PSF_2D": _single_plane,
     "brighteyes_ism.simulation.PSF_sim:SPAD_PSF_3D": _keyword("process", "device"),
     "s2ism.s2ism:batch_reconstruction": _keyword("process", "device"),
     "s2ism.s2ism:max_likelihood_reconstruction": _keyword("process", "device"),
@@ -511,7 +568,12 @@ adapters: dict[str, Callable[[Any], Any]] = {
         lambda source, **options: new(source, "reference", **options)
     ),
     "brighteyes_ism.analysis.FocusISM_lib:pixel_fit_1": _fixed_width,
-    f"{_estimator}:find_out_of_focus": _depth_and_psf,
+    f"{_detector}:circle": lambda new: lambda n, radius: new(n, radius, "circle"),
+    f"{_detector}:square": lambda new: lambda n, length: new(n, length / 2, "square"),
+    f"{_detector}:hexagon": lambda new: lambda n, radius: new(n, radius, "hexagon"),
+    f"{_detector}:hex_to_airy": lambda new: lambda s: new(s, "airyscan"),
+    f"{_detector}:airy_to_hex": lambda new: lambda s: new(s, "hexagonal"),
+    f"{_estimator}:find_out_of_focus": _given_stack,
     f"{_estimator}:find_out_of_focus_from_param": _depth_and_psf,
     f"{_estimator}:find_max_discrepancy": _without_graph,
 }

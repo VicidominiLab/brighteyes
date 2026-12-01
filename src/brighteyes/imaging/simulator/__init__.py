@@ -5,16 +5,16 @@ from ._image import (
     ImageSimulator,
 )
 from ._tubulin import (
-    functionPhTub,
-    getElipsoid,
-    thetaVariation,
-    tubSettings,
+    TubulinSettings,
+    ellipsoid,
+    theta_variation,
+    tubulin_phantom,
 )
 
 __all__ = [
     "ImageSimulator",
-    "functionPhTub",
-    "getElipsoid",
-    "thetaVariation",
-    "tubSettings",
+    "TubulinSettings",
+    "ellipsoid",
+    "theta_variation",
+    "tubulin_phantom",
 ]
