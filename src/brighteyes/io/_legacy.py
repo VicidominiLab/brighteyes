@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING, Any
 import h5py
 import numpy as np
 
+from ._hdf5 import first_dataset
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
     from os import PathLike
@@ -85,11 +87,11 @@ def _spacing_from_range(range_um: object, count: object) -> float:
 
 def _resolve_dataset(h5_file: h5py.File, key: object) -> h5py.Dataset:
     candidates = DATASET_KEY_ALIASES.get(str(key).strip("/"), (str(key).strip("/"),))
-    for candidate in candidates:
-        if candidate in h5_file and isinstance(h5_file[candidate], h5py.Dataset):
-            return h5_file[candidate]
-    tried = ", ".join(candidates)
-    raise KeyError(f"could not find dataset {key!r}; tried {tried}")
+    dataset = first_dataset(h5_file, candidates)
+    if dataset is None:
+        tried = ", ".join(candidates)
+        raise KeyError(f"could not find dataset {key!r}; tried {tried}")
+    return dataset
 
 
 @dataclass
@@ -426,11 +428,6 @@ def load_legacy_metadata(fname: str | PathLike[Any]) -> MCSMetadata:
     """
     with h5py.File(fname, "r") as h5_file:
         return _read_metadata(h5_file)
-
-
-def print_legacy_metadata(fname: str | PathLike[Any]) -> None:
-    """Print metadata from a BrightEyes MCS HDF5 file."""
-    print(load_legacy_metadata(fname))
 
 
 def load_legacy(

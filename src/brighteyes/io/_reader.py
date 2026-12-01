@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING, Any, Literal, SupportsIndex, cast
 import h5py
 import numpy as np
 
+from ._hdf5 import first_dataset
+
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
     from os import PathLike
@@ -29,6 +31,10 @@ BRIGHTEYES_H5_DATA_PATH = "/raw"
 BRIGHTEYES_H5_OUTPUT_PATH = "/output"
 SUM_IRF_TRACE_OUTPUT_KIND = "sum_irf_trace"
 SUM_REFERENCE_TRACE_OUTPUT_KIND = "sum_reference_trace"
+_DEFAULT_TRACE_ID_ATTRIBUTES = {
+    "irf": "default_irf_trace_id",
+    "reference": "default_ref_trace_id",
+}
 
 VALID_RAW_KINDS = {"spad", "aux", "analog"}
 VALID_VIRTUAL_CHANNEL_KINDS = VALID_RAW_KINDS
@@ -267,18 +273,56 @@ def load_virtual_channel(
         return _read_loader_dataset(dataset, selection)
 
 
-def load_default_irf(source: Source, selection: Any = None) -> np.ndarray:
-    """Load the default summed IRF trace selected by `/output` attrs."""
-    return _load_default_trace(source, SUM_IRF_TRACE_OUTPUT_KIND, selection=selection)
+def load_default_trace(
+    source: Source, kind: Literal["irf", "reference"], selection: Any = None
+) -> np.ndarray:
+    """Load the summed IRF or reference trace that `/output` selects.
 
+    The `default_irf_trace_id` or `default_ref_trace_id` attribute of
+    `/output` names the trace, either as a dataset path or as the id of an
+    output run whose `products/trace` holds it. The dataset must record
+    `output_type="trace"` and the summed trace kind that matches `kind`.
+    `source` may be a file path or an open `h5py.File`, and `selection` is
+    forwarded to the HDF5 dataset before loading.
 
-def load_default_ref(source: Source, selection: Any = None) -> np.ndarray:
-    """Load the default summed reference trace selected by `/output` attrs."""
-    return _load_default_trace(
-        source,
-        SUM_REFERENCE_TRACE_OUTPUT_KIND,
-        selection=selection,
-    )
+    Raises
+    ------
+    ValueError
+        If `kind` is neither `"irf"` nor `"reference"`, or the trace records
+        another output type or trace kind.
+    KeyError
+        If the file has no `/output` group, or the group names no default
+        trace of `kind`.
+    """
+    match kind:
+        case "irf":
+            trace_kind = SUM_IRF_TRACE_OUTPUT_KIND
+        case "reference":
+            trace_kind = SUM_REFERENCE_TRACE_OUTPUT_KIND
+        case _:
+            raise ValueError(f"kind must be 'irf' or 'reference', got {kind!r}")
+    with _open_loader_source(source) as handle:
+        output = _loader_output_group(handle)
+        trace_id = _default_trace_id(output, kind, required=True)
+        if "/" in trace_id.strip("/"):
+            trace_path = trace_id
+        else:
+            trace_path = f"{output.name}/{trace_id}/products/trace"
+        dataset = _loader_dataset_at(handle, trace_path)
+        output_type = _loader_attr_to_string(
+            dataset.attrs.get("output_type", "")
+        ).strip()
+        actual_trace_kind = _loader_attr_to_string(
+            dataset.attrs.get("trace_kind", "")
+        ).strip()
+        if output_type != "trace":
+            raise ValueError(f"{dataset.name}.attrs['output_type'] must be 'trace'")
+        if actual_trace_kind != trace_kind:
+            raise ValueError(
+                f"{dataset.name}.attrs['trace_kind'] must be "
+                f"{trace_kind!r}, got {actual_trace_kind!r}"
+            )
+        return _read_loader_dataset(dataset, selection)
 
 
 def _require_brightemcs(handle: h5py.File) -> None:
@@ -346,14 +390,12 @@ def _default_trace_path(
     required: bool,
 ) -> str | None:
     if trace == "reference":
-        attr = "default_ref_trace_id"
         candidates = [
             "output/sum_ref_001/products/trace",
             "calibration/results/spad/aligned/reference_trace",
         ]
         label = "default reference trace"
     else:
-        attr = "default_irf_trace_id"
         candidates = [
             "output/sum_irf_001/products/trace",
             "calibration/results/spad/aligned/irf_trace",
@@ -362,8 +404,7 @@ def _default_trace_path(
 
     output_candidates = []
     if "output" in handle and isinstance(handle["output"], h5py.Group):
-        output = handle["output"]
-        selected = _as_text(output.attrs.get(attr, ""))
+        selected = _default_trace_id(handle["output"], trace, required=False)
         if selected:
             output_candidates.append(selected)
             if "/" not in selected.strip("/"):
@@ -373,18 +414,29 @@ def _default_trace_path(
     )
 
 
+def _default_trace_id(
+    output: h5py.Group, kind: Literal["irf", "reference"], *, required: bool
+) -> str:
+    """Return the trace id the attribute of `output` selects for `kind`.
+
+    A required id must be present and not blank, or `KeyError` is raised; an
+    optional one is returned as stored, empty when the attribute is missing.
+    """
+    name = _DEFAULT_TRACE_ID_ATTRIBUTES[kind]
+    if required:
+        return _loader_required_attr(output.attrs, name, output.name)
+    return _as_text(output.attrs.get(name, ""))
+
+
 def _first_dataset_path(
     handle: h5py.File,
     paths: list[str],
     label: str,
     required: bool,
 ) -> str | None:
-    for path in paths:
-        if not path:
-            continue
-        key = _normalize_path(path)
-        if key in handle and isinstance(handle[key], h5py.Dataset):
-            return key
+    dataset = first_dataset(handle, [_normalize_path(path) for path in paths if path])
+    if dataset is not None:
+        return _normalize_path(dataset.name)
     if required:
         raise ValueError(f"BrightEyes-MCS file has no readable {label}")
     return None
@@ -516,38 +568,6 @@ def _loader_output_run_group_for_product(
     if not isinstance(node, h5py.Group):
         raise KeyError(f"{run_path} group selected by /output default is missing")
     return node
-
-
-def _load_default_trace(
-    source: Source, trace_kind: str, selection: Any = None
-) -> np.ndarray:
-    id_attrs = {
-        SUM_IRF_TRACE_OUTPUT_KIND: "default_irf_trace_id",
-        SUM_REFERENCE_TRACE_OUTPUT_KIND: "default_ref_trace_id",
-    }
-    id_attr = id_attrs[trace_kind]
-    with _open_loader_source(source) as handle:
-        output = _loader_output_group(handle)
-        trace_id = _loader_required_attr(output.attrs, id_attr, output.name)
-        if "/" in trace_id.strip("/"):
-            trace_path = trace_id
-        else:
-            trace_path = f"{output.name}/{trace_id}/products/trace"
-        dataset = _loader_dataset_at(handle, trace_path)
-        output_type = _loader_attr_to_string(
-            dataset.attrs.get("output_type", "")
-        ).strip()
-        actual_trace_kind = _loader_attr_to_string(
-            dataset.attrs.get("trace_kind", "")
-        ).strip()
-        if output_type != "trace":
-            raise ValueError(f"{dataset.name}.attrs['output_type'] must be 'trace'")
-        if actual_trace_kind != trace_kind:
-            raise ValueError(
-                f"{dataset.name}.attrs['trace_kind'] must be "
-                f"{trace_kind!r}, got {actual_trace_kind!r}"
-            )
-        return _read_loader_dataset(dataset, selection)
 
 
 def _read_image(
