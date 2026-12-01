@@ -27,7 +27,7 @@ def test_phantom_accumulation_starts_from_zero(monkeypatch: pytest.MonkeyPatch) 
 
     context: dict[str, Any] = {
         "np": np,
-        "grid": SimpleNamespace(pxsizex=40),
+        "grid": SimpleNamespace(pixel_size=40),
         "emPar": SimpleNamespace(airy_unit=575),
     }
     with monkeypatch.context() as patch:

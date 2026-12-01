@@ -24,8 +24,8 @@ def test_out_of_focus_returns_its_curve(
 ) -> None:
     """Return the curve over the planes, with the chosen depth at its extremum."""
     grid = GridParameters()
-    grid.Nz = 6
-    grid.pxsizez = 50.0
+    grid.plane_count = 6
+    grid.plane_spacing = 50.0
     stack = _moving_spot()
 
     depth, _, curve = find_out_of_focus_plane(
@@ -33,4 +33,4 @@ def test_out_of_focus_returns_its_curve(
     )
 
     assert curve.shape == (6,)
-    assert depth == extremum(curve) * grid.pxsizez
+    assert depth == extremum(curve) * grid.plane_spacing

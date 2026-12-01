@@ -29,14 +29,14 @@ def test_pinhole_mask_rejects_an_unknown_shape() -> None:
 
 def test_sted_narrows_the_excitation() -> None:
     """Deplete the excitation around the focus and leave the STED settings alone."""
-    grid = GridParameters(Nx=17, Nz=1, N=3)
-    excitation = SimulationSettings(mask_sampl=32)
-    sted = SimulationSettings(mask_sampl=32, wl=600.0)
+    grid = GridParameters(pixel_count=17, plane_count=1, detector_size=3)
+    excitation = SimulationSettings(mask_sampling=32)
+    sted = SimulationSettings(mask_sampling=32, wavelength=600.0)
     _, _, plain = simulate_spad_psf(grid, excitation, excitation, device="cpu", plane=0)
     _, _, depleted = simulate_spad_psf(
         grid, excitation, excitation, stedPar=sted, device="cpu", plane=0
     )
-    centre = grid.Nx // 2
+    centre = grid.pixel_count // 2
     ring = (centre, centre + 3)
     assert (
         depleted[ring] / depleted[centre, centre] < plain[ring] / plain[centre, centre]

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import copy as cp
+from dataclasses import dataclass, fields
 from numbers import Number
 from typing import TYPE_CHECKING, Literal, cast, overload
 
@@ -12,7 +13,7 @@ import torch
 from numpy.typing import NDArray
 
 from ...common import partial_convolution, select_device
-from ._detector import detector_mask
+from ._detector import PinholeShape, detector_mask
 from ._propagator import VectorialCartesianPropagator
 from ._zernike import ZERNIKE_NAMES, create_special_pupil, create_zernike_aberrations
 
@@ -24,66 +25,74 @@ Array = NDArray[np.float64]
 # %% functions
 
 
+@dataclass(kw_only=True)
 class GridParameters:
-    """Hold detector geometry and simulation dimensions."""
+    """The sampling of a simulation and the geometry of its detector.
 
-    # __slots__ = ['pxsizex', 'pxsizez', 'Nx', 'Nz', 'pxpitch', 'pxdim', 'N', 'M']
+    Lengths in the sample are in nanometres, and lengths on the detector in
+    nanometres of the detector itself, before the magnification.
 
-    pxsizex: float
-    pxsizez: float
-    Nx: int
-    Nz: int
-    pxpitch: float
-    pxdim: float
-    pinhole_shape: str
-    geometry: str
-    N: int | tuple[int, int]
-    M: float
-    rotation: float
-    mirroring: int
-    name: str | None
+    Attributes
+    ----------
+    pixel_size
+        The lateral size of a pixel of the images.
+    plane_spacing
+        The distance between two axial planes.
+    pixel_count
+        The number of pixels along each lateral axis.
+    plane_count
+        The number of axial planes.
+    detector_pitch
+        The distance between the centres of two detector pixels.
+    detector_pixel_size
+        The size of one detector pixel.
+    pinhole_shape
+        The shape of each detector pixel.
+    geometry
+        The arrangement of the detector pixels, `"rect"` or `"hex"`.
+    detector_size
+        The number of detector pixels along each side, or a pair for a
+        rectangular detector.
+    magnification
+        The magnification from the sample to the detector.
+    rotation
+        The rotation of the detector, in radians.
+    mirroring
+        1, or -1 when the detector is mirrored along its first axis.
+    name
+        `"airyscan"` for the Airyscan detector, otherwise None.
+    """
 
-    def __init__(
-        self,
-        pxsizex: float = 40,
-        pxsizez: float = 50,
-        Nx: int = 100,
-        Nz: int = 1,
-        pxpitch: float = 75e3,
-        pxdim: float = 50e3,
-        N: int | tuple[int, int] = 5,
-        M: float = 450,
-    ) -> None:
-        self.pxsizex = pxsizex  # nm - lateral pixel size of the images
-        self.pxsizez = pxsizez  # nm - distance of the axial planes
-        self.Nx = Nx  # number of samples along the X and Y axis
-        self.Nz = Nz  # number of axial planes
-        self.pxpitch = pxpitch  # nm - spad array pixel pitch (real space)
-        self.pxdim = pxdim  # nm - spad pixel size (real space) 57.3e-3 for cooled spad
-        self.pinhole_shape = "square"  # 'square', 'cirle', or 'hexagon'
-        self.geometry = "rect"  # Pinholes arrangement: 'rect' or 'hex'
-        self.N = N  # number of pixels in the detector in each dimension (5x5 typically)
-        self.M = M  # overall magnification of the system
-        self.rotation = 0  # rototion angle of the detector array (rad)
-        self.mirroring = 1  # flip of the x_d axis (+/- 1)
-        self.name = None  # None or 'airyscan'
-
-    @property
-    def rangex(self) -> float:
-        """Return the lateral field of view."""
-        return self.Nx * self.pxsizex
-
-    @property
-    def rangez(self) -> float:
-        """Return the axial field of view."""
-        return self.Nz * self.pxsizez
+    pixel_size: float = 40
+    plane_spacing: float = 50
+    pixel_count: int = 100
+    plane_count: int = 1
+    detector_pitch: float = 75e3
+    detector_pixel_size: float = 50e3
+    pinhole_shape: PinholeShape = "square"
+    geometry: str = "rect"
+    detector_size: int | tuple[int, int] = 5
+    magnification: float = 450
+    rotation: float = 0
+    mirroring: int = 1
+    name: str | None = None
 
     @property
-    def Nch(self) -> int | float:
-        """Return the number of detector channels."""
+    def field_of_view(self) -> float:
+        """The lateral size of the images."""
+        return self.pixel_count * self.pixel_size
+
+    @property
+    def axial_range(self) -> float:
+        """The axial extent of the planes."""
+        return self.plane_count * self.plane_spacing
+
+    @property
+    def channel_count(self) -> int | float:
+        """The number of detector channels."""
         Ntot: int | float
-        if np.ndim(self.N) == 0:
-            n_sides = cast("int", self.N)
+        if np.ndim(self.detector_size) == 0:
+            n_sides = cast("int", self.detector_size)
             if self.geometry == "rect":
                 Ntot = n_sides**2
             elif self.geometry == "hex":
@@ -93,8 +102,8 @@ class GridParameters:
                 )
             else:
                 raise ValueError("Detector geometry not valid. Select 'rect' or 'hex'.")
-        elif np.ndim(self.N) == 1:
-            sizes = cast("tuple[int, int]", self.N)
+        elif np.ndim(self.detector_size) == 1:
+            sizes = cast("tuple[int, int]", self.detector_size)
             Ntot = sizes[1] * sizes[0]
         else:
             raise ValueError("N has to a be a single or a couple of positive integers.")
@@ -104,11 +113,14 @@ class GridParameters:
         self, mode: str = "magnified", simPar: SimulationSettings | None = None
     ) -> float | None:
         """Return the detector size in the selected coordinate space."""
-        size = self.pxpitch * (cast("int", self.N) - 1) + self.pxdim
+        size = (
+            self.detector_pitch * (cast("int", self.detector_size) - 1)
+            + self.detector_pixel_size
+        )
         if simPar is not None:
-            return size / self.M / simPar.airy_unit
+            return size / self.magnification / simPar.airy_unit
         elif mode == "magnified":
-            return size / self.M
+            return size / self.magnification
         elif mode == "real":
             return size
         return None
@@ -117,118 +129,107 @@ class GridParameters:
         """Return a shallow copy of the grid parameters."""
         return cp.copy(self)
 
-    def Print(self) -> None:
-        """Print the grid parameters."""
-        dic = self.__dict__
-        names = list(dic)
-        values = list(dic.values())
-        for n, name in enumerate(names):
-            print(name, end="")
-            print(" " * int(14 - len(name)), end="")
-            if values[n] is None:
-                print()
-            elif isinstance(values[n], Number):
-                print(f"{values[n]:.2f}")
-            else:
-                print(values[n])
+    def __str__(self) -> str:
+        """Return one line per field, its name padded and its numbers at two decimals."""
+        return "\n".join(
+            f"{field.name:<14} {value:.2f}"
+            if isinstance(value := getattr(self, field.name), Number)
+            else f"{field.name:<14} {value}"
+            for field in fields(self)
+        )
 
 
+@dataclass(kw_only=True)
 class SimulationSettings:
-    """Hold optical settings used to calculate point-spread functions."""
+    """The optical settings of one beam of a PSF simulation.
 
-    # __slots__ = ['na', 'n', 'wl', 'h', 'gamma', 'beta', 'w0', 'I0', 'field', 'mask', 'mask_sampl', 'sted_sat', 'sted_pulse', 'sted_tau', 'abe_index', 'abe_ampli']
+    Attributes
+    ----------
+    na
+        The numerical aperture of the objective.
+    refractive_index
+        The refractive index of the sample.
+    wavelength
+        The wavelength, in nanometres.
+    aperture_radius
+        The radius of the aperture of the objective, in millimetres.
+    beam_radius
+        The radius of an incident Gaussian beam, in millimetres.
+    polarization_amplitude
+        The angle, in degrees, whose cosine and sine weigh the two components
+        of the polarization.
+    polarization_phase
+        The phase between the two components of the polarization, in degrees.
+    intensity
+        The intensity of the field at the pupil.
+    field
+        `"PlaneWave"` for a flat field at the pupil, or `"Gaussian"`.
+    mask
+        The name of a phase mask at the pupil, such as `"vortex"`, or None.
+    mask_sampling
+        The number of samples across the pupil.
+    sted_saturation
+        The largest saturation factor of the STED beam.
+    sted_pulse_width
+        The duration of the STED pulse, in nanoseconds.
+    sted_lifetime
+        The fluorescence lifetime, in nanoseconds.
+    aberration_indices
+        The indices of the Zernike aberrations, or None.
+    aberration_amplitudes
+        The amplitude of each aberration, in radians.
+    """
 
-    na: float
-    n: float
-    wl: float
-    h: float
-    gamma: float
-    beta: float
-    w0: float
-    I0: float
-    field: str
-    mask: str | None
-    mask_sampl: int
-    sted_sat: float
-    sted_pulse: float
-    sted_tau: float
-    abe_index: int | Sequence[int] | None
-    abe_ampli: float | Sequence[float] | Array | None
-
-    def __init__(
-        self,
-        na: float = 1.4,
-        n: float = 1.5,
-        wl: float = 485.0,
-        h: float = 2.8,
-        gamma: float = 45.0,
-        beta: float = 90.0,
-        w0: float = 100.0,
-        I0: float = 1,
-        field: str = "PlaneWave",
-        mask: str | None = None,
-        mask_sampl: int = 200,
-        sted_sat: float = 50,
-        sted_pulse: float = 1,
-        sted_tau: float = 3.5,
-        abe_index: int | Sequence[int] | None = None,
-        abe_ampli: float | Sequence[float] | Array | None = None,
-    ) -> None:
-
-        self.na = na  # numerical aperture
-        self.n = n  # sample refractive index
-        self.wl = wl  # wavelength [nm]
-        self.h = h  # radius of aperture of the objective lens [mm]
-        self.w0 = w0  # radius of the incident gaussian beam [mm]
-        self.gamma = gamma  # parameter describing the light polarization (amplitude)
-        self.beta = beta  # parameter describing the light polarization (phase)
-        self.I0 = I0  # Intensity of the entrance field
-        self.field = field  # entrance field at the pupil plane
-        #   'PlaneWave' = Flat field
-        #   'Gaussian' = Gaussian beam with waist w0
-        self.mask = mask  # phase mask
-        #   None = no mask
-        #   'VP' = vortex phase plate
-        self.mask_sampl = mask_sampl  # phase mask sampling
-        self.sted_sat = sted_sat  # STED maximum saturation factor
-        self.sted_pulse = sted_pulse  # STED pulse duration [ns]
-        self.sted_tau = sted_tau  # fluorescence lifetime [ns]
-        self.abe_index = abe_index  # aberration index (int or array)
-        self.abe_ampli = abe_ampli  # aberration amplitude in rad (float or array)
+    na: float = 1.4
+    refractive_index: float = 1.5
+    wavelength: float = 485.0
+    aperture_radius: float = 2.8
+    beam_radius: float = 100.0
+    polarization_amplitude: float = 45.0
+    polarization_phase: float = 90.0
+    intensity: float = 1
+    field: str = "PlaneWave"
+    mask: str | None = None
+    mask_sampling: int = 200
+    sted_saturation: float = 50
+    sted_pulse_width: float = 1
+    sted_lifetime: float = 3.5
+    aberration_indices: int | Sequence[int] | None = None
+    aberration_amplitudes: float | Sequence[float] | Array | None = None
 
     @property
-    def f(self) -> float:  # focal length of the objective lens [mm]
-        """Return the objective focal length."""
-        return self.h * self.n / self.na
+    def focal_length(self) -> float:
+        """The focal length of the objective, in millimetres."""
+        return self.aperture_radius * self.refractive_index / self.na
 
     @property
-    def alpha(self) -> float:  # semiangular aperture of the objective [rad]
-        """Return the objective semi-angle."""
-        return cast("float", np.arcsin(self.na / self.n))
+    def aperture_angle(self) -> float:
+        """The half angle of the aperture of the objective, in radians."""
+        return cast("float", np.arcsin(self.na / self.refractive_index))
 
     @property
     def airy_unit(self) -> float:
-        """Return the Airy unit size."""
-        au = 1.22 * self.wl / self.na
+        """The Airy unit."""
+        au = 1.22 * self.wavelength / self.na
         return au
 
     @property
     def depth_of_field(self) -> float:
-        """Return the depth of field."""
-        dof = 2 * self.n * self.wl / (self.na**2)
+        """The depth of field."""
+        dof = 2 * self.refractive_index * self.wavelength / (self.na**2)
         return dof
 
     @property
     def aberration(self) -> str | list[str]:
-        """Return names for the configured Zernike aberrations."""
-        if self.abe_index is None:
+        """The names of the Zernike aberrations, or `"None"`."""
+        if self.aberration_indices is None:
             return "None"
 
         zernike_index: Sequence[int]
-        if np.isscalar(self.abe_index):
-            zernike_index = [cast("int", self.abe_index)]
+        if np.isscalar(self.aberration_indices):
+            zernike_index = [cast("int", self.aberration_indices)]
         else:
-            zernike_index = cast("Sequence[int]", self.abe_index)
+            zernike_index = cast("Sequence[int]", self.aberration_indices)
 
         names = []
         for name, index in ZERNIKE_NAMES.items():
@@ -239,24 +240,26 @@ class SimulationSettings:
 
     @property
     def wavefront(self) -> Array:
-        """Return the pupil wavefront."""
-        if self.abe_index is not None:
-            zernike = torch.zeros(np.max(self.abe_index) + 1)
-            zernike[self.abe_index] = torch.as_tensor(self.abe_ampli).float()
+        """The phase of the pupil, NaN outside it."""
+        if self.aberration_indices is not None:
+            zernike = torch.zeros(np.max(self.aberration_indices) + 1)
+            zernike[self.aberration_indices] = torch.as_tensor(
+                self.aberration_amplitudes
+            ).float()
         else:
             zernike = torch.zeros(1)
 
-        zer_wf = create_zernike_aberrations(zernike, self.mask_sampl, "cartesian")
+        zer_wf = create_zernike_aberrations(zernike, self.mask_sampling, "cartesian")
 
         mask_wf: torch.Tensor | int
         if self.mask is not None:
-            mask_wf = create_special_pupil(self.mask_sampl, self.mask)
+            mask_wf = create_special_pupil(self.mask_sampling, self.mask)
         else:
             mask_wf = 1
 
         wf = torch.angle(zer_wf * mask_wf).cpu().detach().numpy()
 
-        x = np.linspace(-1, 1, num=self.mask_sampl)
+        x = np.linspace(-1, 1, num=self.mask_sampling)
         xx, yy = np.meshgrid(x, x)
         r = np.sqrt(xx**2 + yy**2)
         pupil = np.where(r < 1, 1, np.nan)
@@ -267,15 +270,11 @@ class SimulationSettings:
         """Return a shallow copy of the optical settings."""
         return cp.copy(self)
 
-    def Print(self) -> None:
-        """Print the optical settings."""
-        dic = self.__dict__
-        names = list(dic)
-        values = list(dic.values())
-        for n, name in enumerate(names):
-            print(name, end="")
-            print(" " * int(14 - len(name)), end="")
-            print(str(values[n]))
+    def __str__(self) -> str:
+        """Return one line per field, its name padded to 14 characters."""
+        return "\n".join(
+            f"{field.name:<14} {getattr(self, field.name)}" for field in fields(self)
+        )
 
 
 def simulate_psf(
@@ -294,12 +293,13 @@ def simulate_psf(
         "n_defocus": nz,
         "n_pix_psf": Nx,
         "fov": Nx * pxsizex,
-        "n_pix_pupil": par.mask_sampl,
+        "n_pix_pupil": par.mask_sampling,
         "na": par.na,
-        "n_i0": par.n,
-        "wavelength": par.wl / par.n,
-        "e0x": np.cos(np.deg2rad(par.gamma)),
-        "e0y": np.sin(np.deg2rad(par.gamma)) * np.exp(1j * np.deg2rad(par.beta)),
+        "n_i0": par.refractive_index,
+        "wavelength": par.wavelength / par.refractive_index,
+        "e0x": np.cos(np.deg2rad(par.polarization_amplitude)),
+        "e0y": np.sin(np.deg2rad(par.polarization_amplitude))
+        * np.exp(1j * np.deg2rad(par.polarization_phase)),
     }
 
     # Amplitude envelope
@@ -312,9 +312,11 @@ def simulate_psf(
     if par.mask is not None:
         kwargs.update({"special_phase_mask": par.mask})
 
-    if par.abe_index is not None:
-        zernike = torch.zeros(np.max(par.abe_index) + 1)
-        zernike[par.abe_index] = torch.as_tensor(par.abe_ampli).float()
+    if par.aberration_indices is not None:
+        zernike = torch.zeros(np.max(par.aberration_indices) + 1)
+        zernike[par.aberration_indices] = torch.as_tensor(
+            par.aberration_amplitudes
+        ).float()
         kwargs.update({"zernike_coefficients": zernike})
 
     propagator = VectorialCartesianPropagator(**kwargs, device=device)
@@ -323,7 +325,7 @@ def simulate_psf(
 
     psf = torch.sum(torch.abs(fields) ** 2, 1)
 
-    psf = psf * par.I0 / torch.sum(psf)
+    psf = psf * par.intensity / torch.sum(psf)
 
     return psf, fields
 
@@ -378,7 +380,7 @@ def simulate_spad_psf(
 ) -> tuple[Array | torch.Tensor, Array | torch.Tensor, Array | torch.Tensor]:
     """Simulate the PSF of each detector channel, its detection and excitation PSFs.
 
-    Without `plane`, the PSFs are simulated over the `gridPar.Nz` planes that
+    Without `plane`, the PSFs are simulated over the `gridPar.plane_count` planes that
     `stack` places: `"symmetrical"` around the focus, `"positive"` or
     `"negative"` from it, or at the depths it lists. Normalising divides every
     plane by the flux of the focal plane. With `plane`, the PSFs are simulated
@@ -395,7 +397,7 @@ def simulate_spad_psf(
     """
     if plane is not None:
         grid = gridPar.copy()
-        grid.Nz = 1
+        grid.plane_count = 1
         psf_2d, detection_2d, excitation_2d = simulate_spad_psf(
             grid,
             exPar,
@@ -427,12 +429,13 @@ def simulate_spad_psf(
     if stack == "symmetrical":
         zeta = cast(
             "Array",
-            (np.arange(gridPar.Nz) - gridPar.Nz // 2) * gridPar.pxsizez,
+            (np.arange(gridPar.plane_count) - gridPar.plane_count // 2)
+            * gridPar.plane_spacing,
         )
     elif stack == "positive":
-        zeta = cast("Array", np.arange(gridPar.Nz) * gridPar.pxsizez)
+        zeta = cast("Array", np.arange(gridPar.plane_count) * gridPar.plane_spacing)
     elif stack == "negative":
-        zeta = cast("Array", -np.arange(gridPar.Nz) * gridPar.pxsizez)
+        zeta = cast("Array", -np.arange(gridPar.plane_count) * gridPar.plane_spacing)
     else:
         zeta = cast("Sequence[float] | Array", stack)
 
@@ -446,11 +449,22 @@ def simulate_spad_psf(
 
     # Simulate ism psfs
 
+    depths = [zeta[0], zeta[-1]]
     exPSF, _ = simulate_psf(
-        exPar, gridPar.pxsizex, gridPar.Nx, [zeta[0], zeta[-1]], gridPar.Nz, device
+        exPar,
+        gridPar.pixel_size,
+        gridPar.pixel_count,
+        depths,
+        gridPar.plane_count,
+        device,
     )
     emPSF, _ = simulate_psf(
-        emPar, gridPar.pxsizex, gridPar.Nx, [zeta[0], zeta[-1]], gridPar.Nz, device
+        emPar,
+        gridPar.pixel_size,
+        gridPar.pixel_count,
+        depths,
+        gridPar.plane_count,
+        device,
     )
 
     detPSF = partial_convolution(emPSF, pinholes, "zxy", "xyc", "xy")
@@ -466,10 +480,17 @@ def simulate_spad_psf(
         vortex = stedPar.copy()
         vortex.mask = "vortex"
         donut, _ = simulate_psf(
-            vortex, gridPar.pxsizex, gridPar.Nx, [zeta[0], zeta[-1]], gridPar.Nz, device
+            vortex,
+            gridPar.pixel_size,
+            gridPar.pixel_count,
+            depths,
+            gridPar.plane_count,
+            device,
         )
-        donut = donut * stedPar.sted_sat / torch.max(donut)
-        exPSF = exPSF * torch.exp(-donut * stedPar.sted_pulse / stedPar.sted_tau)
+        donut = donut * stedPar.sted_saturation / torch.max(donut)
+        exPSF = exPSF * torch.exp(
+            -donut * stedPar.sted_pulse_width / stedPar.sted_lifetime
+        )
 
     # Calculate total PSF
 

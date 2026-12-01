@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
@@ -20,35 +21,54 @@ if TYPE_CHECKING:
     from .._types import Array
 
 
-class GridFinder(GridParameters):
-    """Find detector settings that match measured channel shifts."""
+@dataclass(frozen=True)
+class GridEstimate:
+    """The detector geometry that `estimate_grid` found.
 
-    shift: float | None
+    Attributes
+    ----------
+    grid
+        A copy of the grid passed in, with the rotation, the mirroring and the
+        magnification that match the data.
+    shift
+        The shift between two neighbouring detector channels in the sample,
+        in the units of `pixel_size`.
+    """
 
-    def __init__(self, grid_par: GridParameters | None = None) -> None:
-        """Initialize detector grid parameters."""
-        GridParameters.__init__(self)
-        if grid_par is not None:
-            vars(self).update(vars(grid_par))
-        self.shift = None  # um
+    grid: GridParameters
+    shift: float
 
-    def estimate(self, dset: Array, wl_ex: float, wl_em: float, na: float) -> None:
-        """Estimate detector rotation, mirroring, and magnification."""
-        par = _detector_geometry(dset, self.geometry, self.name)
-        shift_value = par[0] * self.pxsizex
-        self.shift = shift_value  # um
-        self.rotation = par[1]  # rad
-        self.mirroring = par[2]  # +/- 1
-        self.M = np.round(
-            estimate_magnification(
-                shift_value,
-                wl_ex=wl_ex,
-                wl_em=wl_em,
-                pxpitch=self.pxpitch,
-                pxdim=self.pxdim,
-                na=na,
-            )
+
+def estimate_grid(
+    dset: Array,
+    grid: GridParameters,
+    excitation_wavelength: float,
+    emission_wavelength: float,
+    na: float,
+) -> GridEstimate:
+    """Estimate the rotation, the mirroring and the magnification of a detector.
+
+    The shifts between the channels of the ISM dataset `dset`, whose last axis
+    holds the channels, give the rotation and the mirroring of the detector
+    that `grid` describes, and the size of the shift gives the magnification.
+    The grid passed in is left unchanged.
+    """
+    estimated = grid.copy()
+    par = _detector_geometry(dset, grid.geometry, grid.name)
+    shift_value = par[0] * grid.pixel_size
+    estimated.rotation = par[1]  # rad
+    estimated.mirroring = par[2]  # +/- 1
+    estimated.magnification = np.round(
+        estimate_magnification(
+            shift_value,
+            wl_ex=excitation_wavelength,
+            wl_em=emission_wavelength,
+            pxpitch=grid.detector_pitch,
+            pxdim=grid.detector_pixel_size,
+            na=na,
         )
+    )
+    return GridEstimate(estimated, shift_value)
 
 
 def estimate_psf_width(
@@ -69,7 +89,7 @@ def estimate_psf_width(
 
     w0 = simPar.airy_unit / 2
 
-    z_r = (np.pi * w0**2 * simPar.n) / simPar.wl
+    z_r = (np.pi * w0**2 * simPar.refractive_index) / simPar.wavelength
     w_z = w0 * np.sqrt(1 + (M2 * z / z_r) ** 2)
 
     Nx = int(np.round(2 * (w_z + spad_size) / pxsizex))
@@ -100,49 +120,52 @@ def estimate_psf_from_data(
     if isinstance(z_out_of_focus, str) and z_out_of_focus == "ToFind":
         # generating a stack of PSFs along the z-axis and calculating the correlation curve to minimize
         pxsizez, _, _ = find_out_of_focus_plane(
-            grid.pxsizex, exPar, emPar, mode="KL", stack="positive"
+            grid.pixel_size, exPar, emPar, mode="KL", stack="positive"
         )
     else:
         pxsizez = float(z_out_of_focus)
 
     # find rotation, mirroring, and magnification parameters from the data
-    grid_simul = GridFinder(grid)
-    grid_simul.estimate(data, exPar.wl, emPar.wl, emPar.na)
+    grid_simul = estimate_grid(
+        data, grid, exPar.wavelength, emPar.wavelength, emPar.na
+    ).grid
 
-    grid_simul.Print()
+    print(grid_simul)
 
     if downsample is True:
         ups = int(
-            choose_upsampling(grid_simul.pxsizex, pxsize_sim=int(emPar.airy_unit / 100))
+            choose_upsampling(
+                grid_simul.pixel_size, pxsize_sim=int(emPar.airy_unit / 100)
+            )
         )
     else:
         ups = 1
 
     # calculate optimal simulation range
     Nx_simul = estimate_psf_width(
-        grid_simul.pxsizex,
-        grid_simul.pxsizez,
-        grid_simul.Nz,
+        grid_simul.pixel_size,
+        grid_simul.plane_spacing,
+        grid_simul.plane_count,
         exPar,
         cast("float", grid_simul.spad_size()),
         stack=stack,
     )
 
     # calculate upsampled pixel size and number of pixels to have a more precise simulation of the PSFs
-    pxsize_simul = grid_simul.pxsizex / ups
+    pxsize_simul = grid_simul.pixel_size / ups
     Nx_up = Nx_simul * ups
 
-    grid_simul.Nx = Nx_up
-    grid_simul.pxsizex = pxsize_simul
-    grid_simul.pxsizez = pxsizez
-    grid_simul.N = N
+    grid_simul.pixel_count = Nx_up
+    grid_simul.pixel_size = pxsize_simul
+    grid_simul.plane_spacing = pxsizez
+    grid_simul.detector_size = N
 
     if check_alignment is True:
         tip, tilt = estimate_misalignment(
-            data, grid.pxpitch, grid.M, exPar.na, exPar.wl
+            data, grid.detector_pitch, grid.magnification, exPar.na, exPar.wavelength
         )
-        exPar.abe_index = [1, 2]
-        exPar.abe_ampli = [tip, tilt]
+        exPar.aberration_indices = [1, 2]
+        exPar.aberration_amplitudes = [tip, tilt]
 
     Psf, detPsf, exPsf = simulate_spad_psf(
         grid_simul,
@@ -241,9 +264,9 @@ def find_out_of_focus_plane(
         nz = 60
 
         gridPar = GridParameters()
-        gridPar.Nz = nz
-        gridPar.pxsizez = np.round(range_z / nz)
-        gridPar.pxsizex = cast("float", pxsizex)
+        gridPar.plane_count = nz
+        gridPar.plane_spacing = np.round(range_z / nz)
+        gridPar.pixel_size = cast("float", pxsizex)
     else:
         gridPar = grid.copy()
 
@@ -279,7 +302,7 @@ def find_max_discrepancy_plane(
     else:
         raise Exception("Discrepancy method unknown.")  # noqa: TRY002
 
-    optimal_depth = cast("np.float64", idx * gridpar.pxsizez)
+    optimal_depth = cast("np.float64", idx * gridpar.plane_spacing)
 
     return optimal_depth
 
@@ -298,10 +321,10 @@ def compare_psf_planes(
         if exPar is None or emPar is None:
             raise Exception("PSF is not an input. PSF parameters are needed.")  # noqa: TRY002
 
-        gridPar.Nx = estimate_psf_width(
-            gridPar.pxsizex,
-            gridPar.pxsizez,
-            gridPar.Nz,
+        gridPar.pixel_count = estimate_psf_width(
+            gridPar.pixel_size,
+            gridPar.plane_spacing,
+            gridPar.plane_count,
             exPar,
             cast("float", gridPar.spad_size()),
         )
@@ -318,9 +341,12 @@ def compare_psf_planes(
 
         npx = int(
             np.round(
-                ((cast("int", gridPar.N) // 2) * gridPar.pxpitch + gridPar.pxdim / 2)
-                / gridPar.M
-                / gridPar.pxsizex
+                (
+                    (cast("int", gridPar.detector_size) // 2) * gridPar.detector_pitch
+                    + gridPar.detector_pixel_size / 2
+                )
+                / gridPar.magnification
+                / gridPar.pixel_size
             )
         )
 
@@ -331,17 +357,17 @@ def compare_psf_planes(
         PSF, detPSF, exPSF = input_psf
 
     # Normalizing PSF of each axial plane with respect to the total flux of each axial plane
-    for i in range(gridPar.Nz):
+    for i in range(gridPar.plane_count):
         PSF[i] /= np.sum(PSF[i])
 
-    corr = np.empty(gridPar.Nz)
+    corr = np.empty(gridPar.plane_count)
     # calculating the correlation/divergence between the in-focus PSF and the PSFs at different planes
     if mode == "KL":
-        for i in range(gridPar.Nz):
+        for i in range(gridPar.plane_count):
             corr[i] = kl(PSF[0, ...].flatten(), PSF[i, ...].flatten()).sum()
 
     elif mode == "Pearson":
-        for i in range(gridPar.Nz):
+        for i in range(gridPar.plane_count):
             corr[i] = pearson(PSF[0, ...].flatten(), PSF[i, ...].flatten())[0]
 
     return corr, [PSF, detPSF, exPSF]

@@ -9,7 +9,7 @@ import torch
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
-from ._relocations import paths
+from ._relocations import members, paths
 
 
 def _same_name(old: object, new: object) -> bool:
@@ -17,6 +17,17 @@ def _same_name(old: object, new: object) -> bool:
     old_type = type(old)
     moved = paths.get(f"{old_type.__module__}:{old_type.__qualname__}", "")
     return type(new).__name__ in (old_type.__name__, moved.rpartition(":")[2])
+
+
+def _old_names(old: object, attributes: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the attributes of a moved object under the names the class of `old` used."""
+    prefix = f"{type(old).__module__}:{type(old).__qualname__}."
+    renamed = {
+        new.rpartition(".")[2]: name.removeprefix(prefix)
+        for name, new in members.items()
+        if name.startswith(prefix)
+    }
+    return {renamed.get(name, name): value for name, value in attributes.items()}
 
 
 def _key(key: object) -> str:
@@ -123,7 +134,9 @@ def _compare(old: object, new: Any, path: str, seen: set[tuple[int, int]]) -> No
             if (id(old), id(new)) in seen:
                 return
             seen.add((id(old), id(new)))
-            _compare(old_attributes, vars(new), path + ".__dict__", seen)
+            _compare(
+                old_attributes, _old_names(old, vars(new)), path + ".__dict__", seen
+            )
 
 
 def assert_same(old: object, new: object) -> None:
