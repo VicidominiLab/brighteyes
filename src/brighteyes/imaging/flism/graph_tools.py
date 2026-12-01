@@ -9,8 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from numpy.typing import NDArray
 
-from brighteyes.mcs.dataprep import graph as dataprep_graph
-
+from ... import calibration
 from ...common import crop_border, normalize_histogram, threshold_lifetime_map
 from . import tools_phasor as flim
 
@@ -444,7 +443,7 @@ def plot_lifetime_histogram(
     count_label: str = "Pixel counts",
 ) -> Any:
     """Plot a lifetime histogram with optional intensity weights and Gaussian overlay."""
-    return dataprep_graph.plot_lifetime_histogram(
+    return calibration.plot_lifetime_histogram(
         lifetime,
         weights,
         lifetime_bounds,

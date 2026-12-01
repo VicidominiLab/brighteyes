@@ -13,18 +13,23 @@ from typing import TYPE_CHECKING, Any, SupportsFloat, SupportsIndex
 import h5py
 import numpy as np
 
-from ...common import DEFAULT_IRF_ITERATIONS, shift_linear
-from ...io import OutputBuilder, fingerprint_hash_attributes, load_legacy_metadata
-from .alignment import Alignment
-from .channel_skew_estimator import estimate_channel_skew
+from ..common import DEFAULT_IRF_ITERATIONS, shift_linear
+from ..io import OutputBuilder, fingerprint_hash_attributes, load_legacy_metadata
+from ._channel_skew import estimate_channel_skew
+from ._fitting import (
+    callable_name,
+    canonical_fit_type,
+    fit_decay,
+    normalize_histogram_1d,
+    resolve_fit_setup,
+)
+from ._irf import clean_irf
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
     from os import PathLike
 
     from numpy.typing import ArrayLike
-
-__all__ = ["H5DataCalibrator", "calibrate_h5_file"]
 
 DEFAULT_DATA_KEY = ("data", "data_channels_extra")
 DEFAULT_REFERENCE_KEY = None
@@ -53,7 +58,7 @@ BRIGHTEYES_H5_CALIBRATION_PATH = "/calibration"
 BRIGHTEYES_H5_OUTPUT_PATH = "/output"
 
 
-class H5DataCalibrator:
+class Calibrator:
     """
     Calibrate per-channel FLIM histograms stored in HDF5 files.
 
@@ -124,8 +129,9 @@ class H5DataCalibrator:
         Regularization strength used during IRF estimation.
     clean_irf : bool, default ``False``
         If ``True`` and ``reference_type="irf"``, apply
-        :meth:`Alignment.clean_irf_stack` to the aligned IRF stack using the
-        historical notebook settings before it is rescaled for output.
+        [`clean_irf`][brighteyes.calibration.clean_irf] to the aligned IRF
+        stack using the historical notebook settings before it is rescaled
+        for output.
     irf_corrections_type : {"median", "single_ch"}, default ``"median"``
         Strategy used to choose the delay applied when building the aligned
         IRF/reference stacks. ``"median"`` uses the median fitted delay across
@@ -154,7 +160,8 @@ class H5DataCalibrator:
         If ``True``, build the ``/output`` analysis group in the calibrated
         file after writing ``/calibration``.
     output_options : dict or None, default ``None``
-        Optional keyword arguments forwarded to :class:`OutputBuilder` when
+        Optional keyword arguments forwarded to
+        [`OutputBuilder`][brighteyes.io.OutputBuilder] when
         ``create_output=True``. The output builder always writes in place to
         the calibrated file; any nested ``output_path`` option is ignored.
 
@@ -227,7 +234,7 @@ class H5DataCalibrator:
         self.reference_type = self._normalize_reference_type(reference_type)
         self.tau_ref = tau_ref
         self.fit_mode = fit_mode
-        self.fit_type = Alignment._canonical_fit_type(fit_type)
+        self.fit_type = canonical_fit_type(fit_type)
         self.C_ref = C_ref
         self.output_path = (
             Path(output_path)
@@ -255,7 +262,7 @@ class H5DataCalibrator:
         self.amplitude_param = str(amplitude_param)
         self.delay_param = str(delay_param)
         self.lifetime_param = str(lifetime_param)
-        _, self.parameter_names = Alignment._resolve_fit_setup(
+        _, self.parameter_names = resolve_fit_setup(
             self.model_fn,
             self.p0,
             parameter_names,
@@ -461,7 +468,7 @@ class H5DataCalibrator:
     ) -> tuple[int, float, float, np.ndarray]:
         """Return the bin count, bin width, period and time axis in ns."""
         if nbin is None:
-            metadata_nbin = H5DataCalibrator._metadata_first(
+            metadata_nbin = Calibrator._metadata_first(
                 metadata,
                 (
                     "time_bins",
@@ -484,7 +491,7 @@ class H5DataCalibrator:
             raise ValueError("nbin must be positive")
 
         if period_ns is None:
-            laser_frequency_mhz = H5DataCalibrator._metadata_float_first(
+            laser_frequency_mhz = Calibrator._metadata_float_first(
                 metadata,
                 ("laser_frequency_mhz", "laser_freq_mhz", "dfd_frequency", "dfd_freq"),
             )
@@ -494,7 +501,7 @@ class H5DataCalibrator:
                 t_ns = np.arange(nbin, dtype=float) * dt_ns
                 return nbin, dt_ns, period_ns, t_ns
 
-            pixel_dwell_time_us = H5DataCalibrator._metadata_float_first(
+            pixel_dwell_time_us = Calibrator._metadata_float_first(
                 metadata,
                 (
                     "pixel_dwell_time_us",
@@ -509,7 +516,7 @@ class H5DataCalibrator:
                 t_ns = np.arange(nbin, dtype=float) * dt_ns
                 return nbin, dt_ns, period_ns, t_ns
 
-            time_resolution_us = H5DataCalibrator._metadata_float_first(
+            time_resolution_us = Calibrator._metadata_float_first(
                 metadata,
                 ("time_resolution_us", "time_resolution", "dt"),
             )
@@ -540,7 +547,7 @@ class H5DataCalibrator:
         else:
             candidates = tuple(
                 candidate
-                for default_key in H5DataCalibrator.DEFAULT_DATA_KEYS
+                for default_key in Calibrator.DEFAULT_DATA_KEYS
                 for candidate in OutputBuilder._dataset_key_candidates(default_key)
             )
 
@@ -804,7 +811,7 @@ class H5DataCalibrator:
     @staticmethod
     def _residual_error(measured_trace: ArrayLike, fitted_trace: ArrayLike) -> float:
         try:
-            data_norm = Alignment._normalize_histogram_1d(
+            data_norm = normalize_histogram_1d(
                 measured_trace,
                 name="measured_trace",
             )
@@ -873,7 +880,7 @@ class H5DataCalibrator:
             hist = stack[:, channel_position]
             if not np.isfinite(hist).all() or np.sum(hist) <= 0:
                 continue
-            aligned[:, channel_position] = Alignment._normalize_histogram_1d(
+            aligned[:, channel_position] = normalize_histogram_1d(
                 shift_linear(hist, correction_delay, cyclic=True),
                 name=output_name,
             )
@@ -991,8 +998,8 @@ class H5DataCalibrator:
 
     @staticmethod
     def _pixel_spacing(range_um: float, count: int) -> float:
-        range_um = H5DataCalibrator._safe_float(range_um)
-        count = H5DataCalibrator._safe_int(count, 0)
+        range_um = Calibrator._safe_float(range_um)
+        count = Calibrator._safe_int(count, 0)
         if not np.isfinite(range_um) or count <= 0:
             return np.nan
         if count == 1:
@@ -2153,7 +2160,7 @@ class H5DataCalibrator:
                     "initial_dT": self.initial_dT,
                     "initial_C": self.initial_C,
                     "force_C_normalized": self.force_C_normalized,
-                    "fit_model_name": Alignment._callable_name(self.model_fn),
+                    "fit_model_name": callable_name(self.model_fn),
                     "fit_parameter_names_json": json.dumps(self.parameter_names),
                     "fit_p0": self.p0,
                     "fit_bounds": self.bounds,
@@ -2302,7 +2309,7 @@ class H5DataCalibrator:
                         "initial_dT": self.initial_dT,
                         "initial_C": self.initial_C,
                         "force_C_normalized": self.force_C_normalized,
-                        "fit_model_name": Alignment._callable_name(self.model_fn),
+                        "fit_model_name": callable_name(self.model_fn),
                         "fit_parameter_names": json.dumps(self.parameter_names),
                         "fit_p0": self.p0,
                         "fit_bounds": self.bounds,
@@ -2439,9 +2446,7 @@ class H5DataCalibrator:
                             fit_kwargs["irf"] = reference_trace_histogram
 
                         try:
-                            fit_result = Alignment.fit_data_with_ref_or_irf(
-                                **fit_kwargs
-                            )
+                            fit_result = fit_decay(**fit_kwargs)
                             irf_trace = np.asarray(fit_result["irf"], dtype=float)
                             fitted_trace = np.asarray(fit_result["fit"], dtype=float)
                             parameter_errors = self._parameter_error_payload(
@@ -2608,7 +2613,7 @@ class H5DataCalibrator:
                     "aligned/irf_trace",
                 )
                 if self.clean_irf and self.reference_type == "irf":
-                    aligned_irf_trace_stack = Alignment.clean_irf_stack(
+                    aligned_irf_trace_stack = clean_irf(
                         aligned_irf_trace_stack,
                         threshold=0.3,
                         window=2.0 / dt_ns,
@@ -2890,7 +2895,7 @@ class H5DataCalibrator:
         return str(output_path)
 
 
-def calibrate_h5_file(
+def calibrate_file(
     data_path: str | PathLike[Any],
     reference_path: str | PathLike[Any],
     data_key: str | Path | Iterable[str] | None = DEFAULT_DATA_KEY,
@@ -2930,9 +2935,10 @@ def calibrate_h5_file(
     """
     Calibrate an HDF5 FLIM file against a reference file.
 
-    This is a convenience wrapper around :class:`H5DataCalibrator` that exposes
-    the most commonly used calibration parameters directly and forwards any
-    extra keyword arguments to the class constructor.
+    This is a convenience wrapper around
+    [`Calibrator`][brighteyes.calibration.Calibrator] that exposes the most
+    commonly used calibration parameters directly and forwards any extra
+    keyword arguments to the class constructor.
 
     Parameters
     ----------
@@ -2964,8 +2970,9 @@ def calibrate_h5_file(
         Regularization strength used during IRF estimation.
     clean_irf : bool, default ``False``
         If ``True`` and ``reference_type="irf"``, apply
-        :meth:`Alignment.clean_irf_stack` to the aligned IRF stack using the
-        historical notebook settings before it is rescaled for output.
+        [`clean_irf`][brighteyes.calibration.clean_irf] to the aligned IRF
+        stack using the historical notebook settings before it is rescaled
+        for output.
     irf_corrections_type : {"median", "single_ch"}, default ``"median"``
         Strategy used to choose the delay applied to the aligned IRF/reference
         stacks. Median mode stores the raw fitted per-channel delay separately
@@ -2999,13 +3006,14 @@ def calibrate_h5_file(
         If ``True``, build the ``/output`` analysis group in the calibrated
         file after calibration is complete.
     output_options : dict or None, default ``None``
-        Optional keyword arguments forwarded to :class:`OutputBuilder`. The
-        output builder always writes in place to the calibrated file; any
-        nested ``output_path`` option is ignored.
+        Optional keyword arguments forwarded to
+        [`OutputBuilder`][brighteyes.io.OutputBuilder]. The output builder
+        always writes in place to the calibrated file; any nested
+        ``output_path`` option is ignored.
     **kwargs
         Additional keyword arguments forwarded to
-        :class:`H5DataCalibrator`, including ``output_path=None``,
-        ``channels=None``, ``calibration_key="calibration"``,
+        [`Calibrator`][brighteyes.calibration.Calibrator], including
+        ``output_path=None``, ``channels=None``, ``calibration_key="calibration"``,
         ``period_ns=None``, ``initial_tau=None``, ``initial_dT=None``,
         ``initial_C=None``, ``force_C_normalized=False``, and ``eps=1e-8``.
 
@@ -3020,7 +3028,7 @@ def calibrate_h5_file(
             raise ValueError("parameter_names and param_names cannot disagree")
         parameter_names = param_names
 
-    return H5DataCalibrator(
+    return Calibrator(
         data_path,
         reference_path,
         data_key=data_key,

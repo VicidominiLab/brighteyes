@@ -17,17 +17,15 @@ class Uninstalled(importlib.abc.MetaPathFinder):
 
 
 sys.meta_path.insert(0, Uninstalled())
-import brighteyes.mcs.dataprep
-
 try:
-    brighteyes.mcs.dataprep.Alignment
+    import brighteyes.calibration
 except ImportError as error:
     print(type(error).__name__, error.name)
 """
 
 
 @pytest.mark.parametrize("package", ["scipy", "torch"])
-def test_dataprep_names_missing_dependency(package: str) -> None:
+def test_calibration_missing_dependency(package: str) -> None:
     """Raise the error that names a required package missing from the environment."""
     result = subprocess.run(
         [sys.executable, "-c", CHECK, package],

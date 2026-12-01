@@ -295,7 +295,6 @@ def sum_shifted_channels(
     reverse_shifts: bool = True,
     device: str | torch.device = "auto",
     chunk_size: int | None = None,
-    show_progress: bool = True,
 ) -> np.ndarray | np.floating[Any]:
     """Shift each channel by a fractional cyclic delay and sum the channels.
 
@@ -327,8 +326,6 @@ def sum_shifted_channels(
     chunk_size
         Number of histograms per GPU batch, which bounds the CUDA memory used.
         Ignored on the CPU.
-    show_progress
-        Ignored; no progress bar is shown.
 
     Raises
     ------
