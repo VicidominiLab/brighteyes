@@ -16,7 +16,7 @@ import torch
 from threadpoolctl import threadpool_limits
 
 from brighteyes import datasets
-from brighteyes.imaging.birfi import Birfi
+from brighteyes.imaging.birfi import birfi
 
 
 def capture(output: Path) -> None:
@@ -35,29 +35,26 @@ def capture(output: Path) -> None:
         threadpool_limits(limits=1),
     ):
         decays = inputs["decays"]
-        estimator = Birfi(torch.from_numpy(decays), dt=options["dt"], device="cpu")
-        estimator.find_t0_t1()
-        estimator.fit_exponential(lr=options["lr"], steps=options["steps"])
-        estimator.generate_data_fit()
-        estimator.generate_kernel()
-        estimator.richardson_lucy_deconvolution(
-            iterations=options["rl_iterations"],
+        result = birfi(
+            torch.from_numpy(decays),
+            options["dt"],
+            "cpu",
+            lr=options["lr"],
+            steps=options["steps"],
+            rl_iterations=options["rl_iterations"],
             regularization=options["regularization"],
         )
 
-    assert estimator.t0 is not None and estimator.t1 is not None
-    assert estimator.params is not None and estimator.data_fit is not None
-    assert estimator.kernel is not None and estimator.irf is not None
     arrays = {
         "decays": decays,
-        "window_start": estimator.t0.numpy(),
-        "window_end": estimator.t1.numpy(),
-        "fit_amplitude": estimator.params["A"].numpy(),
-        "fit_offset": estimator.params["C"].numpy(),
-        "fit_decay_rate": np.asarray(estimator.params["k"]),
-        "fit_curves": estimator.data_fit.numpy(),
-        "kernel": estimator.kernel.numpy(),
-        "response": estimator.irf.numpy(),
+        "window_start": result.t0.numpy(),
+        "window_end": result.t1.numpy(),
+        "fit_amplitude": result.parameters["A"].numpy(),
+        "fit_offset": result.parameters["C"].numpy(),
+        "fit_decay_rate": np.asarray(result.parameters["k"]),
+        "fit_curves": result.fit.numpy(),
+        "kernel": result.kernel.numpy(),
+        "response": result.irf.numpy(),
     }
     with np.load(reference / "birfi-simulation.npz", allow_pickle=False) as frozen:
         error = np.abs(arrays["response"] - frozen["result"])

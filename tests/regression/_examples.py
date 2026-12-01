@@ -20,7 +20,7 @@ current_functions = {
     **original_functions,
     "apr": "brighteyes.imaging.apr:apr",
     "frc": "brighteyes.imaging.frc:resolution",
-    "birfi": "brighteyes.imaging.birfi:Birfi",
+    "birfi": "brighteyes.imaging.birfi:birfi",
 }
 
 
@@ -77,10 +77,13 @@ def execute(
         case "birfi-simulation":
             options = dict(parameters)
             dt = options.pop("dt")
-            estimator = _function(functions["birfi"])(
-                torch.from_numpy(inputs["decays"]), dt=dt, device=torch.device("cpu")
-            )
-            result = estimator.run(**options)
+            decays = torch.from_numpy(inputs["decays"])
+            estimate = _function(functions["birfi"])
+            if original:
+                estimator = estimate(decays, dt=dt, device=torch.device("cpu"))
+                result = estimator.run(**options)
+            else:
+                result = estimate(decays, dt, torch.device("cpu"), **options).irf
         case _:
             raise ValueError(f"unknown example stage: {example}")
     return numerical_arrays(result)

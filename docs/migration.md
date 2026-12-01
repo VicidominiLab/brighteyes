@@ -58,8 +58,9 @@ inside it, which may change.
 
 The modules of BIRFI and FLISM are private now, so import their names from
 the package: `birfi` becomes `brighteyes.imaging.birfi` and `brighteyes_flism`
-becomes `brighteyes.imaging.flism`. For example, `from birfi.birfi import Birfi`
-becomes `from brighteyes.imaging.birfi import Birfi`, and
+becomes `brighteyes.imaging.flism`. For example,
+`from birfi.utils import plot_dataset` becomes
+`from brighteyes.plotting import plot_channels`, and
 `from brighteyes_flism.tools_phasor import align_image` becomes
 `from brighteyes.imaging.flism import align_image`. Three functions of FLISM
 took new names: `find_shifts_irf_data` became `find_irf_shifts`,
@@ -313,7 +314,7 @@ excitation = SimulationSettings(wavelength=640)
 print(grid)
 ```
 
-### Functions in place of `GridFinder` and `ImageSimulator`
+### Functions in place of `Birfi`, `GridFinder` and `ImageSimulator`
 
 `GridFinder` and `ImageSimulator` became functions that return a frozen
 record, so the order of the calls can no longer be wrong. `estimate_grid`
@@ -337,6 +338,25 @@ noisy = simulator.image
 # After
 estimated = estimate_grid(data, grid, ex.wavelength, em.wavelength, em.na).grid
 noisy = simulate_image(phantom, psf, signal=50).noisy
+```
+
+BIRFI changed the same way. `birfi` runs the steps of `Birfi.run`
+in the same order and returns a `BirfiResult`, whose fields hold what the
+methods kept: `t0` and `t1`, the fit `parameters`, the fitted curves as
+`fit`, the `kernel`, the `irf` and the `forward_model` that
+`plot_birfi_forward_model` draws. It takes `dt` without a default, and the
+arguments of `run` beside it. The figures take the result:
+
+```python
+# Before
+estimator = Birfi(data, dt=0.1)
+irf = estimator.run(steps=2000, rl_iterations=100)
+plot_birfi_fit(estimator)
+
+# After
+result = birfi(data, 0.1, steps=2000, rl_iterations=100)
+irf = result.irf
+plot_birfi_fit(result)
 ```
 
 ## Shared helpers in `brighteyes.common`
@@ -664,8 +684,8 @@ calibration figures `plot_lifetime_histogram`,
 | `FRC_lib.plotFRC` | `plot_frc` |
 | `FocusISM_lib.Selector` | `RegionSelector`, whose `line_select_callback` is now `on_select` |
 | `birfi.utils.plot_dataset` | `plot_channels` |
-| `Birfi.plot_raw_and_fit()` | `plot_birfi_fit(estimator)` |
-| `Birfi.plot_forward_model()` | `plot_birfi_forward_model(estimator)` |
+| `Birfi.plot_raw_and_fit()` | `plot_birfi_fit(result)`, with the `BirfiResult` of `birfi` |
+| `Birfi.plot_forward_model()` | `plot_birfi_forward_model(result)`, with the `BirfiResult` of `birfi` |
 | `brighteyes_flism.tools_phasor.cmap2d` | `lifetime_colors` |
 | `brighteyes_flism.tools_phasor.equalized_lifetime_tick_values` | `equalized_lifetime_ticks` |
 | `brighteyes_flism.tools_phasor.plot_funny_single_phasor` | `plot_single_phasor` |
@@ -771,7 +791,7 @@ way:
 | --- | --- | --- |
 | `reconstruct_max_likelihood`, `reconstruct_in_batches` | `process="gpu"`, which fell back to the CPU without CUDA, and any other string ran on the CPU | `device="auto"` |
 | `simulate_spad_psf`, formerly `SPAD_PSF_3D` and `SPAD_PSF_2D` | `process="gpu"`, read the same way | `device="auto"` |
-| `Birfi` | `device=None`, or any device name torch accepts, such as `"mps"` | `device="auto"`, or a `torch.device` for a device other than the CPU and CUDA |
+| `birfi`, formerly `Birfi` | `device=None`, or any device name torch accepts, such as `"mps"` | `device="auto"`, or a `torch.device` for a device other than the CPU and CUDA |
 | `sum_shifted_channels`, formerly `Alignment.sum_channel_applying_shifts` | `backend="auto"`, which warned when it fell back to the CPU, ignored case and surrounding spaces, and took `"numpy"` and `"np"` as names of the CPU | `device="auto"` |
 
 A call that passed `process="gpu"` to keep the reconstruction on the GPU when

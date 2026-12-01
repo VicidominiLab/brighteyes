@@ -9,7 +9,7 @@ import numpy as np
 import torch
 from torch.fft import fftn
 
-from brighteyes.imaging.birfi import Birfi
+from brighteyes.imaging.birfi import birfi
 
 from .._inputs import decay_histogram, positive_tensor, unit_tensor
 from .._registry import SKIP_PLOT_ONLY, Case
@@ -79,18 +79,21 @@ def _run(cls: Callable[..., Any], **options: Any) -> tuple[Any, dict[str, Any]]:
     return estimator.run(**options), _state(estimator)
 
 
-def _estimator_class(plot: Callable[..., Any]) -> Any:
-    """Return the estimator class on the side of `plot`."""
-    if plot.__module__.startswith("brighteyes."):
-        return Birfi
-    return import_module(plot.__module__).Birfi
-
-
 def _plotted(plot: Callable[..., Any]) -> list[Any]:
-    estimator = _deconvolved(_estimator_class(plot), iterations=3)
-    estimator.generate_data_fit()
+    """Return the lines that `plot` draws for an estimate with 3 iterations."""
+    if plot.__module__.startswith("brighteyes."):
+        estimate = birfi(
+            _birfi(lambda data, **options: data),
+            1.0,
+            torch.device("cpu"),
+            steps=30,
+            rl_iterations=3,
+        )
+    else:
+        estimate = _deconvolved(import_module(plot.__module__).Birfi, iterations=3)
+        estimate.generate_data_fit()
     plt.close("all")
-    plot(estimator)
+    plot(estimate)
     lines = [line.get_ydata() for axis in plt.gcf().axes for line in axis.lines]
     plt.close("all")
     return lines
@@ -129,25 +132,10 @@ CASES: list[Case] = [
     ),
     Case(
         f"{BIRFI}:Birfi",
-        lambda c: _raised(lambda: _birfi(c).fit_exponential(steps=2)),
-        "fit_exponential: before the interval fails",
-    ),
-    Case(
-        f"{BIRFI}:Birfi",
         lambda c: _state(_data_fit(c)),
         "generate_data_fit",
     ),
-    Case(
-        f"{BIRFI}:Birfi",
-        lambda c: _raised(lambda: _found(c).generate_data_fit()),
-        "generate_data_fit: before the fit fails",
-    ),
     Case(f"{BIRFI}:Birfi", lambda c: _state(_kernel(c)), "generate_kernel"),
-    Case(
-        f"{BIRFI}:Birfi",
-        lambda c: _raised(lambda: _birfi(c).generate_kernel()),
-        "generate_kernel: before the fit fails",
-    ),
     Case(
         f"{BIRFI}:Birfi",
         lambda c: _state(_deconvolved(c)),
@@ -162,11 +150,6 @@ CASES: list[Case] = [
         f"{BIRFI}:Birfi",
         lambda c: _state(_deconvolved(c, iterations=4, regularization=5)),
         "richardson_lucy_deconvolution: wide median filter",
-    ),
-    Case(
-        f"{BIRFI}:Birfi",
-        lambda c: _raised(lambda: _fitted(c).richardson_lucy_deconvolution()),
-        "richardson_lucy_deconvolution: before the kernel fails",
     ),
     Case(
         f"{BIRFI}:Birfi",
@@ -189,17 +172,7 @@ CASES: list[Case] = [
         "run: other parameters",
     ),
     Case(f"{BIRFI}:Birfi.plot_forward_model", _plotted, "plotted lines"),
-    Case(
-        f"{BIRFI}:Birfi.plot_forward_model",
-        lambda f: _raised(lambda: f(_kernel(_estimator_class(f)))),
-        "before the deconvolution fails",
-    ),
     Case(f"{BIRFI}:Birfi.plot_raw_and_fit", _plotted, "plotted lines"),
-    Case(
-        f"{BIRFI}:Birfi.plot_raw_and_fit",
-        lambda f: _raised(lambda: f(_found(_estimator_class(f)))),
-        "before the fit fails",
-    ),
     Case(
         f"{BIRFI_UTILS}:pad_tensor",
         lambda f: [
