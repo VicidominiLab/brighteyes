@@ -209,10 +209,11 @@ some of these names at their top level, such as `centroid`, `linear_shift`,
 Every function that runs on torch now takes a `device` argument, and
 `brighteyes.common.select_device` reads it the same way everywhere. `"auto"`,
 the default, runs on the first CUDA device when torch finds one and on the CPU
-otherwise, without a warning. `"cpu"` runs on the CPU, and `"gpu"` or `"cuda"`
-runs on the first CUDA device, so it raises `RuntimeError` on a machine without
-CUDA. Any other string raises `ValueError`, and a `torch.device` is used as
-given.
+otherwise, without a warning. `"cpu"` runs on the CPU, `"gpu"` or `"cuda"`
+runs on the first CUDA device, and a name with an index such as `"cuda:1"`
+runs on that CUDA device. A name for a CUDA device raises `RuntimeError` on a
+machine without CUDA. Any other string raises `ValueError`, and a
+`torch.device` is used as given.
 
 The arguments it replaces had several names, and each read its value its own
 way:
@@ -221,7 +222,7 @@ way:
 | --- | --- | --- |
 | `max_likelihood_reconstruction`, `batch_reconstruction` | `process="gpu"`, which fell back to the CPU without CUDA, and any other string ran on the CPU | `device="auto"` |
 | `SPAD_PSF_3D`, `SPAD_PSF_2D` | `process="gpu"`, read the same way | `device="auto"` |
-| `Birfi` | `device=None` | `device="auto"` |
+| `Birfi` | `device=None`, or any device name torch accepts, such as `"mps"` | `device="auto"`, or a `torch.device` for a device other than the CPU and CUDA |
 | `Alignment.sum_channel_applying_shifts` | `backend="auto"`, which warned when it fell back to the CPU, ignored case and surrounding spaces, and took `"numpy"` and `"np"` as names of the CPU | `device="auto"` |
 
 A call that passed `process="gpu"` to keep the reconstruction on the GPU when

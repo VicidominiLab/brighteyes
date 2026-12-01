@@ -9,13 +9,14 @@ def select_device(device: str | torch.device = "auto") -> torch.device:
     """Return the torch device that `device` names.
 
     `"auto"` gives the first CUDA device when torch finds CUDA and the CPU
-    otherwise. `"cpu"` gives the CPU, and `"gpu"` or its alias `"cuda"` gives
-    the first CUDA device. A `torch.device` is returned as given.
+    otherwise. `"cpu"` gives the CPU, `"gpu"` or its alias `"cuda"` gives
+    the first CUDA device, and `"cuda:1"` the CUDA device of that index. A
+    `torch.device` is returned as given.
 
     Raises
     ------
     RuntimeError
-        If `device` is `"gpu"` or `"cuda"` and torch finds no CUDA device.
+        If `device` names a CUDA device and torch finds no CUDA device.
     ValueError
         If `device` is any other string.
     """
@@ -27,9 +28,16 @@ def select_device(device: str | torch.device = "auto") -> torch.device:
         case "cpu":
             return torch.device("cpu")
         case "gpu" | "cuda":
-            if not torch.cuda.is_available():
-                raise RuntimeError(
-                    f"device={device!r} needs CUDA, but torch finds no CUDA device"
-                )
-            return torch.device("cuda:0")
-    raise ValueError(f"device must be 'auto', 'cpu' or 'gpu', not {device!r}")
+            name = "cuda:0"
+        case str() if device.startswith("cuda:") and device[5:].isdigit():
+            name = device
+        case _:
+            raise ValueError(
+                "device must be 'auto', 'cpu', 'gpu', 'cuda' or 'cuda:<index>', "
+                f"not {device!r}"
+            )
+    if not torch.cuda.is_available():
+        raise RuntimeError(
+            f"device={device!r} needs CUDA, but torch finds no CUDA device"
+        )
+    return torch.device(name)
