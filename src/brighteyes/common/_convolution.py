@@ -1,3 +1,5 @@
+# Origin: VicidominiLab/BrightEyes-ISM, src/brighteyes_ism/simulation/utils.py at d799720.
+# Origin: VicidominiLab/birfi, src/birfi/utils.py at 4ea6c4d.
 # Origin: VicidominiLab/s2ISM, src/s2ism/s2ism.py at 10bb5fc.
 """Convolution along named axes with Fourier transforms."""
 
