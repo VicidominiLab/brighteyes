@@ -4,6 +4,7 @@ from typing import Any
 import numpy as np
 import pytest
 import torch
+from scipy.special import xlogy
 
 from brighteyes.calibration import (
     fit_decay_to_irf,
@@ -35,6 +36,12 @@ def _image() -> np.ndarray:
     image[0, 0] = 0
     image[1, 1] = np.nan
     return image
+
+
+def _deviance(counts: np.ndarray, shift: float, lifetime: float, mode: str) -> float:
+    model = irf_convolved_decay(TIME, 1.0, shift, lifetime, IRF, PERIOD, mode=mode)
+    expected = counts.sum() * np.clip(model, 1e-12, None)
+    return float(2.0 * (expected - counts + xlogy(counts, counts / expected)).sum())
 
 
 @pytest.mark.parametrize(
@@ -127,3 +134,23 @@ def test_fit_lifetime_maps_fits_the_pixels_in_blocks(
     assert max(fits) <= 3 * 2
     for name in ("C", "dT", "tau", "C_err", "dT_err", "tau_err"):
         np.testing.assert_allclose(maps[name], whole[name], rtol=1e-12, err_msg=name)
+
+
+def test_fit_lifetime_maps_settles_the_lifetime_on_a_model_shift_corner() -> None:
+    """Fit the lifetime of a model_shift fit that stops on a corner of the cost."""
+    decay = irf_convolved_decay(TIME, 1.0, 0.3, 2.5, IRF, PERIOD, mode="model_shift")
+    image = np.random.default_rng(0).poisson(200 * decay, (8, 8, 64)).astype(float)
+    maps = fit_lifetime_maps(image, IRF, TIME, PERIOD, mode="model_shift", device="cpu")
+    shift = maps["dT"]
+    # with t starting at 0, the corners of model_shift sit half a bin from
+    # each whole bin
+    corners = np.argwhere(np.abs(shift - np.round(shift - 0.5) - 0.5) <= 1e-6)
+    assert len(corners) > 0
+    for y, x in corners:
+        lifetime = maps["tau"][y, x]
+        middle = _deviance(image[y, x], shift[y, x], lifetime, "model_shift")
+        for factor in (1 - 1e-4, 1 + 1e-4):
+            assert (
+                _deviance(image[y, x], shift[y, x], factor * lifetime, "model_shift")
+                > middle
+            ), (y, x)
