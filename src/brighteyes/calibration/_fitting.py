@@ -1711,8 +1711,10 @@ def _fit_maps_batched(
         return (residual(fixed[:, free]) ** 2).sum(dim=-1)
 
     # shifting the IRF by linear interpolation puts a corner in the cost at
-    # every whole bin of dT, and each bin between two corners can hold a
-    # minimum of its own, so each pixel also starts a bin to either side
+    # every whole bin of dT, shifting the binned decay puts one wherever the
+    # start of a bin crosses the start of the period, and each bin between two
+    # corners can hold a minimum of its own, so each pixel also starts a bin to
+    # either side
     rows = torch.arange(pixels, device=target).repeat(3)
     full = torch.from_numpy(initial).to(target).repeat(3 * pixels, 1)
     full[:, 1] += torch.tensor(
@@ -1720,28 +1722,31 @@ def _fit_maps_batched(
     ).repeat_interleave(pixels)
     full, converged = fit(rows, full, np.flatnonzero(active))
 
-    if mode == "irf_shift":
-        corner = torch.round(full[:, 1])
-        resting = torch.nonzero((full[:, 1] - corner).abs() <= _CORNER_DISTANCE)[:, 0]
-        pinned = full[resting]
-        pinned[:, 1] = corner[resting]
-        # steps across a corner fail, or shrink until the fit stops with the
-        # other parameters unsettled, so dT stays on the corner while they are
-        # fitted
-        pinned, settled = fit(
-            rows[resting], pinned, np.flatnonzero(active & (np.arange(3) != 1))
-        )
-        nudge = torch.zeros_like(pinned)
-        nudge[:, 1] = _CORNER_NUDGE
-        middle = cost(rows[resting], pinned)
-        # a minimum on a corner is where the slope of the cost changes sign
-        minimum = (
-            settled
-            & (cost(rows[resting], pinned - nudge) > middle)
-            & (cost(rows[resting], pinned + nudge) > middle)
-        )
-        full[resting[minimum]] = pinned[minimum]
-        converged[resting[minimum]] = True
+    # shortcut: the corners of model_shift fall one bin apart only when the bins
+    # of t fill the period, so check the corner of every bin if a shorter t
+    # needs it
+    phase = (start[0].item() * bins / period) % 1.0 if mode == "model_shift" else 0.0
+    corner = torch.round(full[:, 1] - phase) + phase
+    resting = torch.nonzero((full[:, 1] - corner).abs() <= _CORNER_DISTANCE)[:, 0]
+    pinned = full[resting]
+    pinned[:, 1] = corner[resting]
+    # steps across a corner fail, or shrink until the fit stops with the
+    # other parameters unsettled, so dT stays on the corner while they are
+    # fitted
+    pinned, settled = fit(
+        rows[resting], pinned, np.flatnonzero(active & (np.arange(3) != 1))
+    )
+    nudge = torch.zeros_like(pinned)
+    nudge[:, 1] = _CORNER_NUDGE
+    middle = cost(rows[resting], pinned)
+    # a minimum on a corner is where the slope of the cost changes sign
+    minimum = (
+        settled
+        & (cost(rows[resting], pinned - nudge) > middle)
+        & (cost(rows[resting], pinned + nudge) > middle)
+    )
+    full[resting[minimum]] = pinned[minimum]
+    converged[resting[minimum]] = True
 
     costs = cost(rows, full)
     best = torch.where(torch.isnan(costs), torch.inf, costs).view(3, pixels).argmin(0)
@@ -1835,14 +1840,16 @@ def fit_lifetime_maps(
     [`fit_batched`][brighteyes.common.fit_batched]. Each `fit_type`
     minimises the residuals that
     [`fit_decay_to_irf`][brighteyes.calibration.fit_decay_to_irf] minimises
-    for one histogram. Because the IRF is shifted by linear interpolation,
-    the cost has a corner at every whole bin of `dT`, so each pixel is fitted
-    from its starting `dT` and from one bin to either side of it, and keeps
-    the fit of lowest cost. A fit that stops on a whole bin, where the slope
-    of the cost along `dT` changes sign, keeps that `dT` and has its other
-    parameters fitted with `dT` held there. A pixel whose batched fit does not
-    converge, and every pixel of a custom model, is fitted on its own with
-    SciPy, as `fit_decay_to_irf` fits it.
+    for one histogram. The cost has a corner every bin along `dT`: in
+    `irf_shift` mode at every whole bin, because the IRF is shifted by linear
+    interpolation, and in `model_shift` mode wherever the start of a bin of
+    the shifted decay crosses the start of the period. Each pixel is
+    therefore fitted from its starting `dT` and from one bin to either side
+    of it, and keeps the fit of lowest cost. A fit that stops on a corner,
+    where the slope of the cost along `dT` changes sign, keeps that `dT` and
+    has its other parameters fitted with `dT` held there. A pixel whose
+    batched fit does not converge, and every pixel of a custom model, is
+    fitted on its own with SciPy, as `fit_decay_to_irf` fits it.
 
     When `force_C_normalized` is left as `None`, the historical default
     is kept for the built-in single-exponential model (`C` fixed to 1)
