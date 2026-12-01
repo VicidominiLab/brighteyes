@@ -387,17 +387,22 @@ def polar_to_phasor(m: Any, phi: Any) -> tuple[Any, Any]:
 
 def phasor(
     data: Array, threshold: float = 0, harmonic: int = 1, time_axis: int = -1
-) -> ComplexArray | complex:
-    """Calculate a phasor from one or more decay histograms."""
-    dset = data.copy()
-    flux = dset.sum(time_axis)
-    if time_axis != -1:
-        dset = np.swapaxes(dset, time_axis, -1)
-    transform = np.fft.fft(dset, axis=time_axis)[..., harmonic].conj()
-    if transform.ndim == dset.ndim:
-        transform = np.swapaxes(transform, -1, time_axis)
+) -> ComplexArray:
+    """Calculate the phasor of each decay histogram in `data`.
 
-    return np.where(flux < threshold, np.nan + 1j * np.nan, transform / flux)
+    The phasor is the complex conjugate of the `harmonic` term of the Fourier
+    transform along `time_axis`, divided by the histogram's total count. The
+    result has the shape of `data` without `time_axis`, so one histogram gives
+    a 0-d array. A histogram whose count is below `threshold`, or is zero,
+    gives NaN.
+    """
+    flux = data.sum(time_axis)
+    transform = np.take(
+        np.fft.fft(data, axis=time_axis), harmonic, axis=time_axis
+    ).conj()
+    # a histogram of zero counts divides 0 by 0, which gives the NaN wanted
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(flux < threshold, np.nan + 1j * np.nan, transform / flux)
 
 
 def _polar(g0_or_complex: Array, s0: Array | None) -> tuple[Any, Any]:
@@ -508,6 +513,15 @@ def median_filter_phasors(phasor_map: Array, window: int = 3) -> Array:
     filtered_phasors = ndimage.median_filter(phasor_map, size=window)
 
     return cast("Array", filtered_phasors)
+
+
+def irf_phase_correction(hist_irf: Array, n_bins: int) -> Any:
+    """Return the phase of an IRF histogram's phasor in histogram bins."""
+    phasors_irf = phasor(hist_irf, threshold=1)
+    angle_irf = np.angle(phasors_irf)
+    correction_term = (angle_irf / (2 * np.pi)) * n_bins
+
+    return correction_term
 
 
 def polar_to_complex(m: Any, phi: Any) -> Any:
@@ -628,7 +642,7 @@ def phasor_delay(
 ) -> tuple[Any, Any, Any]:
     """Return a histogram's phasor, its phase and the delay in ns."""
     hist = as_numpy(hist, dtype=float)
-    phasor_value = np.fft.fft(hist / hist.sum())[harmonic].conj()
+    phasor_value = phasor(hist, harmonic=harmonic)
     phase_rad = np.mod(np.angle(phasor_value), 2 * np.pi)
     delay_ns = phase_rad / (2 * np.pi) * period_ns
     return phasor_value, phase_rad, delay_ns

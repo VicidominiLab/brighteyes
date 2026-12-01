@@ -154,7 +154,6 @@ _renames = {
     "brighteyes_flism.tools_phasor:m_phi_to_g0s0": "brighteyes.common:polar_to_phasor",
     "brighteyes_flism.tools_phasor:median_phasors": "brighteyes.common:median_filter_phasors",
     "brighteyes_flism.tools_phasor:periodic_single_exponential_model": "brighteyes.common:centered_periodic_exponential",
-    "brighteyes_flism.tools_phasor:phasor": "brighteyes.common:phasor",
     "brighteyes_flism.tools_phasor:threshold_intensity": "brighteyes.common:threshold_intensity",
     "brighteyes_flism.tools_phasor:threshold_phasor": "brighteyes.common:threshold_phasor",
     "brighteyes_ism.analysis.FocusISM_lib:gaussian": "brighteyes.common:normalized_gaussian_2d",
@@ -232,7 +231,6 @@ members: dict[str, str] = {
     f"{_alignment}.curve_fit_circular": "brighteyes.common:curve_fit_circular",
     f"{_alignment}.fit_maps_to_stack": "brighteyes.common:lifetime_maps_to_stack",
     f"{_alignment}.model_data": "brighteyes.common:periodic_exponential_decay",
-    f"{_alignment}.phasor_delay_from_hist": "brighteyes.common:phasor_delay",
     f"{_alignment}.rectangular_IRF": "brighteyes.common:rectangular_irf",
     f"{_alignment}.centroid": "brighteyes.common:centroid",
     f"{_alignment}.hist_for_plot": "brighteyes.common:as_numpy",
@@ -243,7 +241,19 @@ members: dict[str, str] = {
     f"{_alignment}.to_numpy_1d": "brighteyes.common:as_numpy",
     f"{_alignment}.to_torch_1d": "brighteyes.common:as_tensor",
 }
+_PHASOR_FOLD = (
+    "phasor now divides after the FFT; pinned by tests/data/phase2/phasors.npz"
+)
 retired: dict[str, str] = {
+    "brighteyes_flism.flism_data:FlimData": _PHASOR_FOLD,
+    "brighteyes_flism.tools_phasor:calculate_irf_correction": _PHASOR_FOLD,
+    "brighteyes_flism.tools_phasor:calculate_phasor": _PHASOR_FOLD,
+    "brighteyes_flism.tools_phasor:phasor": (
+        "transforms along the time axis it is given, where the original "
+        "transformed another axis when time_axis was not -1; pinned by "
+        "tests/data/phase2/phasors.npz and test_phasor_takes_a_time_axis_first_stack"
+    ),
+    f"{_alignment}.phasor_delay_from_hist": _PHASOR_FOLD,
     "brighteyes_flism.tools_phasor:linear_shift": (
         "wraps to bin 0 instead of clamping at the last bin"
     ),

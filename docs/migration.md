@@ -125,6 +125,8 @@ moved to `brighteyes.common` as well:
 | `brighteyes_flism.graph_tools.threshold_lifetime_map` | `threshold_lifetime_map` |
 | `brighteyes_flism.graph_tools.weighted_lifetime_stats`, `brighteyes_mcs_dataprep.graph.weighted_lifetime_stats` | `weighted_lifetime_statistics` |
 | `brighteyes_flism.tools_phasor.phasor` | `phasor` |
+| `brighteyes_flism.tools_phasor.calculate_phasor` | `phasor`, see below |
+| `brighteyes_flism.tools_phasor.calculate_irf_correction` | `irf_phase_correction` |
 | `brighteyes_flism.tools_phasor.correct_phasor` | `correct_phasor` |
 | `brighteyes_flism.tools_phasor.correction_phasor` | `phasor_correction` |
 | `brighteyes_flism.tools_phasor.calculate_phasor_on_img` | `phasor_map` |
@@ -144,6 +146,33 @@ moved to `brighteyes.common` as well:
 
 `s2ism.misalignment.residuals` is no longer public; `fit_gaussian_2d` still
 uses it.
+
+Every phasor now comes from `phasor`, which divides by the total count after
+the Fourier transform. `calculate_phasor` divided before it, so the phasors of
+`calculate_phasor`, `calculate_irf_correction`, `phasor_delay` and the
+`FlimData` phasor methods can change in the last bit. Three other changes
+follow from the merge:
+
+- `phasor` takes the time axis last by default, where `calculate_phasor` took
+  a 2D stack as (time, channel). Pass `time_axis=0` for such a stack.
+  `calculate_phasor` also defaulted to `threshold=1`, and `phasor` to
+  `threshold=0`.
+- One histogram gives a 0-d array, where `calculate_phasor` returned a complex
+  scalar.
+- A histogram with no counts gives NaN in every shape, without a divide
+  warning. `calculate_phasor` gave 0 for such a channel of a (time, channel)
+  stack at `threshold=0`.
+
+`phasor` with a `time_axis` other than the last now transforms along that
+axis; the original transformed the wrong axis there.
+
+```python
+# Before
+phasors = calculate_phasor(histograms)  # histograms of shape (time, channel)
+
+# After
+phasors = phasor(histograms, threshold=1, time_axis=0)
+```
 
 The packages `brighteyes_flism` and `brighteyes_mcs_dataprep` also exported
 some of these names at their top level, such as `centroid`, `linear_shift`,

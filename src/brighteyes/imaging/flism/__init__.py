@@ -36,7 +36,6 @@ from .graph_tools import (
 from .tools_phasor import (
     apply_lifetime_equalizer,
     build_lifetime_equalizer,
-    calculate_phasor,
     equalized_lifetime_tick_values,
     plot_phasor,
     plot_tau,
@@ -64,7 +63,6 @@ __all__ = [
     "apply_lifetime_equalizer",
     "build_h5_output",
     "build_lifetime_equalizer",
-    "calculate_phasor",
     "calibrate_h5_file",
     "clean_irf",
     "clean_irf_stack",
