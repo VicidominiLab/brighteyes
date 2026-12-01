@@ -3,9 +3,15 @@
 brighteyes replaces six separate packages: BrightEyes-ISM (`brighteyes_ism`),
 s2ISM (`s2ism`), birfi (`birfi`), BrightEyes-FLISM (`brighteyes_flism`),
 BrightEyes-MCS-Reader (`brighteyes_mcs_reader`) and BrightEyes-MCS-DataPrep
-(`brighteyes_mcs_dataprep`). Code written for them keeps working after you
-change its imports, because most functions and classes kept their names,
-arguments and defaults. The sections below list the ones that did not.
+(`brighteyes_mcs_dataprep`). Their code moved into a few packages sorted by
+what it does, and their names now follow one style: functions in
+`snake_case`, usually starting with what they do, classes in `PascalCase`, and
+words spelled out apart from the terms of the field, such as PSF, IRF, APR,
+FRC and FLIM. Code written for the original packages therefore changes its
+imports and most of its calls. A function listed below under a new name takes
+the same arguments as before unless the text says otherwise.
+
+## Install
 
 A plain install gives the imaging and the MCS support together. The `imaging`
 and `mcs` extras that earlier versions of brighteyes needed are gone, so drop
@@ -28,8 +34,8 @@ that names it.
 
 ## Change the imports
 
-Each module of BrightEyes-ISM and s2ISM now lives at one of the import paths
-below. Import its names from that path exactly, for example
+Every module of the original packages now lives in one of the packages
+below. Import each name from the package, for example
 `from brighteyes.imaging.apr import apr`, and not from the private files
 inside it, which may change.
 
@@ -39,68 +45,27 @@ inside it, which may change.
 | `brighteyes_ism.analysis.FocusISM_lib` | `brighteyes.imaging.focus_ism` |
 | `brighteyes_ism.analysis.Deconv_lib` | `brighteyes.imaging.deconvolution` |
 | `brighteyes_ism.analysis.FRC_lib` | `brighteyes.imaging.frc` |
-| `brighteyes_ism.analysis.Tools_lib` (`fingerprint`) | `brighteyes.imaging` |
-| `brighteyes_ism.analysis.Tools_lib` (`kl_divergence`) | `brighteyes.imaging.s2ism` |
-| `brighteyes_ism.analysis.Graph_lib` | `brighteyes.plotting`, see below |
-| `brighteyes_ism.simulation.detector` | `brighteyes.imaging.psf` |
-| `brighteyes_ism.simulation.PSF_sim` | `brighteyes.imaging.psf` |
-| `brighteyes_ism.simulation.simulator` | `brighteyes.imaging.simulator` |
-| `brighteyes_ism.simulation.Tubulin_sim` | `brighteyes.imaging.simulator` |
-| `brighteyes_ism.simulation.utils` (`partial_convolution`) | `brighteyes.common` |
-| `brighteyes_ism.dataio` | `brighteyes.io`, see below |
+| `brighteyes_ism.analysis.Tools_lib` | `brighteyes.imaging`, `brighteyes.imaging.s2ism` and `brighteyes.common` |
+| `brighteyes_ism.analysis.Graph_lib` | `brighteyes.plotting` |
+| `brighteyes_ism.simulation.detector`, `brighteyes_ism.simulation.PSF_sim` | `brighteyes.imaging.psf` |
+| `brighteyes_ism.simulation.simulator`, `brighteyes_ism.simulation.Tubulin_sim` | `brighteyes.imaging.simulator` |
+| `brighteyes_ism.simulation.utils` | `brighteyes.common` |
+| `brighteyes_ism.dataio`, `s2ism.dataio` | `brighteyes.io` |
 | `s2ism.s2ism` | `brighteyes.imaging.s2ism` |
-| `s2ism.s2ism` (`partial_convolution_rfft`) | `brighteyes.common` |
-| `s2ism.dataio` | `brighteyes.io`, see below |
-| `s2ism.psf_estimator` | `brighteyes.imaging.psf` |
-| `s2ism.mag_finder` | `brighteyes.imaging.psf` |
-| `s2ism.shift_vectors_minimizer` | `brighteyes.imaging.psf` |
-| `s2ism.misalignment` | `brighteyes.imaging.psf` |
+| `s2ism.psf_estimator`, `s2ism.mag_finder`, `s2ism.shift_vectors_minimizer`, `s2ism.misalignment` | `brighteyes.imaging.psf` |
+| `birfi.birfi` | `brighteyes.imaging.birfi` |
+| `birfi.utils` | `brighteyes.common` and `brighteyes.plotting` |
+| `brighteyes_flism.flism_data`, `brighteyes_flism.tools_phasor` | `brighteyes.imaging.flism`, `brighteyes.common` and `brighteyes.plotting` |
+| `brighteyes_flism.graph_tools` | `brighteyes.common`, `brighteyes.io` and `brighteyes.plotting` |
+| `brighteyes_mcs_reader.reader`, `brighteyes_mcs_reader.reader_legacy` | `brighteyes.io` |
+| `brighteyes_mcs_dataprep` | `brighteyes.calibration`, `brighteyes.io`, `brighteyes.common` and `brighteyes.plotting` |
 
-The modules of BIRFI and FLISM are private now, so import their names from
-the package: `birfi` becomes `brighteyes.imaging.birfi` and `brighteyes_flism`
-becomes `brighteyes.imaging.flism`. For example,
-`from birfi.utils import plot_dataset` becomes
-`from brighteyes.plotting import plot_channels`, and
-`from brighteyes_flism.tools_phasor import align_image` becomes
-`from brighteyes.imaging.flism import align_image`. Three functions of FLISM
-took new names: `find_shifts_irf_data` became `find_irf_shifts`,
-`calculate_phasor_on_img_ch` became `write_channel_phasors` and
-`calculate_phasor_on_img_pixels` became `write_pixel_phasors`.
-`find_irf_shifts`, `find_temporal_shifts` and `calibrate_phasor` work again:
-under NumPy 2 the originals raised `ValueError: setting an array element with
-a sequence`, and they now give the shifts they gave under NumPy 1. The two MCS
-packages did not keep their layout: the reader and the code that writes MCS
-files moved to `brighteyes.io`, and the calibration moved to
-`brighteyes.calibration`, as the sections on MCS files and on calibration
-below list. The helpers these modules shared, such as the padding, phasor and
-lifetime functions, moved from them to `brighteyes.common`, as the section on
-shared helpers below lists, and their figures moved to `brighteyes.plotting`.
-So `birfi.utils`, `brighteyes_flism.graph_tools` and
-`brighteyes_mcs_dataprep.tools_phasor` have no counterpart in brighteyes,
-because all of their functions moved.
-
-Three functions of FLISM merged into another that does the same job:
-
-- `align_decays(data, shifts)` is gone, because
-  `align_image(data.sum((0, 1)), shifts)` gives the same array.
-- `phasor_h5` became `write_pixel_phasors`, which writes the same file,
-  `<name>_phasors_matrix.h5`, and takes a (y, x, time) stack as well as a
-  (y, x, time, channel) one. It returns nothing, where `phasor_h5` returned a
-  dataset of the file it had already closed. It takes the threshold as
-  `threshold`, where `phasor_h5` used its `harmonic` as the threshold.
-- `richardson_lucy_deconvolution` became `estimate_irf`, which takes the same
-  arguments but runs 300 iterations by default,
-  `brighteyes.common.DEFAULT_IRF_ITERATIONS`, where
-  `richardson_lucy_deconvolution` ran 30. Pass `iterations=30` to keep its
-  result.
-
-```python
-# Before
-irf = richardson_lucy_deconvolution(reference, t, 1.0, 2.5, period)
-
-# After
-irf = estimate_irf(reference, t, 1.0, 2.5, period, iterations=30)
-```
+The helpers that several of the original packages carried, such as padding a
+tensor, the phasors and the lifetime estimators, moved to `brighteyes.common`,
+and every figure moved to `brighteyes.plotting`. So `birfi.utils`,
+`brighteyes_flism.graph_tools` and `brighteyes_mcs_dataprep.tools_phasor`
+have no counterpart in brighteyes, because all of their functions moved.
+`brighteyes.datasets.fetch` kept its name.
 
 A script that used the ISM and s2ISM packages changes like this:
 
@@ -108,19 +73,44 @@ A script that used the ISM and s2ISM packages changes like this:
 # Before
 import brighteyes_ism.analysis.APR_lib as apr
 import brighteyes_ism.analysis.FRC_lib as frc
+import brighteyes_ism.simulation.PSF_sim as sim
+import s2ism.psf_estimator as est
 import s2ism.s2ism as s2
+from brighteyes_ism.analysis.Graph_lib import ShowImg
+
+shift, reassigned = apr.APR(dset, 10, 12, pxsize=pxsize)
+resolution = frc.FRC_resolution(image_even, image_odd, px=pxsize)[0]
+grid = sim.GridParameters()
+grid.pxsizex = pxsize
+excitation = sim.simSettings(wl=640)
+emission = sim.simSettings(wl=660)
+psf, _, _ = est.psf_estimator_from_data(dset, excitation, emission, grid)
+image, *_ = s2.max_likelihood_reconstruction(dset, psf, process="gpu")
+ShowImg(image[1], pxsize)
 
 # After
-from brighteyes.imaging import apr, frc
-from brighteyes.imaging import s2ism as s2
+from brighteyes.imaging import apr, frc, psf, s2ism
+from brighteyes.plotting import show_image
+
+shift, reassigned = apr.apr(dset, 10, 12, pxsize=pxsize)
+resolution = frc.resolution(image_even, image_odd, px=pxsize)[0]
+grid = psf.GridParameters(pixel_size=pxsize)
+excitation = psf.SimulationSettings(wavelength=640)
+emission = psf.SimulationSettings(wavelength=660)
+model, _, _ = psf.estimate_psf_from_data(dset, excitation, emission, grid)
+image, *_ = s2ism.reconstruct_max_likelihood(dset, model, device="auto")
+show_image(image[1], pxsize)
 ```
 
-The functions of these modules also follow the naming style of the rest of
-brighteyes, so the calls that follow change too: `apr.APR(...)` becomes
-`apr.apr(...)`, `frc.FRC(...)` becomes `frc.curve(...)` and
-`s2.max_likelihood_reconstruction(...)` becomes
-`s2.reconstruct_max_likelihood(...)`. Each of them takes the same arguments
-as before:
+## Analyse images with `brighteyes.imaging`
+
+`brighteyes.imaging` holds one package per technique, and the fingerprint of
+an ISM dataset, which several of them use, is `brighteyes.imaging.fingerprint`.
+
+### ISM: APR, focusISM and deconvolution
+
+APR, focusISM and the multi-image deconvolution of BrightEyes-ISM each have a
+package, whose functions take the same arguments as before:
 
 | Original | New |
 | --- | --- |
@@ -129,27 +119,20 @@ as before:
 | `APR_lib.Reassignment` | `brighteyes.imaging.apr.reassign_channels` |
 | `FocusISM_lib.focusISM` | `brighteyes.imaging.focus_ism.focus_ism` |
 | `FocusISM_lib.FitFingerprint` | `brighteyes.imaging.focus_ism.fit_fingerprint` |
+| `FocusISM_lib.fingerprint_model` | `brighteyes.imaging.focus_ism.fingerprint_model` |
 | `FocusISM_lib.gaussian_model` | `brighteyes.imaging.focus_ism.two_gaussian_model` |
+| `FocusISM_lib.pixel_fit_1`, `FocusISM_lib.pixel_fit_2` | `brighteyes.imaging.focus_ism.fit_pixel`, see below |
+| `FocusISM_lib.gaussian` | `brighteyes.common.normalized_gaussian_2d` |
+| `FocusISM_lib.Selector` | `brighteyes.plotting.RegionSelector` |
 | `Deconv_lib.MultiImg_RL_FFT` | `brighteyes.imaging.deconvolution.richardson_lucy_multi_image` |
-| `FRC_lib.FRC` | `brighteyes.imaging.frc.curve` |
-| `FRC_lib.FRC_resolution` | `brighteyes.imaging.frc.resolution` |
-| `FRC_lib.nsigma_threshold` | `brighteyes.imaging.frc.sigma_threshold` |
-| `FRC_lib.timeFRC` | `brighteyes.imaging.frc.over_time` |
 | `Tools_lib.fingerprint` | `brighteyes.imaging.fingerprint` |
-| `Tools_lib.kl_divergence` | `brighteyes.imaging.s2ism.kl_divergence` |
-| `s2ism.s2ism.max_likelihood_reconstruction` | `brighteyes.imaging.s2ism.reconstruct_max_likelihood` |
-| `s2ism.s2ism.batch_reconstruction` | `brighteyes.imaging.s2ism.reconstruct_in_batches` |
-| `s2ism.s2ism.data_driven_reconstruction` | `brighteyes.imaging.s2ism.reconstruct_data_driven` |
 
-`amd_update_fft` and `amd_stop` of `s2ism.s2ism` are no longer public, because
-they are inner steps of the reconstruction.
-
-The two pixel fits of focusISM became one, `brighteyes.imaging.focus_ism.fit_pixel`.
-It fits the weight and the width of the background, as `pixel_fit_2` did,
-unless you pass the width as `sigma_B`, in which case it fits the weight
-alone, as `pixel_fit_1` did. It always returns four values, the background,
-the focused signal, the width of the background and the r2 of the fit, so a
-call of `pixel_fit_1` takes one more value:
+The two pixel fits of focusISM became one, `fit_pixel`. It fits the weight
+and the width of the background, as `pixel_fit_2` did, unless you pass the
+width as `sigma_B`, in which case it fits the weight alone, as `pixel_fit_1`
+did. It always returns four values, the background, the focused signal, the
+width of the background and the r2 of the fit, so a call of `pixel_fit_1`
+takes one more value:
 
 ```python
 # Before
@@ -168,15 +151,66 @@ and an r2 of 0. `pixel_fit_2` returned the pixel divided by its count there,
 and `pixel_fit_1` raised the error, which ended a whole `focusISM` run. Any
 other error still raises.
 
-### PSF simulation and estimation
+`focus_ism` no longer opens a window to select its calibration region by
+hand, so the default `calibration="manual"` raises `ValueError`. Draw the
+region with `brighteyes.plotting.RegionSelector` and pass the channels inside
+it as `calibration`:
 
-The PSF simulation of BrightEyes-ISM and the PSF estimation of s2ISM now share
-one package, `brighteyes.imaging.psf`, so import every name below from it. The
-names follow the same style as the ones above:
+```python
+# Before
+focus, background, ism = focusISM(image)
+
+# After
+selector = RegionSelector(image.sum(-1))
+(x0, y0), (x1, y1) = selector.coord
+focus, background, ism = focus_ism(image, calibration=image[y0:y1, x0:x1])
+```
+
+### FRC in `brighteyes.imaging.frc`
+
+The Fourier ring correlation is a package of its own, so import it as
+`from brighteyes.imaging import frc` and call its functions through it, as
+the examples already did with `FRC_lib`. The names no longer repeat the
+package's:
 
 | Original | New |
 | --- | --- |
-| `PSF_sim.simSettings` | `SimulationSettings` |
+| `FRC_lib.FRC` | `frc.curve` |
+| `FRC_lib.FRC_resolution` | `frc.resolution` |
+| `FRC_lib.timeFRC` | `frc.over_time` |
+| `FRC_lib.fixed_threshold` | `frc.fixed_threshold` |
+| `FRC_lib.nsigma_threshold` | `frc.sigma_threshold` |
+| `FRC_lib.plotFRC` | `brighteyes.plotting.plot_frc` |
+
+The helpers of `FRC_lib`, `hann2d`, `radial_profile` and `smooth`, moved to
+`brighteyes.common`, as the section on shared helpers lists.
+
+### s2ISM in `brighteyes.imaging.s2ism`
+
+The names of the three reconstructions of s2ISM now start with the verb:
+
+| Original | New |
+| --- | --- |
+| `s2ism.s2ism.max_likelihood_reconstruction` | `brighteyes.imaging.s2ism.reconstruct_max_likelihood` |
+| `s2ism.s2ism.batch_reconstruction` | `brighteyes.imaging.s2ism.reconstruct_in_batches` |
+| `s2ism.s2ism.data_driven_reconstruction` | `brighteyes.imaging.s2ism.reconstruct_data_driven` |
+| `Tools_lib.kl_divergence` | `brighteyes.imaging.s2ism.kl_divergence` |
+| `s2ism.s2ism.partial_convolution_rfft` | `brighteyes.common.partial_convolution_rfft` |
+
+`amd_update_fft` and `amd_stop` are no longer public, because they are inner
+steps of `reconstruct_max_likelihood`. The file helpers of `s2ism.dataio`
+moved to `brighteyes.io`, as the section on MCS files lists, and `process` is
+now `device`, as the section on the device explains.
+
+### PSF simulation and estimation
+
+The PSF simulation of BrightEyes-ISM and the PSF estimation of s2ISM now share
+one package, `brighteyes.imaging.psf`, so import every name below from it:
+
+| Original | New |
+| --- | --- |
+| `PSF_sim.GridParameters` | `GridParameters`, with the fields listed below |
+| `PSF_sim.simSettings` | `SimulationSettings`, with the fields listed below |
 | `PSF_sim.singlePSF` | `simulate_psf` |
 | `PSF_sim.SPAD_PSF_3D`, `PSF_sim.SPAD_PSF_2D` | `simulate_spad_psf`, see below |
 | `detector.circle`, `detector.square`, `detector.hexagon` | `pinhole_mask`, see below |
@@ -191,25 +225,31 @@ names follow the same style as the ones above:
 | `mag_finder.find_mag`, `mag_finder.loss_minimizer` | `estimate_magnification` |
 | `misalignment.find_misalignment` | `estimate_misalignment` |
 | `misalignment.realign_psf` | `center_psf` |
+| `psf_estimator.GridFinder` | `estimate_grid`, see below |
 | `psf_estimator.psf_width` | `estimate_psf_width` |
 | `psf_estimator.psf_estimator_from_data` | `estimate_psf_from_data` |
 | `psf_estimator.find_upsampling` | `choose_upsampling` |
 | `psf_estimator.find_out_of_focus`, `psf_estimator.find_out_of_focus_from_param` | `find_out_of_focus_plane`, see below |
 | `psf_estimator.find_max_discrepancy` | `find_max_discrepancy_plane` |
 | `psf_estimator.conditioning` | `compare_psf_planes` |
+| `psf_estimator.combine_psf_irf` | `combine_psf_irf` |
 | `shift_vectors_minimizer.shift_matrix` | `detector_shift_vectors` |
+| `shift_vectors_minimizer.rotation_matrix` | `rotation_matrix` |
+| `shift_vectors_minimizer.mirror_matrix` | `mirror_matrix` |
 | `shift_vectors_minimizer.crop_shift` | `select_central_shifts` |
+| `shift_vectors_minimizer.transform_shift_vectors` | `transform_shift_vectors` |
 | `shift_vectors_minimizer.loss_shifts` | `shift_vector_loss` |
 | `shift_vectors_minimizer.loss_minimizer` | `fit_shift_vectors` |
 | `shift_vectors_minimizer.find_parameters` | `estimate_detector_geometry` |
 | `shift_vectors_minimizer.calc_shift_vectors` | `shift_vectors_from_parameters` |
 
-`GridParameters`, `combine_psf_irf`, `rotation_matrix`, `mirror_matrix` and
-`transform_shift_vectors` kept their names.
 `rect_grid`, `hex_grid`, `pinhole_array` and `transform_detector` are no
-longer public, because they are steps of `detector_mask`.
+longer public, because they are steps of `detector_mask`, and
+`GridParametersLike` is gone. The Gaussian helpers of `misalignment` moved to
+`brighteyes.common`, as the section on shared helpers lists.
 
-Several of these functions merged with another that did the same job:
+Several of these functions merged with another that did the same job, or
+changed how they are called:
 
 - `simulate_spad_psf` takes the arguments of `SPAD_PSF_3D` in the same order
   and returns the z-stack, unless you pass `plane`: then it simulates that one
@@ -229,7 +269,9 @@ Several of these functions merged with another that did the same job:
   iterations, as defaults, so a call of `find_mag` works unchanged.
 - `find_out_of_focus_plane` compares the stacks you pass as `input_psf` on the
   planes of `grid`, as `find_out_of_focus` did, and otherwise simulates them,
-  as `find_out_of_focus_from_param` did, with that function's arguments.
+  as `find_out_of_focus_from_param` did, with that function's arguments. It no
+  longer takes `graph` and returns the discrepancy curve as a third value, as
+  the section on figures explains.
 - `detector_coordinates` raises `ValueError` for a geometry other than
   `"rect"` or `"hex"`, where `det_coords` raised a bare `Exception`.
 
@@ -245,19 +287,30 @@ mask = pinhole_mask(31, 3, "square")
 depth, psf, curve = find_out_of_focus_plane(grid=grid, input_psf=stack, mode="KL")
 ```
 
-The tubulin phantoms of `brighteyes.imaging.simulator` follow the same style:
-`tubSettings` became `TubulinSettings`, `functionPhTub` became
-`tubulin_phantom`, `getElipsoid` became `ellipsoid` and `thetaVariation`
-became `theta_variation`.
+`GridFinder` became `estimate_grid`, a function that returns a frozen
+`GridEstimate`, so the order of the calls can no longer be wrong. Its `grid`
+is a copy of the grid you pass with the rotation, the mirroring and the
+magnification that fit the data, and its `shift` is the shift between
+neighbouring channels. The grid you pass is left unchanged, where
+`GridFinder.estimate` changed the finder itself:
+
+```python
+# Before
+finder = est.GridFinder(grid)
+finder.estimate(data, ex.wl, em.wl, em.na)
+
+# After
+estimated = estimate_grid(data, grid, ex.wavelength, em.wavelength, em.na).grid
+```
 
 ### Settings with spelled-out fields
 
-`GridParameters`, `SimulationSettings` and `TubulinSettings` are now
-dataclasses. Each takes its fields by keyword, with the defaults they had, and
-the fields spell out what they hold, so code that sets them one by one, as the
-examples do, changes the name it sets. The values derived from the fields,
-such as `field_of_view` or `airy_unit`, are still computed each time you read
-them, so they follow a field you change.
+`GridParameters` and `SimulationSettings`, and `TubulinSettings` of the image
+simulation, are now dataclasses. Each takes its fields by keyword, with the
+defaults they had, and the fields spell out what they hold, so code that sets
+them one by one, as the examples do, changes the name it sets. The values
+derived from the fields, such as `field_of_view` or `airy_unit`, are still
+computed each time you read them, so they follow a field you change.
 
 | Class | Before | After |
 | --- | --- | --- |
@@ -314,44 +367,52 @@ excitation = SimulationSettings(wavelength=640)
 print(grid)
 ```
 
-### Functions in place of `Birfi`, `FlimData`, `GridFinder` and `ImageSimulator`
+### Image simulation in `brighteyes.imaging.simulator`
 
-`GridFinder` and `ImageSimulator` became functions that return a frozen
-record, so the order of the calls can no longer be wrong. `estimate_grid`
-returns a `GridEstimate`, whose `grid` is a copy of the grid you pass with
-the rotation, the mirroring and the magnification that fit the data, and whose
-`shift` is the shift between neighbouring channels. The grid you pass is left
-unchanged, where `GridFinder.estimate` changed the finder itself.
-`simulate_image` returns a `SimulatedImage` with the `ground_truth`, the
-`clean` image and the `noisy` one, which `ImageSimulator` kept as
-`ground_truth`, `clean_image` and `image`. It draws the noise with the same
-call, so a seeded run gives the same image.
+The tubulin phantoms follow the same style, and `ImageSimulator` became a
+function:
+
+| Original | New |
+| --- | --- |
+| `Tubulin_sim.tubSettings` | `TubulinSettings`, with the fields listed above |
+| `Tubulin_sim.functionPhTub` | `tubulin_phantom` |
+| `Tubulin_sim.getElipsoid` | `ellipsoid` |
+| `Tubulin_sim.thetaVariation` | `theta_variation` |
+| `simulator.ImageSimulator` | `simulate_image` |
+
+`simulate_image` returns a frozen `SimulatedImage` with the `ground_truth`,
+the `clean` image and the `noisy` one, which `ImageSimulator` kept as
+`ground_truth`, `clean_image` and `image`. Its steps, the methods `blur` and
+`poisson_noise`, are no longer public, and the record has no `copy` method,
+because nothing can change it. It draws the noise with the same call, so a
+seeded run gives the same image:
 
 ```python
 # Before
-finder = est.GridFinder(grid)
-finder.estimate(data, ex.wl, em.wl, em.na)
 simulator = ImageSimulator(phantom, psf, signal=50)
 simulator.forward()
 noisy = simulator.image
 
 # After
-estimated = estimate_grid(data, grid, ex.wavelength, em.wavelength, em.na).grid
 noisy = simulate_image(phantom, psf, signal=50).noisy
 ```
 
-BIRFI and FLISM changed the same way. `birfi` runs the steps of `Birfi.run`
-in the same order and returns a `BirfiResult`, whose fields hold what the
+### BIRFI in `brighteyes.imaging.birfi`
+
+`Birfi` became `birfi`, a function that runs the steps of `Birfi.run` in the
+same order and returns a frozen `BirfiResult`. Its fields hold what the
 methods kept: `t0` and `t1`, the fit `parameters`, the fitted curves as
-`fit`, the `kernel`, the `irf` and the `forward_model` that
-`plot_birfi_forward_model` draws. It takes `dt` without a default, and the
-arguments of `run` beside it. The figures take the result:
+`fit`, the `kernel` and the `irf`, and also the `forward_model` that
+`plot_birfi_forward_model` draws. The steps, `find_t0_t1`, `fit_exponential`,
+`generate_data_fit`, `generate_kernel` and `richardson_lucy_deconvolution`,
+are no longer public. `birfi` takes `dt` without a default, and the arguments
+of `run` beside it, and the figures take its result:
 
 ```python
 # Before
 estimator = Birfi(data, dt=0.1)
 irf = estimator.run(steps=2000, rl_iterations=100)
-plot_birfi_fit(estimator)
+estimator.plot_raw_and_fit()
 
 # After
 result = birfi(data, 0.1, steps=2000, rl_iterations=100)
@@ -359,17 +420,63 @@ irf = result.irf
 plot_birfi_fit(result)
 ```
 
-`load_flim_data` reads the files that the constructor of `FlimData` read,
-with the same arguments, apart from `data_path_irf`, which is now
-`reference_path`, and returns a frozen `FlimData` with the summed histograms,
-the laser histograms and the metadata of the sample and of the reference. It
-closes the files, where `FlimData` kept them open in `data` and `data_irf`.
-The phasor methods became functions that take the record, and the methods
-named after the reference became a `reference` flag:
+### FLISM in `brighteyes.imaging.flism`
+
+The modules of FLISM are private now, so import its names from
+`brighteyes.imaging.flism`. Its phasor functions moved to `brighteyes.common`
+and its figures to `brighteyes.plotting`, as those sections list, and the
+names that stay in FLISM changed like this:
+
+| Original | New |
+| --- | --- |
+| `flism_data.FlimData` | `load_flim_data`, which returns a `FlimData` record, see below |
+| `tools_phasor.estimate_irf`, `tools_phasor.richardson_lucy_deconvolution` | `estimate_irf`, see below |
+| `tools_phasor.calculate_phasor_on_img_ch` | `write_channel_phasors` |
+| `tools_phasor.calculate_phasor_on_img_pixels`, `tools_phasor.phasor_h5` | `write_pixel_phasors`, see below |
+| `tools_phasor.find_shifts_irf_data` | `find_irf_shifts` |
+| `tools_phasor.find_temporal_shifts` | `find_temporal_shifts` |
+| `tools_phasor.align_image`, `tools_phasor.align_decays` | `align_image`, see below |
+| `tools_phasor.calibrate_phasor` | `calibrate_phasor` |
+
+Three of these merged with a function that does the same job:
+
+- `align_decays(data, shifts)` is gone, because
+  `align_image(data.sum((0, 1)), shifts)` gives the same array.
+- `phasor_h5` became `write_pixel_phasors`, which writes the same file,
+  `<name>_phasors_matrix.h5`, and takes a (y, x, time) stack as well as a
+  (y, x, time, channel) one. It returns nothing, where `phasor_h5` returned a
+  dataset of the file it had already closed. It takes the threshold as
+  `threshold`, where `phasor_h5` used its `harmonic` as the threshold.
+- `richardson_lucy_deconvolution` became `estimate_irf`, which takes the same
+  arguments but runs 300 iterations by default,
+  `brighteyes.common.DEFAULT_IRF_ITERATIONS`, where
+  `richardson_lucy_deconvolution` ran 30. Pass `iterations=30` to keep its
+  result.
+
+```python
+# Before
+irf = richardson_lucy_deconvolution(reference, t, 1.0, 2.5, period)
+
+# After
+irf = estimate_irf(reference, t, 1.0, 2.5, period, iterations=30)
+```
+
+`find_irf_shifts`, `find_temporal_shifts` and `calibrate_phasor` work again.
+Under NumPy 2 the originals raised `ValueError: setting an array element with
+a sequence`, and the functions now give the shifts they gave under NumPy 1.
+
+`FlimData` is now a frozen record of what loading produced, and
+`load_flim_data` reads it. It takes the arguments of the constructor of
+`FlimData`, apart from `data_path_irf`, which is now `reference_path`, and
+returns the summed histograms, the laser histograms and the metadata of the
+sample and of the reference. It closes the files, where `FlimData` kept them
+open in `data` and `data_irf`. The phasor methods became functions that take
+the record, and each method named after the reference became a `reference`
+flag:
 
 | Before | After |
 | --- | --- |
-| `FlimData(data_path, data_path_irf)` | `load_flim_data(data_path, reference_path)` |
+| `FlimData(data_path, data_path_irf)`, `data.load_data(path)`, `data.load_data_irf(path)` | `load_flim_data(data_path, reference_path)` |
 | `data.calculate_phasor_global()`, `data.calculate_phasor_global_irf()` | `global_phasor(flim)`, `global_phasor(flim, reference=True)` |
 | `data.calculate_phasor_laser()`, `data.calculate_phasor_laser_irf()` | `laser_phasor(flim)`, `laser_phasor(flim, reference=True)` |
 | `data.calculate_correction_coeff()` | `correction_coefficient(flim)` |
@@ -378,7 +485,17 @@ named after the reference became a `reference` flag:
 The record no longer keeps the phasors it computed, such as
 `phasors_global`, so call the function that computes them. As before,
 `corrected_global_phasor(flim, reference=True)` turns the phasors of the
-reference by the phase of the sample's laser phasor.
+reference by the phase of the sample's laser phasor:
+
+```python
+# Before
+data = FlimData(data_path, data_path_irf=reference_path)
+corrected = data.phasor_global_corrected_irf()
+
+# After
+flim = load_flim_data(data_path, reference_path=reference_path)
+corrected = corrected_global_phasor(flim, reference=True)
+```
 
 ## Shared helpers in `brighteyes.common`
 
@@ -392,7 +509,8 @@ new name takes the same arguments as before unless a table says otherwise.
 
 | Original | New |
 | --- | --- |
-| `birfi.utils.partial_convolution` | `partial_convolution` |
+| `birfi.utils.partial_convolution`, `brighteyes_ism.simulation.utils.partial_convolution` | `partial_convolution` |
+| `s2ism.s2ism.partial_convolution_rfft` | `partial_convolution_rfft` |
 | `brighteyes_flism.tools_phasor.partial_convolution_fft` | `partial_convolution` |
 | `Alignment.partial_convolution_fft` | `partial_convolution` |
 | `birfi.utils.pad_tensor`, `brighteyes_flism.tools_phasor.pad_tensor`, `Alignment.pad_tensor` | `pad_tensor` |
@@ -488,10 +606,9 @@ uses it.
 
 Every phasor now comes from `phasor`, which divides by the total count after
 the Fourier transform. `calculate_phasor` divided before it, so the phasors of
-`calculate_phasor`, `calculate_irf_correction`, `phasor_delay` and the
-phasor methods of FLISM's `FlimData`, now `global_phasor` and `laser_phasor`,
-can change in the last bit. Four other changes
-follow from the merge:
+`calculate_phasor`, `calculate_irf_correction`, `phasor_delay` and the phasor
+methods of FLISM's `FlimData`, now `global_phasor` and `laser_phasor`, can
+change in the last bit. Four other changes follow from the merge:
 
 - `phasor` takes the time axis last by default, where `calculate_phasor` took
   a 2D stack as (time, channel). Pass `time_axis=0` for such a stack.
@@ -499,8 +616,8 @@ follow from the merge:
   `threshold=0`.
 - One histogram gives a 0-d array, where `calculate_phasor` returned a complex
   scalar. `phasor_delay` returns its phasor as a 0-d array too, and so does
-  `laser_phasor`, so a check such as
-  `isinstance(value, complex)` is now false for them.
+  `laser_phasor`, so a check such as `isinstance(value, complex)` is now false
+  for them.
 - `phasor` computes in the precision of its input, so a `float32` histogram
   gives `complex64` phasors. `calculate_phasor` converted its input to
   `float64` first; pass `histograms.astype(float)` to keep that.
@@ -677,10 +794,10 @@ its top level. `brighteyes.imaging.flism` no longer does, so import them from
 
 Every function that draws a figure now comes from `brighteyes.plotting`, so
 the code that computes never imports matplotlib, and only this package needs
-the `plot` extra. It holds the figures
-of `brighteyes_ism.analysis.Graph_lib`, of FLISM and of
-`brighteyes_mcs_dataprep.graph`, the FRC plot, the region selector of focusISM
-and the plot methods of BIRFI, so import them from it, for example
+the `plot` extra. It holds the figures of `brighteyes_ism.analysis.Graph_lib`,
+of FLISM and of `brighteyes_mcs_dataprep.graph`, the FRC plot, the region
+selector of focusISM and the plot methods of BIRFI, so import them from it, for
+example
 `from brighteyes.plotting import show_image`. The module
 `brighteyes.imaging.plotting` is gone, and `brighteyes.imaging.flism` and
 `brighteyes.calibration` no longer export figures.
@@ -759,22 +876,10 @@ lifetime = 1e9 * tau_phi(phasors.real, phasors.imag, dfd_freq=40e6)
 plot_lifetime_histogram(lifetime, lifetime_bounds=(-2, 6), bins=50, gaussian=False)
 ```
 
-Two computations no longer draw while they run. `focus_ism`, formerly
-`focusISM`, no longer opens a window to select its calibration region by hand,
-so the default `calibration="manual"` raises `ValueError`. Draw the region with
-`RegionSelector` and pass the channels inside it as `calibration`:
-
-```python
-# Before
-focus, background, ism = focusISM(image)
-
-# After
-selector = RegionSelector(image.sum(-1))
-(x0, y0), (x1, y1) = selector.coord
-focus, background, ism = focus_ism(image, calibration=image[y0:y1, x0:x1])
-```
-
-The out-of-focus search of s2ISM drew its curve when `graph` was true.
+Two computations no longer draw while they run. `focus_ism` no longer opens
+a window to select its calibration region, as the section on ISM shows, and
+the out-of-focus search of s2ISM no longer draws its curve when `graph` is
+true.
 `find_out_of_focus_plane`, which replaces `find_out_of_focus` and
 `find_out_of_focus_from_param`, takes no `graph` and returns the curve as a
 third value: the KL divergence or the Pearson correlation of each plane of the
@@ -843,7 +948,8 @@ memory, as before.
 These functions had no callers in the packages, their examples or their
 documentation, and were removed. Code that needs one of them has to keep its
 own copy. No other function or class was removed from the package versions
-brighteyes was built from; functions the original packages added later are not
+brighteyes was built from, although some became private or merged into another,
+as the sections above say. Functions the original packages added later are not
 included.
 
 - From `Deconv_lib`: `FRC_MultiImg_RL_FFT`, `FRC_MultiImg_RL_FFT_2`,
