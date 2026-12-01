@@ -26,6 +26,7 @@ def test_run_rejects_a_repeat_count_below_one(repeat: str, tmp_path: Path) -> No
             "--output",
             output,
         ],
+        check=False,
         capture_output=True,
         text=True,
     )
