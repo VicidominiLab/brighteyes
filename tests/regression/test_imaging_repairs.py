@@ -10,11 +10,10 @@ import h5py
 import matplotlib.pyplot as plt
 import numpy as np
 
-from brighteyes.imaging import flism
+from brighteyes.calibration import fit_lifetime_maps
 from brighteyes.imaging.extraction.deconv.ism import MultiImg_RL_FFT
 from brighteyes.imaging.flism import FlimData
 from brighteyes.imaging.plotting import depth_stack
-from brighteyes.mcs.dataprep import Alignment
 
 if TYPE_CHECKING:
     import pytest
@@ -61,13 +60,12 @@ def test_depth_stack_renders_image_and_colorbar_headlessly() -> None:
 
 
 def test_fit_maps_work_after_importing_flism() -> None:
-    """Fit lifetime maps through MCS and FLISM once the FLISM package is imported."""
+    """Fit lifetime maps once the FLISM package is imported."""
     time = np.arange(64) * 25 / 64
     irf = np.exp(-((np.arange(64) - 3.0) ** 2) / 1.28) + 1e-4
     data = np.random.default_rng(0).poisson(5, (2, 2, 64)).astype(float)
-    for generate_fit_maps in (Alignment.generate_fit_maps, flism.generate_fit_maps):
-        maps = generate_fit_maps(data, irf, time, 25.0, show_progress=False)
-        assert maps["tau"].shape == (2, 2)
+    maps = fit_lifetime_maps(data, irf, time, 25.0)
+    assert maps["tau"].shape == (2, 2)
 
 
 def test_multi_image_deconvolution_pads_with_default_background() -> None:

@@ -8,9 +8,7 @@ ALLOWED = {
     "common": set(),
     "io": {"common"},
     "calibration": {"common", "io"},
-    # what is left of mcs becomes calibration, so it may import what calibration may
-    "mcs": {"common", "io"},
-    "imaging": {"common", "io", "calibration", "mcs"},
+    "imaging": {"common", "io", "calibration"},
 }
 
 # the recorder resolves relative imports, which is how brighteyes modules

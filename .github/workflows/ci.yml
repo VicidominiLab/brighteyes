@@ -53,8 +53,8 @@ jobs:
       - name: Run the import tests
         run: uv run --no-sync pytest tests/imports
 
-      - name: Run the imaging MCS support tests
-        run: uv run --no-sync pytest tests/io tests/mcs
+      - name: Run the file and calibration tests
+        run: uv run --no-sync pytest tests/io tests/calibration
 
       - name: Run the dataset tests
         run: uv run --no-sync pytest tests/datasets

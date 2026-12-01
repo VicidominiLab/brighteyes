@@ -12,8 +12,8 @@ from unittest.mock import patch
 import h5py
 import numpy as np
 
+from brighteyes.calibration import Calibrator, calibrate_file
 from brighteyes.io import OutputBuilder
-from brighteyes.mcs.dataprep import H5DataCalibrator, calibrate_h5_file
 
 from .._capture import error, printed, warned
 from .._h5_dump import h5_contents
@@ -28,9 +28,9 @@ def _side(f: Any) -> ModuleType | SimpleNamespace:
     """Return the calibrator, builder and calibration function on the side of `f`."""
     if f.__module__.startswith("brighteyes."):
         return SimpleNamespace(
-            H5DataCalibrator=H5DataCalibrator,
+            H5DataCalibrator=Calibrator,
             H5OutputBuilder=OutputBuilder,
-            calibrate_h5_file=calibrate_h5_file,
+            calibrate_h5_file=calibrate_file,
         )
     return import_module(f.__module__)
 
@@ -46,6 +46,8 @@ def _plain(instance: Any, folder: Path) -> dict[str, Any]:
     return {
         name: str(value.relative_to(folder)) if isinstance(value, Path) else value
         for name, value in vars(instance).items()
+        # the builder no longer keeps the progress flag it ignored
+        if name != "shifted_sum_show_progress"
     }
 
 
