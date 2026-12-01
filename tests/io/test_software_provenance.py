@@ -7,7 +7,7 @@ import h5py
 import numpy as np
 import pytest
 
-from brighteyes.mcs.dataprep import H5OutputProduct, write_h5_output_run
+from brighteyes.io import OutputProduct, write_output_run
 
 
 def test_output_records_monorepo_software_version(
@@ -27,12 +27,8 @@ def test_output_records_monorepo_software_version(
             raise PackageNotFoundError(name)
         return version(name)
 
-    monkeypatch.setattr(
-        "brighteyes.mcs.dataprep.h5_output_writers.version", installed_version
-    )
-    write_h5_output_run(
-        source_path, "result", [H5OutputProduct("image", np.ones((2, 3)))]
-    )
+    monkeypatch.setattr("brighteyes.io._writers.version", installed_version)
+    write_output_run(source_path, "result", [OutputProduct("image", np.ones((2, 3)))])
     with h5py.File(source_path) as handle:
         attrs = handle["output/result"].attrs
         assert attrs["software_name"] == "brighteyes"

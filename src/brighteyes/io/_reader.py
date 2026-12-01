@@ -1,4 +1,6 @@
 # Origin: VicidominiLab/BrightEyes-MCS-Reader, src/brighteyes_mcs_reader/reader.py at 8b81d62.
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026, Istituto Italiano di Tecnologia. See LICENSE-mcs-reader.
 """Read-only BrightEyes-MCS HDF5 reader."""
 
 from __future__ import annotations
@@ -67,7 +69,7 @@ _AXIS_FALLBACKS = {
 
 @dataclass(frozen=True)
 class Signal:
-    """Histogram signal returned by :func:`read_signal`."""
+    """Histogram signal returned by [`read_signal`][brighteyes.io.read_signal]."""
 
     data: np.ndarray
     dims: tuple[str, ...]
@@ -87,15 +89,10 @@ class DatasetInfo:
     is_default: bool = False
 
 
-def is_brightemcs_h5(path: str | PathLike[Any]) -> bool:
-    """Return whether *path* is a BrightEyes-MCS HDF5 file."""
+def is_mcs_file(path: str | PathLike[Any]) -> bool:
+    """Return whether `path` is a BrightEyes-MCS HDF5 file."""
     with h5py.File(path, "r") as handle:
         return _is_brighteyes_handle(handle)
-
-
-def is_brighteyes_mcs_h5(path: str | PathLike[Any]) -> bool:
-    """Return whether *path* is a BrightEyes-MCS HDF5 file."""
-    return is_brightemcs_h5(path)
 
 
 def list_datasets(path: str | PathLike[Any]) -> list[DatasetInfo]:
@@ -167,18 +164,18 @@ def read_signal(
 
     Parameters
     ----------
-    path:
+    path
         BrightEyes-MCS HDF5 file.
-    dataset:
-        Dataset to read. ``None`` selects the default image dataset.
-        ``"reference"`` and ``"irf"`` select the default calibration traces.
+    dataset
+        Dataset to read. `None` selects the default image dataset.
+        `"reference"` and `"irf"` select the default calibration traces.
         Other strings are interpreted as literal HDF5 paths.
-    time:
+    time
         Index along the HDF5 repetition axis.
-    depth:
+    depth
         Index along the HDF5 z/depth axis.
-    channel:
-        Channel index, ``"sum"`` to sum a channel axis, or ``None`` for
+    channel
+        Channel index, `"sum"` to sum a channel axis, or `None` for
         unchannelled data.
     """
     with h5py.File(path, "r") as handle:
@@ -193,10 +190,10 @@ def read_signal(
 
 def load_raw(source: Source, kind: str = "spad", selection: Any = None) -> np.ndarray:
     """
-    Load ``/raw/<kind>`` from a current-schema file.
+    Load `/raw/<kind>` from a current-schema file.
 
-    ``kind`` must be one of ``"spad"``, ``"aux"``, or ``"analog"``.
-    ``selection`` is forwarded to the HDF5 dataset before loading.
+    `kind` must be one of `"spad"`, `"aux"`, or `"analog"`.
+    `selection` is forwarded to the HDF5 dataset before loading.
     """
     kind = _validate_loader_kind(kind, "raw kind")
     with _open_loader_source(source) as handle:
@@ -204,15 +201,15 @@ def load_raw(source: Source, kind: str = "spad", selection: Any = None) -> np.nd
         return _read_loader_dataset(dataset, selection)
 
 
-def load_default_output_spad(source: Source, selection: Any = None) -> np.ndarray:
+def load_default_output(source: Source, selection: Any = None) -> np.ndarray:
     """
-    Load the dataset selected by ``/output.attrs['default']``.
+    Load the dataset selected by `/output.attrs['default']`.
 
     Current-schema files store a complete product dataset path such as
-    ``/output/sum_channels_001/products/spad``. Older files that stored only
-    the output run id are still accepted and resolved to ``products/spad``.
+    `/output/sum_channels_001/products/spad`. Older files that stored only
+    the output run id are still accepted and resolved to `products/spad`.
 
-    ``source`` may be a file path or an open ``h5py.File``. ``selection`` is
+    `source` may be a file path or an open `h5py.File`. `selection` is
     forwarded to the HDF5 dataset before loading, so callers can avoid reading
     a full image stack when only one slice is needed.
     """
@@ -240,9 +237,9 @@ def load_virtual_channel(
     source: Source, kind: str, channel_index: SupportsIndex, selection: Any = None
 ) -> np.ndarray:
     """
-    Load ``/output/virtual_channels/<kind>/channel_<channel_index>``.
+    Load `/output/virtual_channels/<kind>/channel_<channel_index>`.
 
-    ``kind`` must be one of ``"spad"``, ``"aux"``, or ``"analog"``. The
+    `kind` must be one of `"spad"`, `"aux"`, or `"analog"`. The
     loader is strict on the grouped current-schema layout and does not fall
     back to old flat virtual channel names.
     """
@@ -271,12 +268,12 @@ def load_virtual_channel(
 
 
 def load_default_irf(source: Source, selection: Any = None) -> np.ndarray:
-    """Load the default summed IRF trace selected by ``/output`` attrs."""
+    """Load the default summed IRF trace selected by `/output` attrs."""
     return _load_default_trace(source, SUM_IRF_TRACE_OUTPUT_KIND, selection=selection)
 
 
 def load_default_ref(source: Source, selection: Any = None) -> np.ndarray:
-    """Load the default summed reference trace selected by ``/output`` attrs."""
+    """Load the default summed reference trace selected by `/output` attrs."""
     return _load_default_trace(
         source,
         SUM_REFERENCE_TRACE_OUTPUT_KIND,

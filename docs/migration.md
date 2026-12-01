@@ -35,21 +35,22 @@ files inside it, which may change.
 | `brighteyes_ism.simulation.simulator` | `brighteyes.imaging.simulator` |
 | `brighteyes_ism.simulation.Tubulin_sim` | `brighteyes.imaging.simulator` |
 | `brighteyes_ism.simulation.utils` (`partial_convolution`) | `brighteyes.common` |
-| `brighteyes_ism.dataio` | `brighteyes.imaging.io` |
+| `brighteyes_ism.dataio` | `brighteyes.io`, see below |
 | `s2ism.s2ism` | `brighteyes.imaging.extraction.deconv.s2ism` |
 | `s2ism.s2ism` (`partial_convolution_rfft`) | `brighteyes.common` |
-| `s2ism.dataio` | `brighteyes.imaging.extraction.deconv.s2ism` |
+| `s2ism.dataio` | `brighteyes.io`, see below |
 | `s2ism.psf_estimator` | `brighteyes.imaging.psf.finder.psf_estimator` |
 | `s2ism.mag_finder` | `brighteyes.imaging.psf.finder.mag_finder` |
 | `s2ism.shift_vectors_minimizer` | `brighteyes.imaging.psf.finder.shift_vectors_minimizer` |
 | `s2ism.misalignment` | `brighteyes.imaging.psf.finder.misalignment` |
 
-The BIRFI, FLISM and MCS packages kept their module layout, so only the package
-prefix changes and the modules keep their names: `birfi` becomes
+The BIRFI, FLISM and MCS-DataPrep packages kept their module layout, so only
+the package prefix changes and the modules keep their names: `birfi` becomes
 `brighteyes.imaging.birfi`, `brighteyes_flism` becomes
-`brighteyes.imaging.flism`, `brighteyes_mcs_reader` becomes
-`brighteyes.mcs.reader` and `brighteyes_mcs_dataprep` becomes
-`brighteyes.mcs.dataprep`. For example, `from birfi.birfi import Birfi` becomes
+`brighteyes.imaging.flism` and `brighteyes_mcs_dataprep` becomes
+`brighteyes.mcs.dataprep`. The MCS reader and the code that writes MCS files
+are the exception, because they moved to `brighteyes.io`, as the section on
+MCS files below lists. For example, `from birfi.birfi import Birfi` becomes
 `from brighteyes.imaging.birfi.birfi import Birfi`. The helpers these modules
 shared, such as the padding, phasor and lifetime functions, moved from them to
 `brighteyes.common`, as the section on shared helpers below lists. So
@@ -103,6 +104,7 @@ new name takes the same arguments as before unless a table says otherwise.
 | `Alignment.to_numpy_1d`, `Alignment.hist_for_plot` | `as_numpy` |
 | `Alignment.to_torch_1d` | `as_tensor` |
 | `Alignment.centroid` | `centroid` |
+| `Alignment.sum_channel_applying_shifts` | `sum_shifted_channels` |
 | `Alignment.linear_shift`, `brighteyes_flism.tools_phasor.linear_shift` | `shift_linear` |
 | `brighteyes_flism.tools_phasor.sum_adjacent_pixel` | `bin_pixels` |
 | `APR_lib.hann2d`, `FRC_lib.hann2d` | `hann_window_2d`, which takes one `(rows, columns)` tuple |
@@ -216,6 +218,89 @@ some of these names at their top level, such as `centroid`, `linear_shift`,
 `calculate_tau_phi` and `normalize_histogram`. Those names come from
 `brighteyes.common` as well.
 
+## Read and write MCS files with `brighteyes.io`
+
+Every function that reads a BrightEyes MCS file or writes analysis results
+into one now comes from `brighteyes.io`. The package holds the current and the
+legacy reader of BrightEyes-MCS-Reader, the output writers, the file
+fingerprints and the output builder of BrightEyes-MCS-DataPrep, the two
+calibration loaders of FLISM and the file helpers of s2ISM, so import them from
+it, for example `from brighteyes.io import read_signal`. The modules
+`brighteyes.mcs.reader` and `brighteyes.imaging.io` are gone.
+
+Most functions and classes kept their names in the move: `Signal`, `DatasetInfo`,
+`list_datasets`, `read_signal`, `load_raw`, `load_virtual_channel`,
+`load_default_irf`, `load_default_ref`, `MCSMetadata`, `ensure_output_group`,
+`channel_fingerprint`, `load_calibration_summary` and
+`load_calibration_fit_traces`. The others were renamed, and the copies that
+did the same job under two names became one:
+
+| Original | New |
+| --- | --- |
+| `brighteyes_mcs_reader.reader.is_brighteyes_mcs_h5`, `brighteyes_mcs_reader.reader.is_brightemcs_h5`, `s2ism.dataio.is_mcs_file` | `is_mcs_file` |
+| `brighteyes_mcs_reader.reader.load_default_output_spad` | `load_default_output` |
+| `brighteyes_mcs_reader.reader_legacy.load`, `s2ism.dataio.load_mcs`, `brighteyes_ism.dataio.mcs.load` | `load_legacy` |
+| `brighteyes_mcs_reader.reader_legacy.metadata_load` | `load_legacy_metadata` |
+| `brighteyes_mcs_reader.reader_legacy.metadata_print` | `print_legacy_metadata` |
+| `brighteyes_mcs_reader.reader_legacy.metadata` | `MCSMetadata` |
+| `s2ism.dataio.list_mcs_datasets` | `list_datasets` |
+| `s2ism.dataio.read_mcs_signal` | `read_signal` |
+| `brighteyes_mcs_dataprep.h5_output_writers.H5OutputProduct` | `OutputProduct` |
+| `brighteyes_mcs_dataprep.h5_output_writers.write_attrs` | `write_attributes` |
+| `brighteyes_mcs_dataprep.h5_output_writers.resolve_output_run_id` | `resolve_run_id` |
+| `brighteyes_mcs_dataprep.h5_output_writers.write_h5_output_run` | `write_output_run` |
+| `brighteyes_mcs_dataprep.h5_file_hash.channel_fingerprint_file_hash` | `fingerprint_hash` |
+| `brighteyes_mcs_dataprep.h5_file_hash.channel_fingerprint_file_hash_attrs` | `fingerprint_hash_attributes` |
+| `brighteyes_mcs_dataprep.h5_data_calibrator.H5OutputBuilder` | `OutputBuilder` |
+| `brighteyes_mcs_dataprep.h5_data_calibrator.build_h5_output`, `brighteyes_mcs_dataprep.h5_data_calibrator.add_output_to_h5_file` | `build_output` |
+| `brighteyes_mcs_dataprep.h5_data_calibrator.show_h5_structure` | `show_structure` |
+| `brighteyes_mcs_dataprep.h5_data_calibrator.show_h5_structure_html` | `show_structure_html` |
+
+`brighteyes_flism` also exported several of these names at its top level, such
+as `load_raw` and `write_h5_output_run`. `brighteyes.imaging.flism` no longer
+does, so import them from `brighteyes.io` under their new names.
+
+`MCSMetadata` is now a dataclass whose fields hold what the file records,
+under the names they had before. You get one from `load_legacy_metadata` or
+`load_legacy`, because the class no longer reads an open file itself. The
+properties it derives from the fields take spelled-out names, and printing the
+object replaces its `Print` method, with the same table as output:
+
+| Before | After |
+| --- | --- |
+| `pxdwelltime` | `pixel_dwell_time` |
+| `frametime` | `frame_time` |
+| `framerate` | `frame_rate` |
+| `pxsizes`, `pxszizes` | `pixel_sizes` |
+| `nmicroim` | `microimage_count` |
+| `ndatapoints` | `word_count` |
+| `dfd_freq` | `dfd_frequency` |
+| `dfd_nbins` | `dfd_bin_count` |
+| `metadata.Print()` | `print(metadata)` |
+
+```python
+# Before
+from brighteyes_mcs_reader import reader_legacy
+
+data, meta = reader_legacy.load(path)
+meta.Print()
+dwell_time = meta.pxdwelltime
+
+# After
+from brighteyes.io import load_legacy
+
+data, meta = load_legacy(path)
+print(meta)
+dwell_time = meta.pixel_dwell_time
+```
+
+`OutputBuilder` no longer takes the keywords and properties that
+BrightEyes-MCS-DataPrep had already deprecated with a warning. Pass the names
+they stood for instead: `create_sum_channels` for `create_sum`,
+`create_sum_channels_with_skew_correction` for `create_sum_using_shift` and
+`create_sum_shifted`, `sum_channels_run_id` for `sum_run_id`, and
+`sum_channels_with_skew_correction_run_id` for `sum_using_shift_run_id`.
+
 ## Choose the device
 
 Every function that runs on torch now takes a `device` argument, and
@@ -235,12 +320,12 @@ way:
 | `max_likelihood_reconstruction`, `batch_reconstruction` | `process="gpu"`, which fell back to the CPU without CUDA, and any other string ran on the CPU | `device="auto"` |
 | `SPAD_PSF_3D`, `SPAD_PSF_2D` | `process="gpu"`, read the same way | `device="auto"` |
 | `Birfi` | `device=None`, or any device name torch accepts, such as `"mps"` | `device="auto"`, or a `torch.device` for a device other than the CPU and CUDA |
-| `Alignment.sum_channel_applying_shifts` | `backend="auto"`, which warned when it fell back to the CPU, ignored case and surrounding spaces, and took `"numpy"` and `"np"` as names of the CPU | `device="auto"` |
+| `sum_shifted_channels`, formerly `Alignment.sum_channel_applying_shifts` | `backend="auto"`, which warned when it fell back to the CPU, ignored case and surrounding spaces, and took `"numpy"` and `"np"` as names of the CPU | `device="auto"` |
 
 A call that passed `process="gpu"` to keep the reconstruction on the GPU when
 one is present passes `device="auto"`, because `device="gpu"` now stops on a
 machine without CUDA. A call that passed `backend="numpy"` or `backend="np"`
-passes `device="cpu"`, and so does an `H5OutputBuilder` given
+passes `device="cpu"`, and so does an `OutputBuilder` given
 `shifted_sum_backend="numpy"`. The builder checks `shifted_sum_backend` when
 it is created, so a name such as `"numpy"` or `"GPU"` raises `ValueError`, and
 `"gpu"` on a machine without CUDA raises `RuntimeError`, before `build` changes
@@ -253,7 +338,7 @@ Alignment.sum_channel_applying_shifts(data, shifts, backend="numpy")
 
 # After
 s2.max_likelihood_reconstruction(dset, psf, device="cpu")
-Alignment.sum_channel_applying_shifts(data, shifts, device="cpu")
+sum_shifted_channels(data, shifts, device="cpu")
 ```
 
 s2ISM still moves a reconstruction to the CPU when the GPU runs out of

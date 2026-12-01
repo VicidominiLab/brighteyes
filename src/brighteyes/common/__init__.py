@@ -16,6 +16,7 @@ from ._arrays import (
     reorder_axes,
     shift_fourier,
     shift_linear,
+    sum_shifted_channels,
     unpad_spatial,
     upsample,
 )
@@ -112,6 +113,7 @@ __all__ = [
     "shift_fourier",
     "shift_linear",
     "smooth",
+    "sum_shifted_channels",
     "tau_m",
     "tau_phi",
     "threshold_intensity",

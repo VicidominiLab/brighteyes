@@ -54,7 +54,7 @@ jobs:
         run: uv run --no-sync pytest tests/imports
 
       - name: Run the imaging MCS support tests
-        run: uv run --no-sync pytest tests/mcs
+        run: uv run --no-sync pytest tests/io tests/mcs
 
       - name: Run the dataset tests
         run: uv run --no-sync pytest tests/datasets

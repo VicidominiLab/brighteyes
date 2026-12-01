@@ -8,10 +8,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, SupportsFloat, cast
+from typing import TYPE_CHECKING, Any, SupportsFloat, SupportsIndex, cast
 
 import numpy as np
 import torch
+
+from ._device import select_device
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -206,6 +208,182 @@ def shift_linear(
         "np.ndarray",
         (1.0 - alpha) * hist[j0 % hist.shape[0]] + alpha * hist[j1 % hist.shape[0]],
     )
+
+
+def _shift_sum_indices_and_weights(
+    n_bins: int, shifts: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    i = np.arange(n_bins, dtype=float)[:, None]
+    s = np.asarray(shifts, dtype=float)[None, :]
+
+    dst = i - s
+    j0 = np.floor(dst).astype(np.intp)
+    alpha = dst - j0
+    j1 = j0 + 1
+
+    return (
+        (j0 % n_bins).reshape(-1),
+        (j1 % n_bins).reshape(-1),
+        (1.0 - alpha).reshape(-1),
+        alpha.reshape(-1),
+    )
+
+
+def _shift_sum_weight_matrix(n_bins: int, shifts: np.ndarray) -> np.ndarray:
+    j0, j1, w0, w1 = _shift_sum_indices_and_weights(n_bins, shifts)
+    rows = np.arange(j0.size)
+    weights = np.zeros((j0.size, n_bins), dtype=float)
+    np.add.at(weights, (rows, j0), w0)
+    np.add.at(weights, (rows, j1), w1)
+    return weights
+
+
+def _sum_shifted_channels_cpu(
+    flat: np.ndarray, n_bins: int, shifts: np.ndarray
+) -> np.ndarray:
+    weights = _shift_sum_weight_matrix(n_bins, shifts)
+    # numpy types a matrix product as Any
+    return cast("np.ndarray", flat.reshape(flat.shape[0], -1) @ weights)
+
+
+def _default_gpu_chunk_size(
+    batch_size: int, flat_width: int, dtype: torch.dtype
+) -> int:
+    bytes_per_value = torch.empty((), dtype=dtype).element_size()
+    target_bytes = 256 * 1024 * 1024
+    return max(
+        1,
+        min(batch_size, target_bytes // max(flat_width * bytes_per_value, 1)),
+    )
+
+
+def _sum_shifted_channels_gpu(
+    flat: np.ndarray,
+    n_bins: int,
+    shifts: np.ndarray,
+    device: torch.device,
+    chunk_size: int | None = None,
+) -> np.ndarray:
+    dtype = torch.float64
+    flat_width = n_bins * len(shifts)
+    batch_size = flat.shape[0]
+    if chunk_size is None:
+        chunk_size = _default_gpu_chunk_size(batch_size, flat_width, dtype)
+    else:
+        chunk_size = max(1, int(chunk_size))
+
+    weights_np = _shift_sum_weight_matrix(n_bins, shifts)
+    weights = torch.as_tensor(weights_np, dtype=dtype, device=device)
+    out = np.empty((batch_size, n_bins), dtype=float)
+
+    for start in range(0, batch_size, chunk_size):
+        stop = min(start + chunk_size, batch_size)
+        chunk = torch.as_tensor(
+            flat[start:stop].reshape(stop - start, flat_width),
+            dtype=dtype,
+            device=device,
+        )
+        out[start:stop] = (chunk @ weights).cpu().numpy()
+
+    return out
+
+
+def sum_shifted_channels(
+    data: ArrayLike,
+    shifts_array: ArrayLike,
+    axis: SupportsIndex | Sequence[SupportsIndex] | None = (0, 1, 2, 3),
+    reverse_shifts: bool = True,
+    device: str | torch.device = "auto",
+    chunk_size: int | None = None,
+    show_progress: bool = True,
+) -> np.ndarray | np.floating[Any]:
+    """Shift each channel by a fractional cyclic delay and sum the channels.
+
+    Each histogram along the time-bin axis moves by its channel's shift, with
+    every bin split between the two bins it lands on in proportion to the
+    fractional part, and wrapping around the end of the histogram. The sum
+    therefore keeps the total counts, adds no negative values and resolves
+    shifts finer than a bin. The channels are then summed, and the axes in
+    `axis` after them.
+
+    Parameters
+    ----------
+    data
+        Histograms with the time bin second to last and the channel last, such
+        as `(repetition, z, y, x, time_bin, channel)`.
+    shifts_array
+        Shift of each channel in bins. A positive shift moves counts toward
+        lower bin indices unless `reverse_shifts` is false.
+    axis
+        Axes to sum after the channel sum, counted on the shape without the
+        channel axis. With the default and a 6D input the result is one
+        histogram; `()` or `None` keeps every axis.
+    reverse_shifts
+        Apply each shift with the opposite sign.
+    device
+        Where the sum runs, as [`select_device`][brighteyes.common.select_device]
+        reads it. On the CPU it is one NumPy matrix product, on a CUDA device a
+        torch one.
+    chunk_size
+        Number of histograms per GPU batch, which bounds the CUDA memory used.
+        Ignored on the CPU.
+    show_progress
+        Ignored; no progress bar is shown.
+
+    Raises
+    ------
+    ValueError
+        If `shifts_array` does not hold one shift per channel.
+    numpy.exceptions.AxisError
+        If `axis` names an axis the result does not have.
+    """
+    data = np.asarray(data, dtype=float)
+    shifts = np.asarray(shifts_array, dtype=float)
+    if reverse_shifts:
+        shifts = -shifts
+
+    *prefix, n_bins, n_hist = data.shape
+    if shifts.shape != (n_hist,):
+        raise ValueError(
+            f"shifts_array must have shape ({n_hist},), got {shifts.shape}"
+        )
+
+    flat = data.reshape(-1, n_bins, n_hist)
+    target = select_device(device)
+    if target.type == "cuda":
+        out = _sum_shifted_channels_gpu(
+            flat,
+            n_bins,
+            shifts,
+            target,
+            chunk_size=chunk_size,
+        )
+    else:
+        out = _sum_shifted_channels_cpu(flat, n_bins, shifts)
+
+    out = out.reshape(*prefix, n_bins)
+
+    if axis is None:
+        return out
+
+    if np.isscalar(axis):
+        # np.isscalar narrows to an unrelated union
+        axis = (int(cast("int", axis)),)
+    else:
+        # np.isscalar does not narrow the other branch
+        axis = tuple(int(ax) for ax in cast("Sequence[int]", axis))
+
+    if len(axis) == 0:
+        return out
+
+    ndim = out.ndim
+    normalized_axis = tuple(ax + ndim if ax < 0 else ax for ax in axis)
+    invalid_axis = [ax for ax in normalized_axis if ax < 0 or ax >= ndim]
+    if invalid_axis:
+        raise np.exceptions.AxisError(invalid_axis[0], ndim=ndim)
+
+    # ndarray.sum is typed as Any; summing every axis gives a numpy scalar
+    return cast("np.ndarray | np.floating[Any]", out.sum(axis=normalized_axis))
 
 
 def shift_fourier(data: NDArray[Any], shift_angle: float = 0.0) -> NDArray[np.float64]:

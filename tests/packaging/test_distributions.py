@@ -47,13 +47,13 @@ def test_distributions_include_imaging_without_deferred_modules(tmp_path: Path) 
             for name in names
         )
         assert "src/brighteyes/imaging/extraction/apr/_apr.py" in names
-        assert "src/brighteyes/imaging/extraction/deconv/s2ism/_dataio.py" in names
+        assert "src/brighteyes/imaging/extraction/deconv/s2ism/_reconstruct.py" in names
         assert "src/brighteyes/imaging/extraction/focus_ism/_focus.py" in names
         assert "src/brighteyes/imaging/simulator/_image.py" in names
         assert "src/brighteyes/imaging/utils/_frc.py" in names
         assert "src/brighteyes/imaging/plotting/_images.py" in names
         assert "src/brighteyes/imaging/psf/sim/_psf.py" in names
-        assert "src/brighteyes/mcs/reader/reader.py" in names
+        assert "src/brighteyes/io/_reader.py" in names
 
 
 def test_wheel_requires_torch_without_extras(tmp_path: Path) -> None:

@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 from numpy.testing import assert_array_equal
 
-from brighteyes.mcs.reader import (
-    is_brightemcs_h5,
+from brighteyes.io import (
+    is_mcs_file,
     list_datasets,
     read_signal,
 )
@@ -108,12 +108,12 @@ def _write_h5(
     return raw, output, reference.sum(axis=1), irf.sum(axis=1)
 
 
-def test_is_brightemcs_h5_and_list_datasets(tmp_path: Path) -> None:
+def test_is_mcs_file_and_list_datasets(tmp_path: Path) -> None:
     """Recognise a BrightEyes MCS file and list its default, reference and IRF data."""
     filename = tmp_path / "sample.h5"
     _write_h5(filename)
 
-    assert is_brightemcs_h5(filename)
+    assert is_mcs_file(filename)
     infos = list_datasets(filename)
 
     assert infos[0].path == "/output/sum_channels_001/products/spad"

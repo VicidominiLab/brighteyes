@@ -62,9 +62,7 @@ def channel_fingerprint(dataset: h5py.Dataset) -> np.ndarray:
     return fingerprint
 
 
-def channel_fingerprint_file_hash(
-    handle: h5py.File, algorithm: str = "sha256"
-) -> dict[str, Any]:
+def fingerprint_hash(handle: h5py.File, algorithm: str = "sha256") -> dict[str, Any]:
     """
     Hash a file identity vector built from all available channel fingerprints.
 
@@ -103,11 +101,11 @@ def channel_fingerprint_file_hash(
     }
 
 
-def channel_fingerprint_file_hash_attrs(
+def fingerprint_hash_attributes(
     handle: h5py.File, prefix: str = "file"
 ) -> dict[str, Any]:
-    """Return HDF5-ready attrs for :func:`channel_fingerprint_file_hash`."""
-    payload = channel_fingerprint_file_hash(handle)
+    """Return HDF5-ready attrs for [`fingerprint_hash`][brighteyes.io.fingerprint_hash]."""
+    payload = fingerprint_hash(handle)
     return {
         f"{prefix}_{payload['algorithm']}": payload["hash"],
         f"{prefix}_hash_algorithm": payload["algorithm"],
