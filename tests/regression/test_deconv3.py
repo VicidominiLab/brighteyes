@@ -14,7 +14,7 @@ from brighteyes import datasets
 
 from ..equivalence._focus import assert_focus_split
 from ..equivalence._registry import Legacy
-from ._diagnostics import array_tolerances, record_focus_inputs
+from ._diagnostics import array_tolerances, record_focus_inputs, write_report
 from ._examples import numerical_arrays
 
 FOCUS_MAPS = ("focus-ism/focus_ism_in", "focus-ism/focus_ism_out")
@@ -93,18 +93,36 @@ def test_deconv3_matches_saved_notebook_results(
                 reference_arrays(array, expected[key], f"{stage['name']}/{key}")
             if stage["name"] == "focus-ism":
                 size = namespace["Nx"]
-                # where a pixel's cost is nearly flat along the weight or the
-                # width of the background, the batched fit stops closer to its
-                # minimum than SciPy did and can split the pixel otherwise by
-                # more than the tolerance; such a pixel passes when its split
-                # costs less than any split with the reference's background
-                # weight, found by fitting the width the reference lacks
-                assert_focus_split(
-                    (actual["focus_ism_in"], actual["focus_ism_out"]),
-                    (expected["focus_ism_in"], expected["focus_ism_out"]),
-                    namespace["dset"],
-                    namespace["dset"][
-                        size // 4 : -size // 4 + 1, size // 4 : -size // 4 + 1, :
-                    ],
-                    atol=array_tolerances["focus-ism/focus_ism_in"][1],
-                )
+                passed = False
+                try:
+                    # where a pixel's cost is nearly flat along the weight or
+                    # the width of the background, the batched fit stops closer
+                    # to its minimum than SciPy did and can split the pixel
+                    # otherwise by more than the tolerance; such a pixel passes
+                    # when its split costs less than any split with the
+                    # reference's background weight, found by fitting the
+                    # width the reference lacks
+                    assert_focus_split(
+                        (actual["focus_ism_in"], actual["focus_ism_out"]),
+                        (expected["focus_ism_in"], expected["focus_ism_out"]),
+                        namespace["dset"],
+                        namespace["dset"][
+                            size // 4 : -size // 4 + 1, size // 4 : -size // 4 + 1, :
+                        ],
+                        atol=(
+                            array_tolerances["focus-ism/focus_ism_in"][1],
+                            array_tolerances["focus-ism/focus_ism_out"][1],
+                        ),
+                    )
+                    passed = True
+                finally:
+                    if diagnostics_dir is not None:
+                        for label in FOCUS_MAPS:
+                            key = label.removeprefix("focus-ism/")
+                            write_report(
+                                actual[key],
+                                expected[key],
+                                label,
+                                diagnostics_dir,
+                                passed=passed,
+                            )
