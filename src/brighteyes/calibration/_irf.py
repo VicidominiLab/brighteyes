@@ -30,9 +30,9 @@ def _clean_trace(
     """
     Keep only the IRF samples around the thresholded centroid.
 
-    ``threshold`` is interpreted in the same units as ``irf``. Normalize the
-    input first when using fractional thresholds such as ``0.3``.
-    ``window`` is expressed in histogram bins.
+    `threshold` is interpreted in the same units as `irf`. Normalize the
+    input first when using fractional thresholds such as `0.3`.
+    `window` is expressed in histogram bins.
     """
     hist = as_numpy(irf, dtype=float)
     time = np.arange(hist.size, dtype=float)
@@ -106,11 +106,19 @@ def estimate_irf_from_reference(
     """
     Estimate the IRF from a reference histogram.
 
-    Units:
-    - ``t`` and ``period`` are in nanoseconds.
-    - ``tau_R`` is in nanoseconds.
-    - ``C_R`` is the reference-model amplitude.
-    - ``period`` is the excitation period in the same time units as ``t``.
+    The reference is deconvolved by a periodic exponential decay with
+    [`richardson_lucy`][brighteyes.common.richardson_lucy].
+
+    Parameters
+    ----------
+    t
+        Time axis in nanoseconds.
+    C_R
+        Amplitude of the reference decay model.
+    tau_R
+        Lifetime of the reference, in nanoseconds.
+    period
+        Excitation period in nanoseconds.
     """
     ref_hist = as_tensor(ref_data, dtype=torch.float64)
     t_ns = as_numpy(t, dtype=float)

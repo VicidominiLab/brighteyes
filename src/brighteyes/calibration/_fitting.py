@@ -139,69 +139,78 @@ def fit_decay(
     lifetime_param: str = "tau",
 ) -> dict[str, Any]:
     """
-    Fit ``data`` using either ``ref`` + ``tau_ref`` or a directly provided ``irf``.
+    Fit `data` using either `ref` and `tau_ref` or a directly provided `irf`.
+
+    Return a dictionary with at least these entries:
+
+    - `C`: fitted normalized amplitude
+    - `tau_ref`: reference lifetime actually used for IRF estimation,
+      in nanoseconds, or `None` when no reference lifetime was used
+    - `dT`: fitted shift in bins
+    - `dT_ns`: fitted shift in nanoseconds
+    - `tau`: fitted lifetime in nanoseconds
+    - `irf`: returned IRF according to `irf_output`
+    - `fit`: fitted histogram
+    - `cov`: covariance matrix from
+      [`fit_decay_to_irf`][brighteyes.calibration.fit_decay_to_irf]
+    - `irf_source`: `"estimated_from_ref"` or `"provided"`
+    - `parameter_names`, `param_values`, `param_errors`, and
+      `params`: generic parameter outputs for default and custom fits
+
+    When requested, the dictionary also includes `ref_shifted` or
+    `data_shifted`. Every histogram in it is normalized to unit sum; the
+    unnormalized `data`, `ref` and `irf` histograms are not returned.
 
     Parameters
     ----------
-    t, data, period :
-        Same units and meaning as in ``fit_decay_to_irf``.
-    ref : array-like, optional
+    t, data, period
+        Same units and meaning as in
+        [`fit_decay_to_irf`][brighteyes.calibration.fit_decay_to_irf].
+    ref
         Reference decay used to estimate the IRF through
-        ``estimate_irf_from_reference``. When ``irf`` is not given,
-        ``tau_ref`` can be provided explicitly or estimated from ``ref``.
-    tau_ref : float or str, optional
-        Lifetime of ``ref`` in nanoseconds. If omitted, it is estimated
-        from ``ref`` with ``estimate_lifetime_from_log_fit``. String selectors
-        are also accepted:
-        - ``"circmean"`` uses ``estimate_lifetime_from_circular_mean``
-        - ``"birfi"`` uses ``estimate_lifetime_from_decay_window``
-        - ``"log"`` uses ``estimate_lifetime_from_log_fit``
-    irf : array-like, optional
-        Directly provided IRF. When this is given, ``tau_ref`` is ignored.
-    C_ref : float, default 1.0
-        Reference amplitude used during IRF estimation from ``ref``.
-    fit_type : {"likelihood", "curve_fit_circular", "curve_fit"}, default "likelihood"
-        Fitting backend used by ``fit_decay_to_irf``. ``"likelihood"``
-        uses Poisson likelihood/deviance residuals and is recommended
-        for low-count per-pixel histograms. ``"curve_fit_circular"`` keeps
-        the circular-parameter sigma-weighted least-squares behavior, while
-        ``"curve_fit"`` uses SciPy's standard ``curve_fit``.
-    irf_output : {"original", "shifted"}, default "original"
-        Controls the returned ``irf`` in the result dictionary.
-        - ``"original"`` returns the estimated IRF (if ``ref`` was used) or
-          the provided IRF (if ``irf`` was used).
-        - ``"shifted"`` returns that IRF after ``shift_linear(..., dT)``.
-    shift_output : {None, "ref", "reference", "data"}, default None
+        [`estimate_irf_from_reference`][brighteyes.calibration.estimate_irf_from_reference].
+        When `irf` is not given, `tau_ref` can be provided explicitly or
+        estimated from `ref`.
+    tau_ref
+        Lifetime of `ref` in nanoseconds. If omitted, it is estimated from
+        `ref` with
+        [`estimate_lifetime_from_log_fit`][brighteyes.common.estimate_lifetime_from_log_fit].
+        String selectors are also accepted:
+
+        - `"circmean"` uses
+          [`estimate_lifetime_from_circular_mean`][brighteyes.common.estimate_lifetime_from_circular_mean]
+        - `"birfi"` uses
+          [`estimate_lifetime_from_decay_window`][brighteyes.common.estimate_lifetime_from_decay_window]
+        - `"log"` uses
+          [`estimate_lifetime_from_log_fit`][brighteyes.common.estimate_lifetime_from_log_fit]
+    irf
+        Directly provided IRF. When this is given, `tau_ref` is ignored.
+    C_ref
+        Reference amplitude used during IRF estimation from `ref`.
+    fit_type
+        Fitting backend used by
+        [`fit_decay_to_irf`][brighteyes.calibration.fit_decay_to_irf].
+        `"likelihood"` uses Poisson likelihood/deviance residuals and is
+        recommended for low-count per-pixel histograms.
+        `"curve_fit_circular"` keeps the circular-parameter sigma-weighted
+        least-squares behavior, while `"curve_fit"` uses SciPy's standard
+        `curve_fit`.
+    irf_output
+        Controls the returned `irf` in the result dictionary:
+
+        - `"original"` returns the estimated IRF (if `ref` was used) or
+          the provided IRF (if `irf` was used).
+        - `"shifted"` returns that IRF after `shift_linear(..., dT)`.
+    shift_output
         Optionally returns an additional shifted histogram:
-        - ``"ref"`` / ``"reference"`` returns ``ref_shifted`` using ``+dT``.
-        - ``"data"`` returns ``data_shifted`` using ``-dT``.
-    model_fn, p0, bounds, parameter_names, model_kwargs : optional
+
+        - `"ref"` or `"reference"` returns `ref_shifted` using `+dT`.
+        - `"data"` returns `data_shifted` using `-dT`.
+    model_fn, p0, bounds, parameter_names, model_kwargs
         Optional custom full-model fit configuration forwarded to
-        ``fit_decay_to_irf``. ``model_fn`` receives
-        ``(t, irf, period, *params)`` and returns the fitted histogram.
-
-    Returns
-    -------
-    dict
-        Result dictionary with at least:
-        - ``C``: fitted normalized amplitude
-        - ``tau_ref``: reference lifetime actually used for IRF estimation,
-          in nanoseconds, or ``None`` when no reference lifetime was used
-        - ``dT``: fitted shift in bins
-        - ``dT_ns``: fitted shift in nanoseconds
-        - ``tau``: fitted lifetime in nanoseconds
-        - ``irf``: returned IRF according to ``irf_output``
-        - ``fit``: fitted histogram
-        - ``cov``: covariance matrix from ``fit_decay_to_irf``
-        - ``irf_source``: ``"estimated_from_ref"`` or ``"provided"``
-        - ``parameter_names``, ``param_values``, ``param_errors``, and
-          ``params``: generic parameter outputs for default and custom fits
-        When requested, the dictionary also includes ``ref_shifted`` or
-        ``data_shifted``.
-
-        All histogram outputs returned by this helper are normalized to
-        unit sum. This function does not return unnormalized ``data``,
-        ``ref``, or ``irf`` histograms.
+        [`fit_decay_to_irf`][brighteyes.calibration.fit_decay_to_irf].
+        `model_fn` receives `(t, irf, period, *params)` and returns the
+        fitted histogram.
     """
     parameter_names = _resolve_parameter_names_alias(parameter_names, param_names)
     t_ns = as_numpy(t, dtype=float)
@@ -410,11 +419,30 @@ def irf_convolved_decay(
     """
     Convolve the mono-exponential model with a shifted IRF.
 
-    Units:
-    - ``t`` and ``period`` are in nanoseconds.
-    - ``tau`` is in nanoseconds.
-    - ``dT`` is in histogram bins. In ``"irf_shift"`` mode it shifts the
-      IRF; in ``"model_shift"`` mode it shifts the mono-exponential model.
+    Parameters
+    ----------
+    t
+        Uniformly spaced time axis in nanoseconds, at least two samples long.
+    C
+        Normalized amplitude of the model.
+    dT
+        Shift in histogram bins. In `"irf_shift"` mode it shifts the IRF; in
+        `"model_shift"` mode it shifts the mono-exponential model.
+    tau
+        Lifetime in nanoseconds.
+    irf
+        IRF histogram, as long as `t`.
+    period
+        Laser period in nanoseconds.
+    mode
+        `"irf_shift"` or `"model_shift"`.
+
+    Raises
+    ------
+    ValueError
+        If `t` and `irf` differ in length, `t` is too short or unevenly
+        spaced, `mode` is unknown, or `irf` does not have a positive, finite
+        sum.
     """
     t_ns = as_numpy(t, dtype=float)
     irf_hist = as_numpy(irf, dtype=float)
@@ -485,7 +513,7 @@ def estimate_peak_shift(data: ArrayLike, irf: ArrayLike) -> float:
     """
     Estimate a direct circular shift seed from the data/IRF peak locations.
 
-    The returned shift is wrapped to the public ``[-nbin/2, nbin/2)`` bin
+    The returned shift is wrapped to the public `[-nbin/2, nbin/2)` bin
     convention used by the fitting helpers.
     """
     data_hist = as_numpy(data, dtype=float)
@@ -1155,32 +1183,60 @@ def fit_decay_to_irf(
     lifetime_param: str = "tau",
 ) -> tuple[dict[str, Any], np.ndarray]:
     """
-    Fit ``data`` with ``irf_convolved_decay``.
+    Fit `data` with [`irf_convolved_decay`][brighteyes.calibration.irf_convolved_decay].
 
-    Unit contract:
-    - ``t`` and ``period`` are in nanoseconds.
-    - ``tau`` / ``initial_tau`` are in nanoseconds.
-    - ``dT`` / ``initial_dT`` are in bins.
-    - ``fit_type`` can be ``"likelihood"``, ``"curve_fit_circular"``, or
-      ``"curve_fit"``. ``"likelihood"`` uses a Poisson likelihood/deviance
-      fit and is recommended for per-pixel low-count histograms because it
-      avoids the downward lifetime bias of observed-count chi-square
-      weights. The curve-fit modes keep the historical sigma-weighted
-      least-squares behavior.
-    - ``force_C_normalized=True`` keeps ``C`` fixed to ``1.0`` and only
-      fits ``dT`` and ``tau``.
-    - when ``initial_dT is None``, the fitter first pre-shifts the IRF by a
-      direct peak-based seed and then fits only the residual shift around
-      zero. This avoids the circular-boundary trap near ``+-nbin/2`` while
-      keeping the public returned ``dT`` in the same convention.
-    - when ``initial_dT`` is provided, it is used directly as the initial
-      guess for the public ``dT`` parameter.
-    - returned ``C`` is a normalized 0..1 amplitude because the data is
-      normalized by its sum and the IRF by its sum.
-    - custom models can be supplied with ``model_fn``. The callable must
-      follow ``model_fn(t, irf, period, *params, **model_kwargs)`` and
-      return a 1D fitted histogram in the same normalized units as
-      ``data / data.sum()``. ``p0`` is required for custom models.
+    Return the result dictionary and the covariance matrix of the fitted
+    parameters. The dictionary holds `C`, `dT` (in bins), `dT_ns` and `tau`
+    (in nanoseconds), the fitted parameters by name in `params`, their values
+    and errors in `param_values` and `param_errors`, their names in
+    `parameter_names`, and the fitted histogram in `fit`. The returned `C`
+    is a normalized 0 to 1 amplitude, because the data and the IRF are each
+    normalized by their sum. When `data` or `irf` has a non-positive or
+    non-finite sum, the fit is skipped with a `RuntimeWarning` and every value
+    is NaN.
+
+    When `initial_dT` is `None`, the fitter first pre-shifts the IRF by a
+    direct peak-based seed and then fits only the residual shift around
+    zero. This avoids the circular-boundary trap near `+-nbin/2` while
+    keeping the returned `dT` in the same convention. When `initial_dT` is
+    provided, it is used directly as the initial guess for `dT`.
+
+    Parameters
+    ----------
+    t
+        Uniformly spaced time axis in nanoseconds, at least two samples long.
+    period
+        Laser period in nanoseconds.
+    initial_tau
+        Initial guess for the lifetime, in nanoseconds.
+    initial_dT
+        Initial guess for the shift, in bins.
+    irf_min
+        Lower bound of the fitted lifetime; it must be positive.
+    mode
+        `"irf_shift"` or `"model_shift"`, as in
+        [`irf_convolved_decay`][brighteyes.calibration.irf_convolved_decay].
+    fit_type
+        `"likelihood"`, `"curve_fit_circular"`, or `"curve_fit"`.
+        `"likelihood"` uses a Poisson likelihood/deviance fit and is
+        recommended for per-pixel low-count histograms because it avoids the
+        downward lifetime bias of observed-count chi-square weights. The
+        curve-fit modes keep the historical sigma-weighted least-squares
+        behavior.
+    force_C_normalized
+        If `True`, keep `C` fixed to `1.0` and fit only `dT` and `tau`.
+    model_fn
+        Custom model. The callable must follow
+        `model_fn(t, irf, period, *params, **model_kwargs)` and return a 1D
+        fitted histogram in the same normalized units as `data / data.sum()`.
+        `p0` is required for custom models.
+
+    Raises
+    ------
+    ValueError
+        If `t`, `data` and `irf` differ in length, `t` is too short or
+        unevenly spaced, `mode` or `fit_type` is unknown, `irf_min` is not
+        positive, or a custom model is given without `p0`.
     """
     parameter_names = _resolve_parameter_names_alias(parameter_names, param_names)
     t_ns = as_numpy(t, dtype=float)
@@ -1502,25 +1558,25 @@ def fit_lifetime_maps(
     lifetime_param: str = "tau",
 ) -> dict[str, Any]:
     """
-    Fit every pixel histogram in a ``(y, x, t)`` image and return fit maps.
+    Fit every pixel histogram in a `(y, x, t)` image and return fit maps.
 
     Returns a dictionary with one map per fitted parameter and matching
-    ``*_err`` maps. The default model keeps the historical ``C``, ``dT``,
-    ``tau``, ``C_err``, ``dT_err``, and ``tau_err`` maps. Custom models use
-    ``model_fn(t, irf, period, *params, **model_kwargs)`` and return maps
-    named by ``parameter_names`` or by the custom function signature. Invalid
+    `*_err` maps. The default model keeps the historical `C`, `dT`,
+    `tau`, `C_err`, `dT_err`, and `tau_err` maps. Custom models use
+    `model_fn(t, irf, period, *params, **model_kwargs)` and return maps
+    named by `parameter_names` or by the custom function signature. Invalid
     or failed pixels are filled with NaNs.
 
-    ``min_counts``, ``min_peak_counts``, ``min_nonzero_bins``, and
-    ``valid_mask`` are applied before fitting so low-information pixels can
-    be skipped cheaply. With ``n_jobs != 1``, pixels are submitted to joblib
-    in chunks instead of one job per pixel; override ``job_chunk_size`` when
+    `min_counts`, `min_peak_counts`, `min_nonzero_bins`, and
+    `valid_mask` are applied before fitting so low-information pixels can
+    be skipped cheaply. With `n_jobs != 1`, pixels are submitted to joblib
+    in chunks instead of one job per pixel; override `job_chunk_size` when
     a specific chunk size is needed.
 
-    When ``force_C_normalized`` is left as ``None``, the historical default
-    is kept for the built-in single-exponential model (``C`` fixed to 1)
+    When `force_C_normalized` is left as `None`, the historical default
+    is kept for the built-in single-exponential model (`C` fixed to 1)
     while custom models fit their amplitude parameter unless explicitly
-    forced with ``force_C_normalized=True``.
+    forced with `force_C_normalized=True`.
     """
     parameter_names = _resolve_parameter_names_alias(parameter_names, param_names)
     data_array = np.asarray(data, dtype=float)

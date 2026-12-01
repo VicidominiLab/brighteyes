@@ -1,5 +1,5 @@
 # Origin: VicidominiLab/BrightEyes-MCS-DataPrep, src/brighteyes_mcs_dataprep/h5_data_calibrator.py at 821248e.
-"""HDF5 calibration, output-building, and structure inspection helpers."""
+"""Calibrate the per-channel FLIM histograms of MCS HDF5 files."""
 
 from __future__ import annotations
 
@@ -64,113 +64,117 @@ class Calibrator:
 
     Parameters
     ----------
-    data_path : str or path-like
+    data_path
         HDF5 file containing the data to calibrate.
-    reference_path : str or path-like
+    reference_path
         HDF5 file containing the reference histogram or IRF source.
-    data_key : str or iterable of str, default ``("data", "data_channels_extra")``
-        Dataset key or keys to calibrate in ``data_path``. When ``None``, the
-        class falls back to ``DEFAULT_DATA_KEYS``.
-    reference_key : None, str, iterable of str, or dict, default ``None``
-        Dataset key selection for the reference file. If ``None``, each data
+    data_key
+        Dataset key or keys to calibrate in `data_path`. When `None`, the
+        class falls back to `DEFAULT_DATA_KEYS`.
+    reference_key
+        Dataset key selection for the reference file. If `None`, each data
         key is mapped to itself. A single string is reused for all data keys, an
         iterable can provide one key per data key, and a dict can map each data
         key explicitly.
-    reference_type : {"ref", "irf"}, default ``"ref"``
-        Type of reference data. Aliases such as ``"reference"`` are normalized
-        internally to ``"ref"``.
-    tau_ref : float or None, default ``None``
-        Reference lifetime in ns. When ``None``, the reference lifetime is
+    reference_type
+        Type of reference data, `"ref"` or `"irf"`. Aliases such as
+        `"reference"` are normalized internally to `"ref"`.
+    tau_ref
+        Reference lifetime in ns. When `None`, the reference lifetime is
         estimated from the reference data when needed by the chosen fit mode.
-    fit_mode : str, default ``"model_shift"``
-        Fitting mode forwarded to the alignment routines.
-    fit_type : {"likelihood", "curve_fit_circular", "curve_fit"}, default ``"likelihood"``
-        Fitting backend forwarded to the alignment routines.
-    C_ref : float, default ``1.0``
+    fit_mode
+        Fitting mode, passed as `mode` to
+        [`fit_decay`][brighteyes.calibration.fit_decay], which hands it on to
+        [`fit_decay_to_irf`][brighteyes.calibration.fit_decay_to_irf].
+    fit_type
+        Fitting backend, `"likelihood"`, `"curve_fit_circular"` or
+        `"curve_fit"`, passed to
+        [`fit_decay`][brighteyes.calibration.fit_decay].
+    C_ref
         Reference amplitude scaling factor.
-    output_path : str or path-like or None, default ``None``
-        Output HDF5 path. When ``None``, a default calibrated output path is
-        derived from ``data_path``.
-    overwrite : bool, default ``True``
-        If ``True``, overwrite an existing output file.
-    channels : iterable of int or None, default ``None``
-        Optional subset of channel indices to calibrate. When ``None``, all
+    output_path
+        Output HDF5 path. When `None`, a default calibrated output path is
+        derived from `data_path`.
+    overwrite
+        If `True`, overwrite an existing output file.
+    channels
+        Optional subset of channel indices to calibrate. When `None`, all
         available channels are processed.
-    calibration_key : str, default ``"calibration"``
+    calibration_key
         Group name used to store calibration outputs in the destination file.
-    period_ns : float or None, default ``None``
-        Laser period in ns. When ``None``, the value is inferred from metadata
+    period_ns
+        Laser period in ns. When `None`, the value is inferred from metadata
         when possible.
-    initial_tau : float or None, default ``None``
+    initial_tau
         Optional initial guess for the lifetime fit.
-    initial_dT : float or None, default ``None``
+    initial_dT
         Optional initial guess for the temporal shift fit.
-    initial_C : float or None, default ``None``
+    initial_C
         Optional initial guess for the amplitude fit.
-    force_C_normalized : bool, default ``False``
-        If ``True``, force the fitted amplitude term to remain normalized.
-    model_fn : callable or None, default ``None``
+    force_C_normalized
+        If `True`, force the fitted amplitude term to remain normalized.
+    model_fn
         Optional full fit model callable
-        ``model_fn(t, irf, period, *params, **model_kwargs)``. When omitted,
-        the default single-exponential ``C, dT, tau`` model is used.
-    p0, bounds, parameter_names, model_kwargs : optional
+        `model_fn(t, irf, period, *params, **model_kwargs)`. When omitted,
+        the default single-exponential `C, dT, tau` model is used.
+    p0, bounds, parameter_names, model_kwargs
         Initial values, bounds, names, and extra keyword arguments for
-        ``model_fn``. ``p0`` is required when ``model_fn`` is provided.
-    amplitude_param, delay_param, lifetime_param : str
+        `model_fn`. `p0` is required when `model_fn` is provided.
+    amplitude_param, delay_param, lifetime_param
         Parameter names used to populate result datasets. Custom HDF5
-        calibration requires ``delay_param`` to be present so common-delay
+        calibration requires `delay_param` to be present so common-delay
         correction can still be computed.
-    irf_iterations : int, default ``300``
+    irf_iterations
         Number of iterations used when estimating the IRF from the reference
         data.
-    eps : float, default ``1e-8``
+    eps
         Numerical stability constant passed to the fitting routines.
-    regularization : int, default ``0``
+    regularization
         Regularization strength used during IRF estimation.
-    clean_irf : bool, default ``False``
-        If ``True`` and ``reference_type="irf"``, apply
+    clean_irf
+        If `True` and `reference_type="irf"`, apply
         [`clean_irf`][brighteyes.calibration.clean_irf] to the aligned IRF
         stack using the historical notebook settings before it is rescaled
         for output.
-    irf_corrections_type : {"median", "single_ch"}, default ``"median"``
+    irf_corrections_type
         Strategy used to choose the delay applied when building the aligned
-        IRF/reference stacks. ``"median"`` uses the median fitted delay across
-        finite fitted channels. ``"single_ch"`` uses each channel's own fitted
+        IRF/reference stacks. `"median"` uses the median fitted delay across
+        finite fitted channels. `"single_ch"` uses each channel's own fitted
         delay, preserving the historical behavior.
-    channel_skew_type : {"phase_cross_correlation"}, default ``"phase_cross_correlation"``
-        Strategy used to populate ``channel_skew`` outputs. Only
-        ``"phase_cross_correlation"`` is currently supported.
-    channel_skew_source : {"ref", "irf", "data", "metadata"} or numpy.ndarray, default ``"ref"``
-        Source used for channel-skew generation. String values select one of
-        the stored calibration histograms, while a 1D NumPy array forces the
-        final ``channel_skew`` values directly. When the ``data`` key is
-        present, non-``data`` groups are anchored by default to the selected
-        reference channel from the ``data`` group. ``"metadata"`` is reserved
-        and currently raises ``NotImplementedError``.
-    channel_skew_fit_reference_channel : int, default ``12``
-        Reference channel index used by the local channel-skew estimator. The value is matched
-        against the calibrated ``channel_index`` entries for each dataset key.
-        When the default value ``12`` is not present, the middle calibrated
-        channel is used automatically.
-    channel_skew_fit_upsampling : int, default ``10``
+    channel_skew_type
+        Strategy used to populate `channel_skew` outputs. Only
+        `"phase_cross_correlation"` is currently supported.
+    channel_skew_source
+        Source used for channel-skew generation. The strings `"ref"`, `"irf"`
+        and `"data"` select one of the stored calibration histograms, while a
+        1D NumPy array forces the final `channel_skew` values directly. When
+        the `data` key is present, non-`data` groups are anchored by default
+        to the selected reference channel from the `data` group. `"metadata"`
+        is reserved and currently raises `NotImplementedError`.
+    channel_skew_fit_reference_channel
+        Reference channel index used by the local channel-skew estimator. The
+        value is matched against the calibrated `channel_index` entries for
+        each dataset key. When the default value `12` is not present, the
+        middle calibrated channel is used automatically.
+    channel_skew_fit_upsampling
         Upsampling factor forwarded to the local channel-skew estimator.
-    channel_skew_fit_apodize : bool, default ``False``
+    channel_skew_fit_apodize
         Apodization flag forwarded to the local channel-skew estimator.
-    create_output : bool, default ``True``
-        If ``True``, build the ``/output`` analysis group in the calibrated
-        file after writing ``/calibration``.
-    output_options : dict or None, default ``None``
+    create_output
+        If `True`, build the `/output` analysis group in the calibrated
+        file after writing `/calibration`.
+    output_options
         Optional keyword arguments forwarded to
         [`OutputBuilder`][brighteyes.io.OutputBuilder] when
-        ``create_output=True``. The output builder always writes in place to
-        the calibrated file; any nested ``output_path`` option is ignored.
+        `create_output=True`. The output builder always writes in place to
+        the calibrated file; any nested `output_path` option is ignored.
 
     Notes
     -----
     The input datasets are expected to have channel-last 6D or 8D acquisition
     layout. Only one channel histogram at a time is materialized in memory, so
     the whole dataset is never converted to a NumPy array up front. Calibration
-    results are written under ``<calibration_key>/results/<product>/``.
+    results are written under `<calibration_key>/results/<product>/`.
     """
 
     DEFAULT_DATA_KEYS = DEFAULT_DATA_KEY
@@ -2938,90 +2942,90 @@ def calibrate_file(
     This is a convenience wrapper around
     [`Calibrator`][brighteyes.calibration.Calibrator] that exposes the most
     commonly used calibration parameters directly and forwards any extra
-    keyword arguments to the class constructor.
+    keyword arguments to the class constructor. It returns the path to the
+    calibrated output HDF5 file, in which each calibrated product is written
+    under `<calibration_key>/results/<product>/`.
 
     Parameters
     ----------
-    data_path : str or path-like
+    data_path
         HDF5 file containing the data to calibrate.
-    reference_path : str or path-like
+    reference_path
         HDF5 file containing the reference histogram or IRF source.
-    data_key : str or iterable of str, default ``("data", "data_channels_extra")``
-        Dataset key or keys to calibrate from ``data_path``.
-    reference_key : None, str or iterable of str or dict, default ``None``
-        Dataset key or keys to read from ``reference_path``. When ``None``,
-        each entry in ``data_key`` is matched to the same key name in the
+    data_key
+        Dataset key or keys to calibrate from `data_path`.
+    reference_key
+        Dataset key or keys to read from `reference_path`. When `None`,
+        each entry in `data_key` is matched to the same key name in the
         reference file. A dict can also be used to map each data key to a
         different reference key.
-    reference_type : {"ref", "irf"}, default ``"ref"``
-        Type of reference input used during calibration.
-    tau_ref : float or None, default ``None``
-        Reference lifetime in ns. If ``None``, it is estimated from the
+    reference_type
+        Type of reference input used during calibration, `"ref"` or `"irf"`.
+    tau_ref
+        Reference lifetime in ns. If `None`, it is estimated from the
         reference data when needed.
-    fit_mode : str, default ``"model_shift"``
-        Fitting mode forwarded to the alignment routines.
-    fit_type : {"likelihood", "curve_fit_circular", "curve_fit"}, default ``"likelihood"``
-        Fitting backend forwarded to the alignment routines.
-    C_ref : float, default ``1.0``
+    fit_mode
+        Fitting mode, passed as `mode` to
+        [`fit_decay`][brighteyes.calibration.fit_decay], which hands it on to
+        [`fit_decay_to_irf`][brighteyes.calibration.fit_decay_to_irf].
+    fit_type
+        Fitting backend, `"likelihood"`, `"curve_fit_circular"` or
+        `"curve_fit"`, passed to
+        [`fit_decay`][brighteyes.calibration.fit_decay].
+    C_ref
         Reference amplitude scaling factor.
-    irf_iterations : int, default ``300``
+    irf_iterations
         Number of iterations used when estimating the IRF.
-    regularization : int, default ``0``
+    regularization
         Regularization strength used during IRF estimation.
-    clean_irf : bool, default ``False``
-        If ``True`` and ``reference_type="irf"``, apply
+    clean_irf
+        If `True` and `reference_type="irf"`, apply
         [`clean_irf`][brighteyes.calibration.clean_irf] to the aligned IRF
         stack using the historical notebook settings before it is rescaled
         for output.
-    irf_corrections_type : {"median", "single_ch"}, default ``"median"``
+    irf_corrections_type
         Strategy used to choose the delay applied to the aligned IRF/reference
-        stacks. Median mode stores the raw fitted per-channel delay separately
-        from the correction delay actually used.
-    channel_skew_type : {"phase_cross_correlation"}, default ``"phase_cross_correlation"``
-        Strategy used to generate ``channel_skew`` outputs. Only
-        ``"phase_cross_correlation"`` is currently supported.
-    channel_skew_source : {"ref", "irf", "data", "metadata"} or numpy.ndarray, default ``"ref"``
-        Input used for channel-skew generation. String values select a
-        calibration histogram, while a 1D NumPy array forces the final
-        ``channel_skew`` values directly. When the ``data`` key is
-        present, non-``data`` groups are anchored by default to the selected
-        reference channel from the ``data`` group. ``"metadata"`` is reserved
-        and currently raises ``NotImplementedError``. If a NumPy array is
-        supplied, the stored HDF5 attribute value becomes ``"ext"`` and the
-        input vector is also written to ``timing/channel_skew_external``.
-    channel_skew_fit_reference_channel : int, default ``12``
+        stacks, `"median"` or `"single_ch"`. Median mode stores the raw fitted
+        per-channel delay separately from the correction delay actually used.
+    channel_skew_type
+        Strategy used to generate `channel_skew` outputs. Only
+        `"phase_cross_correlation"` is currently supported.
+    channel_skew_source
+        Input used for channel-skew generation. The strings `"ref"`, `"irf"`
+        and `"data"` select a calibration histogram, while a 1D NumPy array
+        forces the final `channel_skew` values directly. When the `data` key
+        is present, non-`data` groups are anchored by default to the selected
+        reference channel from the `data` group. `"metadata"` is reserved and
+        currently raises `NotImplementedError`. If a NumPy array is supplied,
+        the stored HDF5 attribute value becomes `"ext"` and the input vector
+        is also written to `timing/channel_skew_external`.
+    channel_skew_fit_reference_channel
         Reference channel index used when computing channel skew with the local
-        estimator. When the default value ``12`` is not present, the
+        estimator. When the default value `12` is not present, the
         middle calibrated channel is used automatically.
-    channel_skew_fit_upsampling : int, default ``10``
+    channel_skew_fit_upsampling
         Upsampling factor forwarded to the local channel-skew estimator.
-    channel_skew_fit_apodize : bool, default ``False``
+    channel_skew_fit_apodize
         Apodization flag forwarded to the local channel-skew estimator.
-    overwrite : bool, default ``True``
-        If ``True``, overwrite an existing output file.
-    model_fn, p0, bounds, parameter_names, model_kwargs : optional
-        Optional custom full-model fit configuration. ``model_fn`` receives
-        ``(t, irf, period, *params)`` and returns the fitted histogram.
-    create_output : bool, default ``True``
-        If ``True``, build the ``/output`` analysis group in the calibrated
+    overwrite
+        If `True`, overwrite an existing output file.
+    model_fn, p0, bounds, parameter_names, model_kwargs
+        Optional custom full-model fit configuration. `model_fn` receives
+        `(t, irf, period, *params)` and returns the fitted histogram.
+    create_output
+        If `True`, build the `/output` analysis group in the calibrated
         file after calibration is complete.
-    output_options : dict or None, default ``None``
+    output_options
         Optional keyword arguments forwarded to
         [`OutputBuilder`][brighteyes.io.OutputBuilder]. The output builder
         always writes in place to the calibrated file; any nested
-        ``output_path`` option is ignored.
+        `output_path` option is ignored.
     **kwargs
         Additional keyword arguments forwarded to
         [`Calibrator`][brighteyes.calibration.Calibrator], including
-        ``output_path=None``, ``channels=None``, ``calibration_key="calibration"``,
-        ``period_ns=None``, ``initial_tau=None``, ``initial_dT=None``,
-        ``initial_C=None``, ``force_C_normalized=False``, and ``eps=1e-8``.
-
-    Returns
-    -------
-    str
-        Path to the calibrated output HDF5 file. Each calibrated product is
-        written under ``<calibration_key>/results/<product>/``.
+        `output_path=None`, `channels=None`, `calibration_key="calibration"`,
+        `period_ns=None`, `initial_tau=None`, `initial_dT=None`,
+        `initial_C=None`, `force_C_normalized=False`, and `eps=1e-8`.
     """
     if param_names is not None:
         if parameter_names is not None and list(parameter_names) != list(param_names):

@@ -1,29 +1,9 @@
 # Origin: VicidominiLab/BrightEyes-MCS-DataPrep, src/brighteyes_mcs_dataprep/channel_skew_estimator.py at 821248e.
 
-"""Standalone channel skew estimation utilities.
+"""Estimate the temporal skew between the channels of a histogram stack.
 
-This module provides a lightweight, dependency-free (NumPy-only) implementation
-of per-channel skew estimation using FFT-based cross-correlation with
-sub-bin quadratic peak refinement. It's intended to be copied into other
-projects and used independently of brighteyes_flism or brighteyes_ism.
-
-Functions
-- estimate_channel_skew: estimate per-channel shifts (in bins) for a set of
-  time histograms relative to a reference channel.
-
-Usage example
--------------
->>> import numpy as np
->>> from brighteyes.calibration import estimate_channel_skew
->>> t = 256
->>> ch = 8
->>> # synthetic data: a reference pulse shifted progressively
->>> x = np.linspace(0, 2*np.pi, t)
->>> ref = np.exp(-0.5*(np.sin(x)*8)**2)
->>> data = np.stack([np.roll(ref, i) for i in range(ch)], axis=1)
->>> shifts, errors, meta = estimate_channel_skew(data, reference=None)
->>> print(shifts.shape)
-
+The estimate cross-correlates each channel with a reference channel through
+the FFT and refines the peak to a fraction of a bin with a quadratic fit.
 """
 
 from typing import Any, SupportsIndex
@@ -85,37 +65,33 @@ def estimate_channel_skew(
 ) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
     """Estimate per-channel temporal skew (in histogram bins).
 
+    Return three values. The first is a 1D array with one estimated shift in
+    bins per channel; a positive value means the data channel must be shifted
+    to the right (increasing bin index) to align with the reference. The
+    second is a placeholder array of the same length filled with `np.nan`,
+    where a more sophisticated estimator could put uncertainties. The third
+    is a dict of diagnostic metadata, including the resolved reference channel
+    index.
+
     Parameters
     ----------
-    data_hist : ndarray
+    data_hist
         Time histograms with shape (t, channels) for the dataset to align.
-    reference_hist : ndarray or None
+    reference_hist
         Optional reference histograms with shape (t, channels_ref). When
         provided, each column of `data_hist` is aligned to
-        `reference_hist[:, reference_channel]`. When ``None``, the last
+        `reference_hist[:, reference_channel]`. When `None`, the last
         channel of `data_hist` is used as reference.
-    reference_channel : int or None
+    reference_channel
         Index of channel within `reference_hist` to use as reference. If
-        ``None``, the middle channel (or last channel for single-array
+        `None`, the middle channel (or last channel for single-array
         references) is used.
-    upsampling : int
+    upsampling
         Present for API compatibility; quadratic refinement is used so this
         acts as a soft hint but is not required for correctness.
-    apodize : bool
+    apodize
         If True, apply a Hanning window along the time axis to reduce edge
         artifacts.
-
-    Returns
-    -------
-    shifts : ndarray
-        1D array of length `channels` containing estimated shifts in bins.
-        Positive values mean the data channel must be shifted to the right
-        (increasing bin index) to align with the reference.
-    errors : ndarray
-        Placeholder array of the same length filled with ``np.nan``. A
-        more sophisticated estimator could populate uncertainties.
-    meta : dict
-        Diagnostic metadata including resolved reference channel index.
     """
     nbin, nch = _validate_histogram(data_hist, "data_hist")
     data = np.asarray(data_hist, dtype=float)
