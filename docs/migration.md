@@ -64,7 +64,10 @@ becomes `from brighteyes.imaging.birfi import Birfi`, and
 `from brighteyes.imaging.flism import align_image`. Three functions of FLISM
 took new names: `find_shifts_irf_data` became `find_irf_shifts`,
 `calculate_phasor_on_img_ch` became `write_channel_phasors` and
-`calculate_phasor_on_img_pixels` became `write_pixel_phasors`. The two MCS
+`calculate_phasor_on_img_pixels` became `write_pixel_phasors`.
+`find_irf_shifts`, `find_temporal_shifts` and `calibrate_phasor` work again:
+under NumPy 2 the originals raised `ValueError: setting an array element with
+a sequence`, and they now give the shifts they gave under NumPy 1. The two MCS
 packages did not keep their layout: the reader and the code that writes MCS
 files moved to `brighteyes.io`, and the calibration moved to
 `brighteyes.calibration`, as the sections on MCS files and on calibration
