@@ -46,7 +46,7 @@ together, and repeat both runs before trusting a small difference.
 
 | Script | Function | Input |
 | --- | --- | --- |
-| `lifetime_fit_maps.py` | `brighteyes.calibration.fit_lifetime_maps` | Poisson decays over the 32 by 32 image of `ism-cell-small` |
+| `lifetime_fit_maps.py` | `brighteyes.calibration.fit_lifetime_maps` | Poisson decays over the 32 by 32 image of `ism-cell-small`, repeated to 96 by 96 |
 | `focus_ism.py` | `brighteyes.imaging.focus_ism.focus_ism` | `tomm20-deconv3-raw-small` |
 | `flism_phasor_map.py` | `brighteyes.common.phasor_map` | Poisson decays over the image of `tomm20-deconv3-raw-small` |
 | `frc.py` | `brighteyes.imaging.frc.resolution`, with LOWESS smoothing | the even and the odd frames of `tomm20-deconv3-raw-small` |
