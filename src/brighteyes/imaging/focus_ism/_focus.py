@@ -111,7 +111,11 @@ def _fit_block(
     totals = data.sum(dim=-1, keepdim=True)
     focused = sigma_A**-2.0
 
-    def model(radii: torch.Tensor, parameters: torch.Tensor) -> torch.Tensor:
+    def model(
+        radii: torch.Tensor,
+        parameters: torch.Tensor,
+        rows: torch.Tensor | None = None,
+    ) -> torch.Tensor:
         weight = parameters[:, :1]
         precision = parameters[:, 1:] if sigma_B is None else sigma_B**-2.0
         return (1 - weight) * _gaussian(radii, focused) + weight * _gaussian(
@@ -197,9 +201,11 @@ def _fit_with_scipy(
 
 
 # the memory of a batched fit grows with its pixels, about 20 kB each with
-# both starts, so a large image is fitted a block of pixels at a time;
-# shortcut: fixed block size, make it a parameter if GPUs need larger blocks
+# both starts, so a large image is fitted a block of pixels at a time
 _PIXELS_PER_BLOCK: Final = 8192
+# a GPU pays a fixed cost for each iteration of a block, so it fits larger
+# blocks, which its memory holds
+_PIXELS_PER_BLOCK_CUDA: Final = 65536
 
 
 def _split_micro_images(
@@ -211,7 +217,8 @@ def _split_micro_images(
 ) -> tuple[Array, Array, Array, Array]:
     """Split each row of `counts`, a micro-image, as `fit_pixel` splits one.
 
-    The rows are fitted in blocks of `_PIXELS_PER_BLOCK` by `_fit_block`, and
+    The rows are fitted in blocks of `_PIXELS_PER_BLOCK`, or of
+    `_PIXELS_PER_BLOCK_CUDA` on a CUDA device, by `_fit_block`, and
     a row whose batched fit does not converge is fitted again on its own by
     `_fit_with_scipy`. Return the background, the signal and the width of the
     background of each row, and whether it was fitted; the other values of a
@@ -222,8 +229,11 @@ def _split_micro_images(
     signal = np.empty(counts.shape)
     width = np.empty(len(counts))
     converged = np.empty(len(counts), dtype=bool)
-    for first in range(0, len(counts), _PIXELS_PER_BLOCK):
-        block = slice(first, first + _PIXELS_PER_BLOCK)
+    pixels_per_block = (
+        _PIXELS_PER_BLOCK_CUDA if target.type == "cuda" else _PIXELS_PER_BLOCK
+    )
+    for first in range(0, len(counts), pixels_per_block):
+        block = slice(first, first + pixels_per_block)
         (
             background[block],
             signal[block],
@@ -335,7 +345,8 @@ def focus_ism(
     """Reconstruct focused and background signal from an ISM image.
 
     Every micro-image is split as [`fit_pixel`][brighteyes.imaging.focus_ism.fit_pixel]
-    splits one, in batched fits of 8192 micro-images at a time.
+    splits one, in batched fits of 8192 micro-images at a time, or 65536 on
+    a CUDA device.
 
     Parameters
     ----------

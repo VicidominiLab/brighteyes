@@ -22,7 +22,9 @@ def _decay_jacobian(
     return np.stack([decay, amplitude * t / tau**2 * decay, np.ones_like(t)], axis=1)
 
 
-def _batched_decay(t: torch.Tensor, parameters: torch.Tensor) -> torch.Tensor:
+def _batched_decay(
+    t: torch.Tensor, parameters: torch.Tensor, rows: torch.Tensor
+) -> torch.Tensor:
     amplitude, tau, offset = parameters[:, :1], parameters[:, 1:2], parameters[:, 2:]
     return amplitude * torch.exp(-t / tau) + offset
 
@@ -121,7 +123,7 @@ from brighteyes.common import fit_batched
 
 t = torch.linspace(0.0, 1.0, 8, dtype=torch.float64)
 fit_batched(
-    lambda x, p: p[:, :1] * x,
+    lambda x, p, rows: p[:, :1] * x,
     t,
     2.0 * t[None],
     torch.ones(1, 1, dtype=torch.float64),
