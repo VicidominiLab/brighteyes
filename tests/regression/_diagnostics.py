@@ -24,6 +24,9 @@ array_tolerances: Final[dict[str, tuple[float, float]]] = {
     "ism-frc/result_0_4": (0.0, 2e-8),
     "ism-frc/result_1_2": (0.0, 2e-8),
     "ism-frc/result_1_4": (0.0, 2e-8),
+    # The order of the channel sum changes its last digit across CPUs.
+    "phase3/shifted-channels/every-axis": (1e-12, 0.0),
+    "phase3/shifted-channels/summed-image": (1e-12, 0.0),
 }
 
 
