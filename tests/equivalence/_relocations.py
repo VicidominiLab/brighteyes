@@ -476,6 +476,11 @@ _PHASOR_FOLD = (
 _flim_data = "brighteyes_flism.flism_data:FlimData"
 _SPELLED_OUT = "fields are spelled out; printed with print(obj)"
 retired: dict[str, str] = {
+    "brighteyes_flism.tools_phasor:calculate_phasor_on_img": (
+        "returns the complex phasor of each pixel, where the original kept "
+        "the real part repeated along the time axis; pinned by the pixel "
+        "phasors of tests/data/phase3/phasor-map.npz"
+    ),
     f"{_flim_data}.calculate_phasor_global": _PHASOR_FOLD,
     f"{_flim_data}.calculate_phasor_global_irf": _PHASOR_FOLD,
     f"{_flim_data}.calculate_phasor_laser": _PHASOR_FOLD,

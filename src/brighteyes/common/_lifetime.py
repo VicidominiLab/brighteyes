@@ -447,35 +447,25 @@ def phasor_lifetimes(
     return phi, m, tau_phi, tau_m
 
 
-def phasor_map(data_input: Array, threshold: float = 1, harmonic: int = 1) -> Any:
-    """Calculate phasors for each pixel in an image stack."""
-    data_input_shape = data_input.shape
-    if len(data_input_shape) <= 3:
+def phasor_map(
+    data_input: Array, threshold: float = 1, harmonic: int = 1
+) -> ComplexArray:
+    """Calculate the phasor of each pixel of an image stack.
+
+    `data_input` is a (y, x, time), (z, y, x, time) or
+    (repetition, z, y, x, time) stack, and the result has its shape without
+    the time axis. A pixel whose count is below `threshold` gives NaN.
+
+    Raises
+    ------
+    ValueError
+        If `data_input` has fewer than 3 axes or more than 5.
+    """
+    if data_input.ndim < 3:
         raise ValueError("data_input must have 3 or more dimensions")
-    elif len(data_input_shape) >= 6:
-        raise ValueError("use calculate_phasor_on_img_ch() instead")
-
-    if len(data_input_shape) == 3:
-        data_input = data_input[None, None, :, :, :]
-    elif len(data_input_shape) == 4:
-        data_input = data_input[None, :, :, :, :]
-
-    out = np.zeros(data_input.shape)
-
-    for rr in np.arange(data_input.shape[-5]):
-        for zz in np.arange(data_input.shape[-4]):
-            for yy in np.arange(data_input.shape[-3]):
-                for xx in np.arange(data_input.shape[-2]):
-                    out[rr, zz, yy, xx] = phasor(
-                        data_input[rr, zz, yy, xx, :], threshold, harmonic
-                    )
-
-    if len(data_input_shape) == 3:
-        out = out[0, 0, :, :, :]
-    elif len(data_input_shape) == 4:
-        out = out[0, :, :, :, :]
-
-    return out
+    if data_input.ndim > 5:
+        raise ValueError("use write_channel_phasors for a stack with channels")
+    return phasor(data_input, threshold, harmonic)
 
 
 def phasor_correction(laser: Array, laser_irf: Array) -> Any:
