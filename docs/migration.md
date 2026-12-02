@@ -660,7 +660,10 @@ change in the last bit. Four other changes follow from the merge:
 - `phasor` takes the time axis last by default, where `calculate_phasor` took
   a 2D stack as (time, channel). Pass `time_axis=0` for such a stack.
   `calculate_phasor` also defaulted to `threshold=1`, and `phasor` to
-  `threshold=0`.
+  `threshold=0`. Photon counts give the same result with either default,
+  because a count below 1 is 0. A histogram normalised to a sum below 1 gave
+  NaN with the old default and gives its phasor now; pass `threshold=1` to
+  keep the NaN.
 - One histogram gives a 0-d array, where `calculate_phasor` returned a complex
   scalar. `phasor_delay` returns its phasor as a 0-d array too, and so does
   `laser_phasor`, so a check such as `isinstance(value, complex)` is now false
