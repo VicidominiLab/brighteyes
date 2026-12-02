@@ -794,6 +794,7 @@ adapters: dict[str, Callable[[Any], Any]] = {
     ),
     "brighteyes_ism.analysis.FocusISM_lib:pixel_fit_1": _fixed_width,
     "brighteyes_ism.analysis.FocusISM_lib:pixel_fit_2": _on_cpu,
+    "brighteyes_ism.analysis.Deconv_lib:MultiImg_RL_FFT": _on_cpu,
     "brighteyes_ism.analysis.FocusISM_lib:focusISM": lambda new: _without(
         "parallelize"
     )(_on_cpu(new)),

@@ -16,9 +16,9 @@ uv run python benchmarks/run.py --device cpu --repeat 3 --output timings.json
 ```
 
 The device option reaches only the functions that take a device, which are
-`fit_lifetime_maps`, `focus_ism`, `birfi` and `reconstruct_max_likelihood`
-today; the others run on the CPU either way. With `--device gpu` those four
-run on the first CUDA device, and the run stops before the first timing when
+`fit_lifetime_maps`, `focus_ism`, `birfi`, `reconstruct_max_likelihood` and
+`richardson_lucy_multi_image` today; the others run on the CPU either way.
+With `--device gpu` those five run on the first CUDA device, and the run stops before the first timing when
 torch finds no CUDA device.
 
 `--repeat` sets how many timed calls each script makes. One untimed call comes
