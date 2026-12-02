@@ -311,7 +311,7 @@ def curve_fit_circular(
 
 
 def fit_batched(
-    model: Callable[[torch.Tensor, torch.Tensor], torch.Tensor],
+    model: Callable[[torch.Tensor, torch.Tensor, torch.Tensor], torch.Tensor],
     x: torch.Tensor,
     y: torch.Tensor,
     initial: torch.Tensor,
@@ -333,7 +333,8 @@ def fit_batched(
     stops once the gradient along each free parameter is below `1e-10` of the
     product of the residual's norm and that parameter's Jacobian column norm,
     or once a step it takes changes no parameter by more than `1e-10` of its
-    size.
+    size. A fit that has stopped leaves the batch, so the later iterations
+    compute only the fits still running.
 
     It returns the parameters, one row per fit, and a boolean per fit that is
     `True` where the fit stopped that way. A fit that runs out of iterations,
@@ -343,9 +344,11 @@ def fit_batched(
     Parameters
     ----------
     model
-        Called as `model(x, parameters)` with parameters shaped
-        `(fits, parameters)`, it returns curves shaped like `y`. Each curve
-        may depend only on its own row of parameters, and the model must be
+        Called as `model(x, parameters, rows)` with the parameters of the
+        fits still running, shaped `(running, parameters)`, and `rows`, the
+        index of each of them along `y`. It returns one curve per row of
+        `parameters`. Each curve may depend only on its own row of parameters
+        and on what the model keeps for that index, and the model must be
         built from differentiable torch operations.
     y
         The data, shaped `(fits, points)`.
@@ -366,18 +369,25 @@ def fit_batched(
     x = x.to(target, dtype)
     lower = lower.to(target, dtype)
     upper = upper.to(target, dtype)
-    count = initial.shape[-1]
+    fits, count = y.shape[0], initial.shape[-1]
+    lower = lower.expand(fits, count)
+    upper = upper.expand(fits, count)
     parameters = torch.clamp(
-        initial.to(target, dtype).expand(y.shape[0], count), lower, upper
+        initial.to(target, dtype).expand(fits, count), lower, upper
     )
     basis = torch.eye(count, dtype=dtype, device=target)
-    damping = torch.full((y.shape[0],), 1e-3, dtype=dtype, device=target)
-    converged = torch.zeros(y.shape[0], dtype=torch.bool, device=target)
-
-    def residual(values: torch.Tensor) -> torch.Tensor:
-        return model(x, values) - y
+    damping = torch.full((fits,), 1e-3, dtype=dtype, device=target)
+    rows = torch.arange(fits, device=target)
+    fitted = parameters.clone()
+    converged = torch.zeros(fits, dtype=torch.bool, device=target)
 
     for _ in range(iterations):
+
+        def residual(
+            values: torch.Tensor, rows: torch.Tensor = rows, y: torch.Tensor = y
+        ) -> torch.Tensor:
+            return model(x, values, rows) - y
+
         # each fit depends only on its own row, so one tangent per parameter
         # gives that column of every fit's Jacobian
         with warnings.catch_warnings():
@@ -416,11 +426,7 @@ def fit_batched(
         trial_cost = (residual(trial) ** 2).sum(dim=-1)
         # near the minimum the cost changes only by rounding, so a step within
         # that rounding is taken and the fit keeps following the gradient
-        accepted = (
-            (trial_cost <= cost * (1 + 4 * torch.finfo(dtype).eps))
-            & (info == 0)
-            & ~converged
-        )
+        accepted = (trial_cost <= cost * (1 + 4 * torch.finfo(dtype).eps)) & (info == 0)
         small_gradient = (
             torch.where(blocked, 0.0, gradient).abs()
             <= BATCHED_FIT_TOLERANCE * jacobian.norm(dim=-2) * cost.sqrt()[:, None]
@@ -431,7 +437,18 @@ def fit_batched(
         ).all(dim=-1)
         parameters = torch.where(accepted[:, None], trial, parameters)
         damping = torch.where(accepted, damping / 10, damping * 10)
-        converged |= small_gradient | (accepted & small_step)
-        if converged.all():
-            break
-    return parameters, converged
+        stopped = small_gradient | (accepted & small_step)
+        if stopped.any():
+            fitted[rows[stopped]] = parameters[stopped]
+            converged[rows[stopped]] = True
+            running = ~stopped
+            rows, parameters, damping = (
+                rows[running],
+                parameters[running],
+                damping[running],
+            )
+            y, lower, upper = y[running], lower[running], upper[running]
+            if not len(rows):
+                break
+    fitted[rows] = parameters
+    return fitted, converged
