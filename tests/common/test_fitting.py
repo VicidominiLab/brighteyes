@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 import numpy as np
 import torch
 from scipy.optimize import curve_fit
@@ -110,3 +113,27 @@ def test_fit_runs_in_the_dtype_of_the_data() -> None:
     t, y, truth = _noisy_decays(2)
     parameters, _ = _fit(t, y.astype(np.float32), truth)
     assert parameters.dtype == torch.float32
+
+
+FIRST_FIT = """
+import torch
+from brighteyes.common import fit_batched
+
+t = torch.linspace(0.0, 1.0, 8, dtype=torch.float64)
+fit_batched(
+    lambda x, p: p[:, :1] * x,
+    t,
+    2.0 * t[None],
+    torch.ones(1, 1, dtype=torch.float64),
+    torch.full((1,), -10.0, dtype=torch.float64),
+    torch.full((1,), 10.0, dtype=torch.float64),
+    device="cpu",
+)
+"""
+
+
+def test_first_fit_of_a_process_raises_no_future_warning() -> None:
+    """Run the first batched fit of a fresh interpreter with FutureWarning as an error."""
+    subprocess.run(
+        [sys.executable, "-W", "error::FutureWarning", "-c", FIRST_FIT], check=True
+    )
