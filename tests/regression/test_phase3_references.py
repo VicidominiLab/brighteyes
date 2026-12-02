@@ -229,7 +229,9 @@ def test_richardson_lucy_multi_image_matches_the_original(
     """Reproduce 10 iterations of the multi-image deconvolution."""
     reference = _reference("multi-image-deconvolution")
     reference_arrays(
-        richardson_lucy_multi_image(reference["psf"], reference["image"], max_iter=10),
+        richardson_lucy_multi_image(
+            reference["psf"], reference["image"], max_iter=10, device="cpu"
+        ),
         reference["deconvolved"],
         "phase3/multi-image-deconvolution",
     )

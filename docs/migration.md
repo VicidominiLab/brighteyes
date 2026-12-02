@@ -127,6 +127,12 @@ package, whose functions take the same arguments as before:
 | `Deconv_lib.MultiImg_RL_FFT` | `brighteyes.imaging.deconvolution.richardson_lucy_multi_image` |
 | `Tools_lib.fingerprint` | `brighteyes.imaging.fingerprint` |
 
+`richardson_lucy_multi_image` takes a `device` argument, which `select_device`
+reads, and convolves in Fourier space one channel at a time. It computes in
+double precision whatever the type of the PSFs. `MultiImg_RL_FFT` transformed
+a `float32` PSF in single precision, so with such PSFs the two differ by up to
+about 1e-6 of each pixel.
+
 The two pixel fits of focusISM became one, `fit_pixel`. It fits the weight
 and the width of the background, as `pixel_fit_2` did, unless you pass the
 width as `sigma_B`, in which case it fits the weight alone, as `pixel_fit_1`
