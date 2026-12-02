@@ -43,6 +43,13 @@ def _focus_calibration() -> np.ndarray:
     return _summed_series()[8:24, 8:24]
 
 
+def _close_image(old: object, new: object) -> None:
+    # the transforms run in another library, which changes the last digits
+    np.testing.assert_allclose(
+        cast("np.ndarray", new), cast("np.ndarray", old), rtol=1e-12
+    )
+
+
 def _close_fit(old: object, new: object) -> None:
     # the batched fit reaches the least-squares minimum, which SciPy's fit
     # missed by up to 1.2e-7 relative on this pixel
@@ -142,6 +149,7 @@ CASES: list[Case] = [
         f"{DECONV}:MultiImg_RL_FFT",
         lambda f: f(ism_psf(), ism_dataset(), max_iter=3),
         "last",
+        _close_image,
     ),
     Case(
         f"{DECONV}:MultiImg_RL_FFT",
@@ -154,11 +162,13 @@ CASES: list[Case] = [
             reg=0.01,
         ),
         "last, padded",
+        _close_image,
     ),
     Case(
         f"{DECONV}:MultiImg_RL_FFT",
         lambda f: f(ism_psf(), ism_dataset(), max_iter=3, out="all"),
         "all",
+        _close_image,
     ),
     Case(
         f"{FRC}:smooth",

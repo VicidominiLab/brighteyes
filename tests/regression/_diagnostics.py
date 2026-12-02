@@ -27,6 +27,8 @@ array_tolerances: Final[dict[str, tuple[float, float]]] = {
     # The order of the channel sum changes its last digit across CPUs.
     "phase3/shifted-channels/every-axis": (1e-12, 0.0),
     "phase3/shifted-channels/summed-image": (1e-12, 0.0),
+    # The original transformed a float32 PSF in single precision.
+    "phase3/multi-image-deconvolution": (2e-6, 0.0),
 }
 
 
