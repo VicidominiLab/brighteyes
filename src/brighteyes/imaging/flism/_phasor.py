@@ -91,18 +91,9 @@ def write_channel_phasors(
                 slice_term_p = np.s_[x_start:x_stop, y_start:y_stop, :, :]
                 sub_image_p = data_input[slice_term_p]
 
-                aligned_phasor = np.zeros(
-                    sub_image_p.shape[:-2] + (sub_image_p.shape[-1],),
-                    dtype=np.complex128,
+                h5_dataset_p[x_start:x_stop, y_start:y_stop, :] = phasor(
+                    sub_image_p, threshold, harmonic, time_axis=-2
                 )
-
-                for cc in np.arange(sub_image_p.shape[-1]):
-                    for yy in np.arange(sub_image_p.shape[-4]):
-                        for xx in np.arange(sub_image_p.shape[-3]):
-                            aligned_phasor[yy, xx, cc] = phasor(
-                                sub_image_p[yy, xx, :, cc], threshold, harmonic
-                            )
-                h5_dataset_p[x_start:x_stop, y_start:y_stop, :] = aligned_phasor
     fi.close()
 
 
@@ -153,17 +144,8 @@ def write_pixel_phasors(
                 slice_term_pix = np.s_[x_start:x_stop, y_start:y_stop, :]
                 sub_image_pix = data_input_3d[slice_term_pix]
 
-                aligned_phasor_pix = np.zeros(
-                    sub_image_pix.shape[:-1], dtype=np.complex128
-                )
-
-                for yyy in np.arange(sub_image_pix.shape[-3]):
-                    for xxx in np.arange(sub_image_pix.shape[-2]):
-                        aligned_phasor_pix[yyy, xxx] = phasor(
-                            sub_image_pix[yyy, xxx, :], threshold, harmonic
-                        )
-                h5_dataset_phasor_pix[x_start:x_stop, y_start:y_stop] = (
-                    aligned_phasor_pix
+                h5_dataset_phasor_pix[x_start:x_stop, y_start:y_stop] = phasor(
+                    sub_image_pix, threshold, harmonic
                 )
     fil.close()
 

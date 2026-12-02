@@ -677,6 +677,12 @@ phasors = phasor(histograms, threshold=1, time_axis=0)
 `phasor` with a `time_axis` other than the last now transforms along that
 axis; the original transformed the wrong axis there.
 
+`phasor_map` returns the complex phasor of each pixel, so its result has the
+shape of the stack without the time axis. `calculate_phasor_on_img` stored
+each phasor in a real array shaped like the stack, which kept the real part,
+repeated along the time axis, and lost the imaginary part. `phasor_map` also
+takes a (y, x, time) stack, which `calculate_phasor_on_img` refused.
+
 The packages `brighteyes_flism` and `brighteyes_mcs_dataprep` also exported
 some of these names at their top level, such as `centroid`, `linear_shift`,
 `calculate_tau_phi` and `normalize_histogram`. Those names come from

@@ -159,13 +159,12 @@ def test_phasor_maps_match_the_original(
     reference = _reference("phasor-map")
     stack = reference["stack"]
     key = f"threshold_{threshold}_harmonic_{harmonic}"
-    # like the original, phasor_map stores each complex phasor in a float array,
-    # which keeps only the real part and warns
-    with pytest.warns(np.exceptions.ComplexWarning):
-        phasors = phasor_map(stack.sum(axis=-1)[None], threshold, harmonic)
+    # the original's phasor map kept the real part of each phasor, repeated
+    # along the time axis, so the map is compared with the original's pixel
+    # phasors, which are the complex phasors of the same channel sum
     reference_arrays(
-        phasors,
-        reference[f"phasor_map/{key}"],
+        phasor_map(stack.sum(axis=-1)[None], threshold, harmonic),
+        reference[f"pixel_phasors/{key}"][None],
         f"phase3/phasor-map/{key}",
     )
     monkeypatch.chdir(tmp_path)

@@ -12,6 +12,7 @@ from brighteyes.common import (
     estimate_lifetime_from_log_fit,
     irf_phase_correction,
     phasor,
+    phasor_map,
 )
 
 from ..equivalence._inputs import periodic_decay
@@ -138,6 +139,14 @@ def test_phasor_takes_a_time_axis_first_stack() -> None:
     phasors = phasor(stack, threshold=1, time_axis=0)
     assert np.array_equal(phasors, phasor(stack.T, threshold=1), equal_nan=True)
     assert np.isnan(phasors[2])
+
+
+def test_phasor_map_gives_a_3d_stack_one_complex_phasor_per_pixel() -> None:
+    """Return a (y, x) array with real and imaginary parts for a (y, x, time) stack."""
+    stack = np.random.default_rng(0).poisson(20.0, size=(3, 4, 16)).astype(float)
+    phasors = phasor_map(stack)
+    assert phasors.shape == (3, 4)
+    assert np.all(phasors.imag != 0)
 
 
 def test_irf_phase_correction_reads_a_time_first_stack() -> None:
