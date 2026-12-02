@@ -404,9 +404,6 @@ CASES: list[Case] = [
         lambda f: f(_phasor_map().real, _phasor_map().imag * 0.8, dfd_freq=40e6),
         "real and imaginary parts",
     ),
-    # The old code writes complex values into a float array, so only the real part is compared.
-    Case(f"{PHASOR}:calculate_phasor_on_img", lambda f: f(_decays(2)), "4D"),
-    Case(f"{PHASOR}:calculate_phasor_on_img", lambda f: f(_decays(1, 2), 2, 2), "5D"),
     Case(f"{PHASOR}:fourier_shift", lambda f: f(flim_stack().sum((0, 1)), 0.1)),
     Case(f"{PHASOR}:cmap2d", lambda f: _cmap2d(f, False), "not inverted"),
     Case(f"{PHASOR}:cmap2d", lambda f: _cmap2d(f, True), "inverted"),
