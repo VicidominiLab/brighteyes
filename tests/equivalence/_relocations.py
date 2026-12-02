@@ -505,18 +505,7 @@ _IN_ORDER = (
     "so no step can run before the one it needs"
 )
 _birfi = "birfi.birfi:Birfi"
-_BATCHED_FIT = (
-    "the batched fit agrees with the per-pixel fit within the fit's own error; "
-    "pinned by tests/data/phase3/fit-maps.npz"
-)
-_fit_maps = f"{_alignment}.generate_fit_maps"
 retired_cases: dict[str, str] = {
-    f"{_fit_maps}[default]": _BATCHED_FIT,
-    f"{_fit_maps}[free amplitude and model shift]": _BATCHED_FIT,
-    f"{_fit_maps}[circular curve fit with count limit]": _BATCHED_FIT,
-    f"{_fit_maps}[valid mask]": _BATCHED_FIT,
-    f"{_fit_maps}[flat valid mask]": _BATCHED_FIT,
-    f"{_fit_maps}[bin count limit]": _BATCHED_FIT,
     f"{_estimator}:psf_estimator_from_data[STED fails]": _STED_RUNS,
     f"{_estimator}:find_out_of_focus_from_param[STED fails]": _STED_RUNS,
     f"{_estimator}:conditioning[STED fails]": _STED_RUNS,
