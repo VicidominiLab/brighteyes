@@ -1511,9 +1511,11 @@ _CORNER_NUDGE: Final = 1e-6
 # dT 2.0005, can sit in a smooth minimum beside it
 _CORNER_STALL: Final = 1e-8
 # the memory of a batched fit grows with its pixels, about 63 kB each at 91
-# bins on the CPU, so a large image is fitted a block of pixels at a time;
-# shortcut: fixed block size, make it a parameter if GPUs need larger blocks
+# bins on the CPU, so a large image is fitted a block of pixels at a time
 _PIXELS_PER_BLOCK: Final = 8192
+# a GPU pays a fixed cost for each iteration of a block, so it fits larger
+# blocks, which its memory holds
+_PIXELS_PER_BLOCK_CUDA: Final = 65536
 
 
 def _shift_cyclic(histograms: torch.Tensor, shift: torch.Tensor) -> torch.Tensor:
@@ -1685,19 +1687,24 @@ def _fit_maps_batched(
         rows: torch.Tensor, fixed: torch.Tensor, columns: np.ndarray
     ) -> tuple[torch.Tensor, torch.Tensor]:
         indices = torch.from_numpy(columns).to(target)
-        residual = _decay_residuals(
-            counts[rows],
-            kernel[rows],
-            start,
-            step,
-            period,
-            mode,
-            fit_type,
-            fixed,
-            indices,
-        )
+
+        def model(
+            _: torch.Tensor, values: torch.Tensor, running: torch.Tensor
+        ) -> torch.Tensor:
+            return _decay_residuals(
+                counts[rows[running]],
+                kernel[rows[running]],
+                start,
+                step,
+                period,
+                mode,
+                fit_type,
+                fixed[running],
+                indices,
+            )(values)
+
         values, converged = fit_batched(
-            lambda _, values: residual(values),
+            model,
             start,
             torch.zeros_like(counts[rows]),
             fixed[:, indices],
@@ -1774,7 +1781,9 @@ def _fit_maps_batched(
         ],
         dim=-1,
     )
-    _, singular, right = torch.linalg.svd(jacobian, full_matrices=False)
+    # CUDA takes seconds for the SVD of this many small matrices
+    _, singular, right = torch.linalg.svd(jacobian.cpu(), full_matrices=False)
+    singular, right = singular.to(target), right.to(target)
     kept = singular > torch.finfo(full.dtype).eps * bins * singular[:, :1]
     covariance = right.mT @ (torch.where(kept, singular**-2, 0.0)[..., None] * right)
     if fit_type != "likelihood" and bins > len(free):
@@ -1842,7 +1851,8 @@ def fit_lifetime_maps(
     `valid_mask` are applied before fitting so low-information pixels can
     be skipped cheaply.
 
-    The built-in model is fitted to 8192 pixels at a time on `device`, as
+    The built-in model is fitted to 8192 pixels at a time, or 65536 on a
+    CUDA device, on `device`, as
     [`select_device`][brighteyes.common.select_device] reads it, through
     [`fit_batched`][brighteyes.common.fit_batched]. Each `fit_type`
     minimises the residuals that
@@ -1950,8 +1960,13 @@ def fit_lifetime_maps(
     remaining = valid_indices
     if model_fn is None:
         converged = np.zeros(valid_indices.size, dtype=bool)
-        for first in range(0, valid_indices.size, _PIXELS_PER_BLOCK):
-            block = valid_indices[first : first + _PIXELS_PER_BLOCK]
+        pixels_per_block = (
+            _PIXELS_PER_BLOCK_CUDA
+            if select_device(device).type == "cuda"
+            else _PIXELS_PER_BLOCK
+        )
+        for first in range(0, valid_indices.size, pixels_per_block):
+            block = valid_indices[first : first + pixels_per_block]
             values, errors, settled = _fit_maps_batched(
                 data_2d[block],
                 t_ns,

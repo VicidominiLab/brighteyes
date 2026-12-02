@@ -180,7 +180,7 @@ selector = RegionSelector(image.sum(-1))
 focus, background, ism = focus_ism(image, calibration=image[y0:y1, x0:x1])
 ```
 
-`focus_ism` fits the micro-images 8192 at a time with
+`focus_ism` fits the micro-images 8192 at a time, or 65536 on a CUDA device, with
 `brighteyes.common.fit_batched`, on the device its new `device` argument
 names, so it no longer takes `parallelize`, which spread the pixels over
 joblib threads. Drop it from your calls. `fit_pixel` takes the same `device`
@@ -822,7 +822,8 @@ Three arguments that were ignored are gone, so drop them from your calls:
 `brighteyes.common.sum_shifted_channels`, and `shifted_sum_show_progress` of
 `brighteyes.io.OutputBuilder`.
 
-`fit_lifetime_maps` fits the built-in model to 8192 pixels at a time with
+`fit_lifetime_maps` fits the built-in model to 8192 pixels at a time, or
+65536 on a CUDA device, with
 `brighteyes.common.fit_batched`, on the device its new `device` argument
 names, so it no longer takes `n_jobs`, `backend` and `job_chunk_size`, which
 spread the pixels over joblib workers. Drop them from your calls. A custom
