@@ -1,11 +1,15 @@
 """Equivalence cases for `brighteyes_mcs_dataprep.alignment`."""
 
 from collections.abc import Callable
+from functools import partial
 from typing import Any, cast
 
 import numpy as np
 import torch
 from brighteyes_mcs_dataprep.alignment import Alignment as OldAlignment
+from scipy.special import xlogy
+
+from brighteyes.calibration import irf_convolved_decay
 
 from .._capture import error, warned
 from .._inputs import periodic_decay
@@ -189,6 +193,56 @@ def _maps(**kwargs: Any) -> Callable[[Any], Any]:
         )
 
     return call
+
+
+def _deviance(counts: np.ndarray, shift: float, lifetime: float) -> float:
+    """Return the Poisson deviance the likelihood fit minimises for one pixel."""
+    expected = counts.sum() * np.clip(
+        irf_convolved_decay(_t(), 1.0, shift, lifetime, _irf(), PERIOD), 1e-12, None
+    )
+    return float(2.0 * (expected - counts + xlogy(counts, counts / expected)).sum())
+
+
+def _within_fit_error(old: object, new: object, lower_cost: bool = False) -> None:
+    """Compare fit maps: the same pixels fitted, each value within half its error.
+
+    The batched fit and the fit of one pixel at a time stop at slightly
+    different points of the same minimum, so a fitted value is compared with
+    the original within half of the error the original reports for it. A
+    value without such an error, like a fixed amplitude, is compared exactly.
+
+    With `lower_cost`, a pixel outside that limit passes when the deviance of
+    its new parameters is lower than the deviance of the original's. The
+    original fit stops with the lifetime unsettled where the shift rests on a
+    whole bin, so there the new fit is the better one and not an equal one.
+    It holds for the likelihood fit of `_image()` with a fixed amplitude only.
+    """
+    old_maps, old_warnings = cast("tuple[dict[str, Any], list[Any]]", old)
+    new_maps, new_warnings = cast("tuple[dict[str, Any], list[Any]]", new)
+    assert new_warnings == old_warnings
+    assert new_maps.keys() == old_maps.keys()
+    names = old_maps["parameter_names"]
+    assert new_maps["parameter_names"] == names
+    assert new_maps["param_names"] == old_maps["param_names"]
+    for name in names:
+        value, error = old_maps[name], old_maps[f"{name}_err"]
+        fitted = np.isfinite(value)
+        np.testing.assert_array_equal(np.isfinite(new_maps[name]), fitted, name)
+        np.testing.assert_array_equal(
+            np.isfinite(new_maps[f"{name}_err"]), np.isfinite(error), f"{name}_err"
+        )
+        limit = np.where(np.isfinite(error), 0.5 * error, 0.0)
+        outside = fitted & ~(np.abs(new_maps[name] - value) <= limit)
+        if not lower_cost:
+            assert not outside.any(), name
+        for pixel in zip(*np.nonzero(outside), strict=True):
+            counts = _image()[pixel]
+            assert _deviance(
+                counts, new_maps["dT"][pixel], new_maps["tau"][pixel]
+            ) < _deviance(counts, old_maps["dT"][pixel], old_maps["tau"][pixel]), name
+
+
+_WITHIN_ERROR_OR_BETTER = partial(_within_fit_error, lower_cost=True)
 
 
 def _maps_error(**kwargs: Any) -> Callable[[Any], Any]:
@@ -676,10 +730,41 @@ CASES: list[Case] = [
         _perform_fit_error(t=np.arange(BINS) ** 2.0),
         "non-uniform axis",
     ),
+    Case(f"{ALIGN}.generate_fit_maps", _maps(), "default", _WITHIN_ERROR_OR_BETTER),
+    Case(
+        f"{ALIGN}.generate_fit_maps",
+        _maps(force_C_normalized=False, mode="model_shift", initial_tau=2.0),
+        "free amplitude and model shift",
+        _within_fit_error,
+    ),
+    Case(
+        f"{ALIGN}.generate_fit_maps",
+        _maps(fit_type="curve_fit_circular", min_counts=800.0),
+        "circular curve fit with count limit",
+        _within_fit_error,
+    ),
+    Case(
+        f"{ALIGN}.generate_fit_maps",
+        _maps(valid_mask=np.array([[True, False, True], [True, True, False]])),
+        "valid mask",
+        _WITHIN_ERROR_OR_BETTER,
+    ),
+    Case(
+        f"{ALIGN}.generate_fit_maps",
+        _maps(valid_mask=np.array([True, False, True, True, True, False])),
+        "flat valid mask",
+        _WITHIN_ERROR_OR_BETTER,
+    ),
     Case(
         f"{ALIGN}.generate_fit_maps",
         _maps(min_peak_counts=1e9),
         "no valid pixel",
+    ),
+    Case(
+        f"{ALIGN}.generate_fit_maps",
+        _maps(min_nonzero_bins=40, catch_exceptions=False),
+        "bin count limit",
+        _WITHIN_ERROR_OR_BETTER,
     ),
     Case(
         f"{ALIGN}.generate_fit_maps",
