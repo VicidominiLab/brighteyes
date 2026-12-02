@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING, Any, Final, SupportsFloat, cast
 
 import numpy as np
@@ -28,6 +29,7 @@ FloatArray = NDArray[np.float64]
 IntArray = NDArray[np.int64]
 
 BATCHED_FIT_TOLERANCE: Final = 1e-10
+TORCH_JIT_WARNING: Final = "`torch.jit.script` is deprecated"
 
 
 def gaussian_2d(
@@ -378,10 +380,18 @@ def fit_batched(
     for _ in range(iterations):
         # each fit depends only on its own row, so one tangent per parameter
         # gives that column of every fit's Jacobian
-        outputs = [
-            torch.func.jvp(residual, (parameters,), (basis[k].expand_as(parameters),))
-            for k in range(count)
-        ]
+        with warnings.catch_warnings():
+            # the first forward-mode derivative of a process makes torch warn
+            # about its own use of torch.jit.script, which no caller can act on
+            warnings.filterwarnings(
+                "ignore", message=TORCH_JIT_WARNING, category=FutureWarning
+            )
+            outputs = [
+                torch.func.jvp(
+                    residual, (parameters,), (basis[k].expand_as(parameters),)
+                )
+                for k in range(count)
+            ]
         difference = outputs[0][0]
         jacobian = torch.stack([output[1] for output in outputs], dim=-1)
         cost = (difference**2).sum(dim=-1)
