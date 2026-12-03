@@ -26,14 +26,6 @@ from brighteyes.imaging.flism import (
 REFERENCES = Path(__file__).parents[1] / "data" / "phase3"
 FIT_TYPES = ("likelihood", "curve_fit_circular", "curve_fit")
 FIT_MAPS = ("C", "dT", "tau", "C_err", "dT_err", "tau_err")
-# from its three starts a bin apart, the batched curve fit of this pixel stops
-# in a minimum at dT -0.03, while SciPy's steps from dT 1 reach a deeper one at
-# dT 0.21; no other pixel may stop in a worse minimum than the original's
-EXEMPT_PIXELS: dict[str, set[tuple[int, int]]] = {
-    "likelihood": set(),
-    "curve_fit_circular": {(5, 8)},
-    "curve_fit": {(5, 8)},
-}
 PHASOR_SETTINGS = ((1, 1), (0, 2))
 
 
@@ -122,7 +114,7 @@ def test_fit_lifetime_maps_matches_the_original(
                 reference,
             )
         }
-        assert worse <= EXEMPT_PIXELS[fit_type], sorted(worse)
+        assert not worse, sorted(worse)
         # an error describes the point its fit stopped at, so it is compared only
         # where both fits stopped at the same point: parameters within 1e-4
         # relative and dT clear of a whole bin, where the cost has a corner and
