@@ -1720,52 +1720,71 @@ def _fit_maps_batched(
         )
         return (residual(fixed[:, free]) ** 2).sum(dim=-1)
 
+    # shortcut: the corners of model_shift fall one bin apart only when the bins
+    # of t fill the period, so check the corner of every bin if a shorter t
+    # needs it
+    phase = (start[0].item() * bins / period) % 1.0 if mode == "model_shift" else 0.0
+
+    def settle(
+        rows: torch.Tensor, full: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        full, converged = fit(rows, full, np.flatnonzero(active))
+        corner = torch.round(full[:, 1] - phase) + phase
+        resting = torch.nonzero((full[:, 1] - corner).abs() <= _CORNER_DISTANCE)[:, 0]
+        pinned = full[resting]
+        pinned[:, 1] = corner[resting]
+        # steps across a corner fail, or shrink until the fit stops with the
+        # other parameters unsettled, so dT stays on the corner while they are
+        # fitted
+        pinned, settled = fit(
+            rows[resting], pinned, np.flatnonzero(active & (np.arange(3) != 1))
+        )
+        nudge = torch.zeros_like(pinned)
+        nudge[:, 1] = _CORNER_NUDGE
+        middle = cost(rows[resting], pinned)
+        # a minimum on a corner is where the slope of the cost changes sign
+        minimum = (
+            settled
+            & (cost(rows[resting], pinned - nudge) > middle)
+            & (cost(rows[resting], pinned + nudge) > middle)
+        )
+        # a fit stalled on a corner that is no minimum may have its other
+        # parameters unsettled, so SciPy fits it again
+        stalled = (full[resting, 1] - corner[resting]).abs() <= _CORNER_STALL
+        full[resting[minimum]] = pinned[minimum]
+        converged[resting[minimum]] = True
+        converged[resting[~minimum & stalled]] = False
+        return full, converged
+
+    def choose(
+        full: torch.Tensor, converged: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        costs = cost(rows, full)
+        best = (
+            torch.where(torch.isnan(costs), torch.inf, costs).view(3, pixels).argmin(0)
+        )
+        chosen = best * pixels + torch.arange(pixels, device=target)
+        return full[chosen], converged[chosen]
+
     # shifting the IRF by linear interpolation puts a corner in the cost at
     # every whole bin of dT, shifting the binned decay puts one wherever the
     # start of a bin crosses the start of the period, and each bin between two
     # corners can hold a minimum of its own, so each pixel also starts a bin to
     # either side
     rows = torch.arange(pixels, device=target).repeat(3)
-    full = torch.from_numpy(initial).to(target).repeat(3 * pixels, 1)
-    full[:, 1] += torch.tensor(
-        [0.0, -1.0, 1.0], dtype=full.dtype, device=target
+    offsets = torch.tensor(
+        [0.0, -1.0, 1.0], dtype=torch.float64, device=target
     ).repeat_interleave(pixels)
-    full, converged = fit(rows, full, np.flatnonzero(active))
+    full = torch.from_numpy(initial).to(target).repeat(3 * pixels, 1)
+    full[:, 1] += offsets
+    full, converged = choose(*settle(rows, full))
 
-    # shortcut: the corners of model_shift fall one bin apart only when the bins
-    # of t fill the period, so check the corner of every bin if a shorter t
-    # needs it
-    phase = (start[0].item() * bins / period) % 1.0 if mode == "model_shift" else 0.0
-    corner = torch.round(full[:, 1] - phase) + phase
-    resting = torch.nonzero((full[:, 1] - corner).abs() <= _CORNER_DISTANCE)[:, 0]
-    pinned = full[resting]
-    pinned[:, 1] = corner[resting]
-    # steps across a corner fail, or shrink until the fit stops with the
-    # other parameters unsettled, so dT stays on the corner while they are
-    # fitted
-    pinned, settled = fit(
-        rows[resting], pinned, np.flatnonzero(active & (np.arange(3) != 1))
-    )
-    nudge = torch.zeros_like(pinned)
-    nudge[:, 1] = _CORNER_NUDGE
-    middle = cost(rows[resting], pinned)
-    # a minimum on a corner is where the slope of the cost changes sign
-    minimum = (
-        settled
-        & (cost(rows[resting], pinned - nudge) > middle)
-        & (cost(rows[resting], pinned + nudge) > middle)
-    )
-    # a fit stalled on a corner that is no minimum may have its other
-    # parameters unsettled, so SciPy fits it again
-    stalled = (full[resting, 1] - corner[resting]).abs() <= _CORNER_STALL
-    full[resting[minimum]] = pinned[minimum]
-    converged[resting[minimum]] = True
-    converged[resting[~minimum & stalled]] = False
-
-    costs = cost(rows, full)
-    best = torch.where(torch.isnan(costs), torch.inf, costs).view(3, pixels).argmin(0)
-    chosen = best * pixels + torch.arange(pixels, device=target)
-    full, converged = full[chosen], converged[chosen]
+    # the first starts share the initial lifetime and can all end in the same
+    # bin of dT, so the bins beside the chosen fit are tried from its values
+    beside = full.repeat(2, 1)
+    beside[:, 1] += offsets[pixels:]
+    beside, settled = settle(rows[pixels:], beside)
+    full, converged = choose(torch.cat([full, beside]), torch.cat([converged, settled]))
 
     residual = _decay_residuals(
         counts, kernel, start, step, period, mode, fit_type, full, free
