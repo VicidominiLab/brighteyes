@@ -132,11 +132,10 @@ def test_fit_lifetime_maps_fits_the_pixels_in_blocks(
     maps = fit_lifetime_maps(image, IRF, TIME, PERIOD, device="cpu")
     # each pixel is fitted from three starts
     assert max(fits) <= 3 * 2
-    # TODO: review this tolerance once it is clear how far a fit may move with
-    # the size of its batch. A fit leaves the batch when it stops, torch rounds
-    # the last digit of some operations differently for a batch of another
-    # size, and a fit can grow that to about 4e-9. Before fits left the batch,
-    # the two results were equal.
+    # a fit leaves the batch when it stops, and the FFT of a batch that is down
+    # to one fit can round its last digit differently (seen with MKL for 8, 16,
+    # 32 and 64 bins), which moves where that fit stops by up to about 4e-9
+    # here
     for name in ("C", "dT", "tau", "C_err", "dT_err", "tau_err"):
         np.testing.assert_allclose(
             maps[name], whole[name], rtol=1e-12, atol=1e-7, err_msg=name
