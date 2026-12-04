@@ -1790,12 +1790,18 @@ def _fit_maps_batched(
         counts, kernel, start, step, period, mode, fit_type, full, free
     )
     parameters = full[:, free]
+    slopes = full.clone()
+    if mode == "model_shift":
+        # exactly on a corner the derivative in dT comes out as zero, which is
+        # the slope of neither side, so the errors use the slope just left of
+        # it, the side a whole bin of irf_shift takes
+        on_corner = full[:, 1] == torch.round(full[:, 1] - phase) + phase
+        slopes[on_corner, 1] -= _CORNER_NUDGE
+    slopes = slopes[:, free]
     basis = torch.eye(len(free), dtype=full.dtype, device=target)
     jacobian = torch.stack(
         [
-            torch.func.jvp(residual, (parameters,), (direction.expand_as(parameters),))[
-                1
-            ]
+            torch.func.jvp(residual, (slopes,), (direction.expand_as(slopes),))[1]
             for direction in basis
         ],
         dim=-1,

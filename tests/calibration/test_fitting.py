@@ -163,6 +163,19 @@ def test_fit_lifetime_maps_settles_the_lifetime_on_a_model_shift_corner() -> Non
             ), (y, x)
 
 
+def test_fit_lifetime_maps_takes_the_shift_error_beside_a_model_shift_corner() -> None:
+    """Give a model_shift fit that stops on a corner a shift error below one bin."""
+    decay = irf_convolved_decay(TIME, 1.0, 0.3, 2.5, IRF, PERIOD, mode="model_shift")
+    image = np.random.default_rng(0).poisson(200 * decay, (8, 8, 64)).astype(float)
+    maps = fit_lifetime_maps(image, IRF, TIME, PERIOD, mode="model_shift", device="cpu")
+    shift = maps["dT"]
+    on_corner = np.abs(shift - np.round(shift - 0.5) - 0.5) <= 1e-6
+    assert on_corner.any()
+    # exactly on a corner the derivative in dT is zero, and an error taken
+    # from it is hundreds of bins or more
+    assert np.all(maps["dT_err"][on_corner] < 1.0)
+
+
 def test_fit_lifetime_maps_fits_a_fit_stalled_on_a_corner_with_scipy(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
