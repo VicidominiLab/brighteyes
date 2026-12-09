@@ -139,6 +139,10 @@ def reconstruct_in_batches(
 ) -> Array:
     """Reconstruct an image in overlapping spatial batches.
 
+    The reconstruction has the planes of `psf` on its first axis, followed by
+    the two image axes of `dset`. With a `rep_to_save` other than `"last"`,
+    the saved iterations come before the planes.
+
     Parameters
     ----------
     device
@@ -186,6 +190,9 @@ def reconstruct_in_batches(
                 initialization=initialization,
                 device=device,
             )
+            if k_iter == 1:
+                # saved iterations add an axis in front of the planes
+                reconstruction = np.zeros(recon.shape[:-2] + dset.shape[:2])
 
             indx = np.s_[
                 i * (wx - overlap_x) + overlap_x // 2 : (i + 1) * wx - i * overlap_x
@@ -194,7 +201,9 @@ def reconstruct_in_batches(
                 j * (wy - overlap_y) + overlap_y // 2 : (j + 1) * wy - j * overlap_y
             ]
 
-            reconstruction[:, indx, indy] = recon[:, overlap_x // 2 :, overlap_y // 2 :]
+            reconstruction[..., indx, indy] = recon[
+                ..., overlap_x // 2 :, overlap_y // 2 :
+            ]
             k_iter += 1
 
     return reconstruction
