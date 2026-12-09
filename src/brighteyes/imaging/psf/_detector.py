@@ -143,15 +143,35 @@ def _place_pinholes(
     return detector
 
 
+def _channel_positions(grid: GridParameters) -> FloatArray:
+    """Return the centre of each channel of `grid`, in units of the pinhole pitch."""
+    if grid.name == "airyscan":
+        return convert_channel_layout(detector_coordinates(7, "hex"), "airyscan")
+    return detector_coordinates(
+        cast("int", grid.detector_size),
+        cast("Literal['rect', 'hex']", grid.geometry),
+    )
+
+
+def _fills_a_rectangle(grid: GridParameters) -> bool:
+    """Return whether the channels of `grid` sit on every position of a rectangle."""
+    return grid.geometry == "rect" and grid.name != "airyscan"
+
+
 def _transform_detector(
     gridPar: GridParameters, detector: torch.Tensor
 ) -> torch.Tensor:
-    """Apply the grid's mirroring and rotation to a detector mask."""
+    """Apply the grid's mirroring and rotation to a detector mask.
+
+    Only a rectangular detector is mirrored here: the channels of the other
+    detectors fill no rectangle, and `detector_mask` places their pinholes
+    already mirrored.
+    """
     Nch = detector.shape[-1]
 
     spad_rot = detector.clone()
 
-    if gridPar.mirroring == -1:
+    if gridPar.mirroring == -1 and _fills_a_rectangle(gridPar):
         if np.ndim(gridPar.detector_size) == 0:
             nx = ny = cast("int", gridPar.detector_size)
         else:
@@ -180,15 +200,9 @@ def detector_mask(grid: GridParameters, device: torch.device | str) -> torch.Ten
     through its magnification onto its pixels, then mirrored and rotated as
     `grid` says. The last axis indexes the channels.
     """
-    if grid.name == "airyscan":
-        s = convert_channel_layout(detector_coordinates(7, "hex"), "airyscan")
-    else:
-        s = detector_coordinates(
-            cast("int", grid.detector_size),
-            cast("Literal['rect', 'hex']", grid.geometry),
-        )
-
-    s *= grid.detector_pitch
+    s = _channel_positions(grid) * grid.detector_pitch
+    if grid.mirroring == -1 and not _fills_a_rectangle(grid):
+        s[1] = -s[1]
 
     s = np.round(s / grid.magnification / grid.pixel_size).astype("int")
 

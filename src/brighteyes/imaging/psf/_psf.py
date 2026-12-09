@@ -154,8 +154,9 @@ class SimulationSettings:
     aperture_radius
         The radius of the aperture of the objective, in millimetres.
     beam_radius
-        The radius of an incident Gaussian beam, in millimetres, which no
-        simulation reads yet.
+        The radius at which the amplitude of an incident Gaussian beam falls
+        to 1/e on the aperture of the objective, in millimetres. It is read
+        when `field` is `"Gaussian"`.
     polarization_amplitude
         The angle, in degrees, whose cosine and sine weigh the two components
         of the polarization.
@@ -164,8 +165,8 @@ class SimulationSettings:
     intensity
         The intensity of the field at the pupil.
     field
-        `"PlaneWave"` for a flat field at the pupil. A `"Gaussian"` field is
-        not supported yet, and the simulation fails with it.
+        `"PlaneWave"` for a flat field at the pupil, or `"Gaussian"` for a
+        Gaussian beam of radius `beam_radius`.
     mask
         The name of a phase mask at the pupil, such as `"vortex"`, or None.
     mask_sampling
@@ -307,7 +308,9 @@ def simulate_psf(
     # Amplitude envelope
 
     if par.field == "Gaussian":
-        kwargs.update({"envelope": getattr(par, "wo")})  # noqa: B009
+        # the envelope is a width in the sine of the ray angle, and a ray at
+        # that angle crosses the aperture at the focal length times the sine
+        kwargs.update({"envelope": par.beam_radius / par.focal_length})
 
     # Phase Mask
 
