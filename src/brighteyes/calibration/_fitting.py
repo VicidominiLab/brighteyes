@@ -1780,9 +1780,14 @@ def _fit_maps_batched(
     full, converged = choose(*settle(rows, full))
 
     # the first starts share the initial lifetime and can all end in the same
-    # bin of dT, so the bins beside the chosen fit are tried from its values
+    # bin of dT, so the bins beside the chosen fit are tried from its values.
+    # A minimum can lie a few hundredths of a bin past a corner, where a fit
+    # arriving from a bin away steps back over the corner, so each start is
+    # the mirror image of the chosen dT in the corner it crosses
+    below = torch.ceil(full[:, 1] - phase) - 1 + phase
+    above = torch.floor(full[:, 1] - phase) + 1 + phase
     beside = full.repeat(2, 1)
-    beside[:, 1] += offsets[pixels:]
+    beside[:, 1] = torch.cat([2 * below - full[:, 1], 2 * above - full[:, 1]])
     beside, settled = settle(rows[pixels:], beside)
     full, converged = choose(torch.cat([full, beside]), torch.cat([converged, settled]))
 
