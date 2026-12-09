@@ -139,6 +139,30 @@ def test_fit_lifetime_maps_matches_the_original(
             assert np.all(np.isfinite(errors) & (errors > 0)), name
 
 
+def test_fit_lifetime_maps_finds_the_lower_minimum_beside_a_model_shift_corner() -> (
+    None
+):
+    """Fit pixel (9, 1) to the minimum left of dT -0.5, where the original stops."""
+    reference = _reference("fit-maps")
+    maps = fit_lifetime_maps(
+        reference["data"][9:10, 1:2],
+        reference["irf"],
+        reference["t"],
+        float(reference["period"]),
+        initial_tau=4.0,
+        initial_dT=1.0,
+        initial_C=1.0,
+        mode="model_shift",
+        fit_type="curve_fit",
+        force_C_normalized=True,
+        device="cpu",
+    )
+    # the cost of this pixel peaks on the corner at dT -0.5 and has a second,
+    # higher minimum at dT -0.457 and a lifetime of 1.491
+    np.testing.assert_allclose(maps["dT"][0, 0], -0.52908, atol=1e-3)
+    np.testing.assert_allclose(maps["tau"][0, 0], 1.51485, atol=1e-3)
+
+
 @pytest.mark.parametrize(("threshold", "harmonic"), PHASOR_SETTINGS)
 def test_phasor_maps_match_the_original(
     threshold: int,
