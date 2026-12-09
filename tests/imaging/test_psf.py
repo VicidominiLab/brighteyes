@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -5,6 +7,7 @@ from brighteyes.imaging.psf import (
     GridParameters,
     SimulationSettings,
     convert_channel_layout,
+    detector_mask,
     pinhole_mask,
     simulate_spad_psf,
 )
@@ -48,3 +51,44 @@ def test_sted_narrows_the_excitation() -> None:
         depleted[ring] / depleted[centre, centre] < plain[ring] / plain[centre, centre]
     )
     assert sted.mask is None
+
+
+def test_gaussian_beam_reads_its_radius() -> None:
+    """Widen the focus for a narrow Gaussian beam and match a flat field for a wide one."""
+    grid = GridParameters(pixel_count=33, plane_count=1, detector_size=3)
+
+    def excitation(**settings: float | str) -> np.ndarray:
+        par = SimulationSettings(mask_sampling=32, **settings)  # type: ignore[arg-type]
+        return simulate_spad_psf(grid, par, par, device="cpu", plane=0)[2]
+
+    flat = excitation()
+    centre = grid.pixel_count // 2
+    ring = (centre, centre + 4)
+    narrow = excitation(field="Gaussian", beam_radius=1.0)
+    assert narrow[ring] / narrow[centre, centre] > flat[ring] / flat[centre, centre]
+    wide = excitation(field="Gaussian", beam_radius=1000.0)
+    np.testing.assert_allclose(wide / wide.max(), flat / flat.max(), atol=1e-4)
+
+
+@pytest.mark.parametrize("name", [None, "airyscan"])
+def test_mirroring_flips_a_hexagonal_detector(name: str | None) -> None:
+    """Move each channel of a hexagonal detector to the other side of its first axis."""
+    grid = GridParameters(
+        pixel_count=65, detector_size=5, geometry="hex", magnification=300, name=name
+    )
+
+    def centres(masks: np.ndarray) -> np.ndarray:
+        weights = masks / masks.sum(axis=(0, 1))
+        pixels = np.arange(grid.pixel_count) - grid.pixel_count // 2
+        return np.stack(
+            [
+                np.einsum("ijk,i->k", weights, pixels),
+                np.einsum("ijk,j->k", weights, pixels),
+            ]
+        )
+
+    plain = centres(detector_mask(grid, "cpu").numpy())
+    mirrored = centres(detector_mask(replace(grid, mirroring=-1), "cpu").numpy())
+    # the pinholes are placed on whole pixels, so a centre can move by one
+    np.testing.assert_allclose(mirrored, plain * [[1], [-1]], atol=1.0)
+    assert np.abs(plain[1]).max() > 5

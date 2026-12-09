@@ -82,8 +82,10 @@ def _single_psf(module: ModuleType, **changes: Any) -> Any:
 
 
 def _gaussian_psf(module: ModuleType) -> Any:
-    settings = _settings(module, field="Gaussian")
-    settings.wo = 0.5
+    settings = _settings(module, field="Gaussian", w0=1.5)
+    # the old code reads the width of the beam, in the sine of the ray angle,
+    # from an attribute its settings never set
+    settings.wo = settings.w0 / settings.f
     return module.singlePSF(settings, 40, NX, [-50, 50], 3)
 
 
