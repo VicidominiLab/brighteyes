@@ -15,6 +15,9 @@ if TYPE_CHECKING:
     from .._types import Array
 
 
+# TODO: remove or understand
+# why it is separate, and fold
+# into a single function
 def richardson_lucy_multi_image(
     h: Array,
     i: Array,

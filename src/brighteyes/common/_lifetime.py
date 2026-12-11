@@ -356,7 +356,7 @@ def correct_phasor(
     else:
         return phasor_data * coeff
 
-
+# TODO: nuke away
 def centered_periodic_exponential(
     t: ArrayLike, C: float, tau: float, period: float
 ) -> FloatArray:
@@ -571,6 +571,7 @@ def periodic_exponential_decay(
             if not np.allclose(np.diff(t_ns), dt_ns):
                 raise ValueError("mode='binned' requires uniformly spaced t values")
 
+            # TODO: possibly parametrize 0.5
             t_start_ns = t_local_ns - 0.5 * dt_ns
             u0_ns = np.mod(t_start_ns, period_ns)
             u1_ns = u0_ns + dt_ns

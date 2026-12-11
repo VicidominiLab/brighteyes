@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
 
 
+# TODO: move to common
 def gaussian_blur(
     image: NDArray[Any], sigma: float, *, channel_axis: int | None = None
 ) -> NDArray[np.floating[Any]]:

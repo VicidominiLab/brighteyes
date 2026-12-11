@@ -132,6 +132,7 @@ def estimate_irf_from_reference(
         )
     )
 
+    # TODO: why is this cloned?
     kernel_t = kernel.clone().flip(0)
 
     kernel = fftn(kernel, dim=0)

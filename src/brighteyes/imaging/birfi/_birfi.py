@@ -73,6 +73,7 @@ class BirfiResult:
     forward_model: torch.Tensor
 
 
+# TODO: rename to estimate_irf
 def birfi(
     data: torch.Tensor | ArrayLike,
     dt: float,
@@ -185,6 +186,8 @@ def _find_decay_bounds(
     t0s, t1s = [], []
     y_range = data.max(dim=0).values - data.min(dim=0).values
 
+    # TODO: EMBARASSINGLY PARALLEL PROBLEM
+    # TODO: what is savgol_filter (theory)
     for c in range(data.shape[1]):
         # Move data to CPU for scipy (savgol_filter), then back to device
         y = data[:, c].detach().cpu().numpy()
@@ -242,6 +245,7 @@ def _fit_exponential(
     for _ in range(steps):
         opt.zero_grad()
         loss = torch.tensor(0.0, device=device, dtype=dtype)
+        # TODO: parallelize over channels
         for c in range(num_channels):
             y = data[t0[c] + offset : t1[c] + 1, c]
             x = torch.arange(len(y), device=device, dtype=dtype) * dt
@@ -290,7 +294,8 @@ def _generate_kernel(time: torch.Tensor, parameters: _FitParameters) -> torch.Te
     exp_curve /= exp_curve.sum()  # normalize kernel
     return exp_curve
 
-
+# TODO: remove this,
+# use richardson_lucy and adapt it
 def _deconvolve(
     data: torch.Tensor,
     kernel: torch.Tensor,
